@@ -37,6 +37,7 @@ Ditetapkan 18 Agustus 2026:
 | 6 | [`06-kebijakan-snapshot.md`](06-kebijakan-snapshot.md) — cakupan & umur snapshot | ✅ selesai |
 | 7 | [`07-autentikasi.md`](07-autentikasi.md) — syarat sebelum endpoint bermutasi | ✅ di kode, belum dipasang |
 | 8 | [`08-panel-zfs.md`](08-panel-zfs.md) — panel kelola: container, scrub, SMART, ARC, jadwal, dataset, snapshot, sanoid | 🟡 di kode, belum dipasang; kelas C sengaja terbatas |
+| 9 | [`09-hub-app.md`](09-hub-app.md) — pintu depan: kartu app + yang perlu ditindak, backup & DB semua app, UI shadcn + aksen Nothing OS, Cloudflare Tunnel (lihat terbuka, kelola login) | ⬜ plan (9 Des 2026) |
 
 Enam fase pertama sudah selesai, dan issboard **sudah berjalan di host
 sungguhan** sejak 21 Agustus 2026. Fase 7 dan 8 dijadwalkan 25 Agustus 2026 dan
@@ -75,6 +76,15 @@ yang menjaga issboard bukan kekuatan pembatasnya, melainkan **tidak adanya jalur
 mutasi sama sekali** (`design.md` §8). Panel itu mencabut satu-satunya pembatas
 yang benar-benar bekerja; autentikasi harus sudah berdiri sebelum ia dicabut,
 bukan sesudah.
+
+## Arah berikutnya, ditetapkan 9 Desember 2026
+
+issboard jadi **pintu depan** semua app di host: tiap app tampil sebagai kartu
+(vonis, versi, daftar yang perlu ditindak, tautan ke master-nya) lewat API
+baca-saja di loopback; backup dan database semua app dipantau di sini. Tampilan
+pindah ke pola shadcn dengan Nothing OS sebagai aksen, karena layout sekarang
+susah dibaca. Ini **mengubah keputusan 3 di atas** (tema Nothing OS) menjadi
+aksen saja. Rincian: [`09-hub-app.md`](09-hub-app.md).
 
 ## Di luar fase (belum dijadwalkan)
 

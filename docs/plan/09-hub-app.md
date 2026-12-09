@@ -1,0 +1,116 @@
+# Fase 9 — issboard sebagai pintu depan: kartu app, backup, tampilan baru
+
+**Status: ⬜ plan, disetujui pemilik server 9 Desember 2026. Belum dikerjakan.**
+Konteks nyata (nama app, domain, port) ada di `docs/konteks-lokal/` (tidak masuk git).
+
+## Masalah
+
+Host menjalankan beberapa app web. Masing-masing punya **panel master** sendiri
+(tenant, tagihan, pesan, dll.). Untuk tahu "ada yang perlu diurus atau tidak",
+pemilik server harus membuka panel itu satu per satu. Sementara itu, beberapa hal
+yang sebenarnya urusan **host** — status backup, ukuran dan koneksi database —
+malah tinggal di panel salah satu app, sehingga app lain tidak terpantau.
+
+## Keputusan
+
+1. **issboard = monitoring + pintu ke master, bukan pengganti master.** Aksi
+   bisnis (konfirmasi pembayaran, kelola tenant) tetap di master masing-masing app.
+   issboard hanya **membaca** ringkasan dan menautkan langsung ke halaman yang
+   perlu ditindak. Master app tidak saling mengelola, issboard juga tidak.
+2. **Master tidak dibuka di dalam iframe.** Domain app berbeda dari domain
+   issboard, jadi cookie login master di dalam iframe menjadi cookie pihak ketiga
+   (diblokir Safari/iOS dan Chrome baru), dan melonggarkannya melemahkan login
+   master. Di HP navigasinya juga bertumpuk dua lapis. Gantinya: **daftar yang
+   perlu ditindak tampil di issboard**, tombolnya membuka halaman tujuan di master
+   — HP: tab yang sama (Kembali → issboard), desktop: tab baru.
+3. **Komunikasi lewat API baca-saja di loopback.** Tiap app membuka
+   `GET /api/ops/summary`, dilindungi token per app, dipanggil issboard ke
+   `127.0.0.1:<port>` — tidak lewat internet. issboard tidak memegang kredensial
+   DB app dan endpoint ini tidak bisa menulis apa pun.
+4. **Bukan metrik app.** `design.md` §2 tetap berlaku: issboard tidak menduplikasi
+   metrik/grafik yang sudah punya UI di app-nya. Kartu app hanya **vonis + angka
+   yang perlu ditindak + tautan**.
+5. **Backup dan database dipantau di issboard, untuk semua app.** Status backup
+   ditulis skrip di host, jadi issboard membacanya langsung. Halaman backup/DB di
+   master app dihapus setelah issboard punya penggantinya (rincian per tenant yang
+   sifatnya bisnis boleh tetap di app).
+6. **Tampilan: pola shadcn + aksen Nothing OS.** Tema fase 1 bagus tapi layout
+   sekarang susah dibaca. Tata letak, teks, kartu, dan form mengikuti pola shadcn
+   (Tailwind, terang/gelap); **font teks Plus Jakarta Sans**, sama dengan app
+   utama (`@fontsource-variable/plus-jakarta-sans`, ikut di-embed). Font dot-matrix dan
+   aturan "sehat itu pastel, bermasalah itu pekat" dipertahankan **hanya untuk
+   vonis utama dan angka besar**.
+7. **Akses dari internet lewat Cloudflare Tunnel, tanpa Cloudflare Access (untuk
+   sekarang).** Ditetapkan pemilik 9 Desember 2026: dashboard **terbuka untuk
+   dilihat**, **login wajib untuk kelola** (fase 7). Konsekuensi yang diterima dan
+   cara menahannya:
+   - Tanpa login, kartu app hanya menampilkan **vonis + jumlah** (mis. "3 menunggu
+     konfirmasi"). **Rincian `items`** (nama tenant, nominal) dan tautan ke master
+     hanya tampil setelah login — data bisnis tidak terbuka ke publik.
+   - Rate limit login fase 7 dihitung per alamat; di balik tunnel semua permintaan
+     datang dari `cloudflared`, jadi alamat diambil dari `CF-Connecting-IP`
+     **hanya bila** permintaan datang dari alamat tunnel yang dikenal (bukan dari
+     header sembarang).
+   - Cloudflare Access tetap opsi yang bisa dipasang belakangan tanpa mengubah kode.
+   - **Tailscale tetap jalur cadangan** — kalau `cloudflared` berjalan di Docker,
+     jalur internet ikut mati tepat saat Docker bermasalah.
+8. **Tetap satu binary, tetap socket activation.** Frontend baru di-*build*
+   (Node hanya di mesin build) lalu di-`embed`; server tetap tanpa runtime, RAM
+   idle tetap 0 MB.
+
+## Kontrak `/api/ops/summary`
+
+Satu bentuk untuk semua app, supaya issboard tidak tahu detail tiap app.
+
+```jsonc
+{
+  "app": "contoh",            // id pendek
+  "name": "Contoh",           // nama tampilan
+  "version": "1.2.3",
+  "status": "ok",             // ok | warn | crit
+  "masterUrl": "https://contoh.example/master",
+  "checks": [                 // hal yang dicek app sendiri (WA tersambung, antrean, dll.)
+    { "id": "wa", "label": "WhatsApp", "status": "ok", "detail": "tersambung" }
+  ],
+  "todo": [                   // yang perlu ditindak manusia; kosong = tidak ada
+    {
+      "id": "payments-pending",
+      "label": "Pembayaran menunggu konfirmasi",
+      "count": 3,
+      "severity": "warn",
+      "items": [ { "title": "Usaha A", "subtitle": "Rp 150.000 · 2 jam lalu",
+                   "url": "https://contoh.example/master/tagihan/123" } ],
+      "url": "https://contoh.example/master/tagihan"
+    }
+  ],
+  "generatedAt": "2026-12-09T10:00:00Z"
+}
+```
+
+- Header `Authorization: Bearer <token>`; token per app, disimpan di config issboard
+  (file `0600`), dicocokkan app dengan perbandingan waktu-konstan.
+- `items` dibatasi (mis. 5 teratas); sisanya lewat `url`.
+- Tanpa data pribadi berlebih: nama usaha/tenant + nominal cukup, tanpa nomor HP/email.
+- issboard memanggil semua app paralel saat halaman dibuka, timeout 2 detik. App yang
+  tidak menjawab = temuan (kartu merah, "tidak menjawab"), bukan diabaikan.
+
+## Langkah
+
+| Langkah | Isi | Status |
+|---|---|---|
+| **9A** | Revamp UI: Vite + React + Tailwind + shadcn di `web/`, hasil build di-embed. Fitur sama dengan sekarang (dashboard, kelola, login, pengaturan). Lolos 375px & 1280px. Mode demo tetap jalan. | ⬜ |
+| **9B** | Kontrak `/api/ops/summary` + token. Dipasang di app pertama dulu, lalu app lain. issboard: config daftar app (id, url loopback, token), kartu app + daftar yang perlu ditindak + tautan ke master. | ⬜ |
+| **9C** | Backup & database semua app di issboard: baca status backup dari host (umur, ukuran, tujuan luar mesin, basi > 26 jam), ukuran & koneksi tiap container Postgres. Lalu hapus halaman backup/DB dari master app. | ⬜ |
+| **9D** | `issboard-agent` ikut memanggil `/api/ops/summary`: app tidak menjawab / `crit` / `todo` baru → notifikasi (Telegram), dengan aturan ulang yang sama dengan alert host. | ⬜ |
+| **9E** | Publikasi lewat Cloudflare Tunnel (tanpa Access): lihat terbuka, kelola & rincian app wajib login; `CF-Connecting-IP` untuk rate limit dari alamat tunnel saja; issboard bisa dijangkau `cloudflared` tanpa membuka loopback ke jaringan lain; Tailscale tetap. | ⬜ |
+
+Urutan: 9A dulu (tidak bergantung apa pun, dan memaksa bentuk UI kartu app matang),
+9B–9C bisa bergantian, 9D setelah 9B, 9E kapan saja setelah fase 7 terpasang.
+
+## Pertanyaan terbuka
+
+- ~~**Q-1** Font teks~~ — Plus Jakarta Sans, sama dengan app utama (9 Des 2026).
+- **Q-2** Pemantauan DB di 9C lewat socket Docker yang sama (`docker exec` ke
+  container Postgres, baca-saja) atau koneksi Postgres dengan role pemantau?
+- ~~**Q-3** Cloudflare Access~~ — belum dipasang; dashboard terbuka, kelola wajib
+  login (keputusan 7).
