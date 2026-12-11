@@ -11,33 +11,64 @@ import type { SparkSpec } from './spark'
    sudut kanan atas grid. Sehat = kata "Sehat" dot-matrix pastel; bermasalah =
    angka pekat, lalu daftar temuan yang digulung di dalam ubin saja, supaya
    grid tidak ikut memanjang. */
-export function StatusTile({ d, className }: { d: Status | null; className?: string }) {
+export function StatusTile({ d, updated, className }: { d: Status | null; updated?: string; className?: string }) {
+  // HP/tablet: ubin dilipat jadi satu baris (vonis + jumlah); daftar temuan
+  // dibuka lewat tombol. Layar lebar: daftar selalu tampil di ubin kanan atas.
+  const [open, setOpen] = useState(false)
   const v = d?.verdict || { level: 'ok' as Level, warn: 0, crit: 0 }
   const list = [...(d?.findings || [])].sort((a, b) => RANK[b.level] - RANK[a.level])
   const errs = d?.errors || []
+  const n = list.length + errs.length
   return (
     <section
       aria-label="Status host"
       className={cn('flex min-h-0 min-w-0 flex-col rounded-xl bg-hero text-hero-foreground shadow-xs', className)}
     >
-      <div className="px-5 pt-4">
-        <p className="text-sm font-medium text-hero-muted">Status host</p>
+      <div className="flex items-center gap-3 px-4 py-2.5 lg:block lg:px-5 lg:pb-3 lg:pt-4">
+        <p className="hidden text-sm font-medium text-hero-muted lg:block">Status host</p>
         {!d ? (
-          <p className="mt-3 pb-4 text-sm text-hero-muted">Memuat…</p>
+          <p className="text-sm text-hero-muted lg:mt-3">Memuat…</p>
         ) : v.level === 'ok' ? (
-          <div className="mt-2 pb-4">
-            <p className="font-dot text-5xl leading-none text-hero-ok">Sehat</p>
-            <p className="mt-2 text-sm text-hero-muted">Tidak ada yang perlu diurus.</p>
+          <div className="flex items-baseline gap-3 lg:mt-2 lg:block">
+            <p className="font-dot text-3xl leading-none text-hero-ok lg:text-5xl">Sehat</p>
+            <p className="text-sm text-hero-muted lg:mt-2">
+              <span className="lg:hidden">tidak ada temuan</span>
+              <span className="hidden lg:inline">Tidak ada yang perlu diurus.</span>
+            </p>
           </div>
         ) : (
-          <div className="mt-2 flex flex-wrap items-baseline gap-x-5 gap-y-1 pb-3">
+          <div className="flex min-w-0 flex-wrap items-baseline gap-x-3 gap-y-1 sm:gap-x-4 lg:mt-2 lg:gap-x-5">
             {v.crit ? <VNum n={v.crit} text="ditangani" cls="text-hero-crit" /> : null}
             {v.warn ? <VNum n={v.warn} text="diperiksa" cls="text-hero-warn" /> : null}
           </div>
         )}
+        <div className="ml-auto flex shrink-0 flex-col items-end gap-0.5 lg:hidden">
+          {n ? (
+            <button
+              type="button"
+              aria-expanded={open}
+              onClick={() => setOpen(!open)}
+              className="-mr-1 inline-flex min-h-9 items-center gap-1 rounded-md px-2 text-sm font-medium hover:bg-white/10"
+            >
+              {open ? 'Tutup' : n}
+              <span className={cn(open ? 'hidden' : 'max-sm:sr-only')}> temuan</span>
+              <ChevronDown className={cn('size-4 transition-transform', open && 'rotate-180')} aria-hidden />
+            </button>
+          ) : null}
+          {updated ? (
+            <span className="whitespace-nowrap text-[11px] text-hero-muted" aria-live="polite">
+              {updated.replace(/^Diperbarui /, '')}
+            </span>
+          ) : null}
+        </div>
       </div>
-      {list.length || errs.length ? (
-        <ul className="min-h-0 flex-1 divide-y divide-white/10 max-h-80 overflow-y-auto border-t border-white/10 pb-1 lg:max-h-none">
+      {n ? (
+        <ul
+          className={cn(
+            'min-h-0 flex-1 divide-y divide-white/10 overflow-y-auto border-t border-white/10 pb-1 max-lg:max-h-72 lg:block',
+            !open && 'hidden',
+          )}
+        >
           {list.map((f) => (
             <FindingRow key={f.key} f={f} />
           ))}
@@ -60,9 +91,12 @@ export function StatusTile({ d, className }: { d: Status | null; className?: str
 
 function VNum({ n, text, cls }: { n: number; text: string; cls: string }) {
   return (
-    <span className="flex items-baseline gap-2">
-      <span className={cn('text-5xl font-semibold leading-none tabular-nums', cls)}>{n}</span>
-      <span className="text-sm text-hero-muted">perlu {text}</span>
+    <span className="flex items-baseline gap-1.5 sm:gap-2">
+      <span className={cn('text-2xl font-semibold leading-none tabular-nums sm:text-3xl lg:text-5xl', cls)}>{n}</span>
+      <span className="text-sm text-hero-muted">
+        <span className="hidden lg:inline">perlu </span>
+        {text}
+      </span>
     </span>
   )
 }
@@ -130,6 +164,7 @@ interface KpiProps {
   label: string
   value: React.ReactNode
   unit?: string
+  unitClass?: string
   sub?: React.ReactNode
   meter?: { value: number; level: Level; identity: string }
   spark?: SparkSpec
@@ -137,11 +172,11 @@ interface KpiProps {
   children?: React.ReactNode
 }
 
-function Kpi({ label, value, unit, sub, meter, spark, level, open, setOpen, children }: KpiProps & { open: string; setOpen: (s: string) => void }) {
+function Kpi({ label, value, unit, unitClass, sub, meter, spark, level, open, setOpen, children }: KpiProps & { open: string; setOpen: (s: string) => void }) {
   return (
     <div
       className={cn(
-        'flex min-w-0 flex-col rounded-xl border bg-card p-4 shadow-xs',
+        'flex min-w-0 flex-col rounded-xl border bg-card px-2.5 py-2 shadow-xs sm:p-4',
         level === 'warn' && 'border-warn',
         level === 'crit' && 'border-crit',
       )}
@@ -151,15 +186,16 @@ function Kpi({ label, value, unit, sub, meter, spark, level, open, setOpen, chil
         aria-expanded={open === label}
         aria-controls="kpi-help"
         onClick={() => setOpen(open === label ? '' : label)}
-        className="-mx-1 self-start rounded px-1 text-sm font-medium text-muted-foreground underline decoration-dotted underline-offset-4 hover:text-foreground"
+        className="-mx-1 self-start truncate rounded px-1 text-xs font-medium text-muted-foreground underline decoration-dotted underline-offset-4 hover:text-foreground sm:text-sm"
       >
         {label}
       </button>
-      <BigStat value={value} unit={unit} className="mt-1.5" />
+      <BigStat value={value} unit={unit} unitClass={unitClass} className="mt-1 sm:mt-1.5" />
       {meter ? <Meter {...meter} /> : null}
-      {sub ? <p className="mt-1.5 truncate text-xs text-muted-foreground">{sub}</p> : null}
+      {/* HP: cukup angka + bar; keterangan dan grafik mulai dari 640px. */}
+      {sub ? <p className="mt-1.5 truncate text-xs text-muted-foreground max-sm:hidden">{sub}</p> : null}
       {children}
-      {spark ? <Spark spec={spark} className="mt-auto h-7 pt-2" /> : null}
+      {spark ? <Spark spec={spark} className="mt-auto h-7 pt-2 max-sm:hidden" /> : null}
     </div>
   )
 }
@@ -236,15 +272,24 @@ export function KpiTiles({ h, sys, cs, ctrIssues }: { h?: Host; sys?: System; cs
         unit={cs.length ? 'jalan' : undefined}
         level={ctrIssues ? 'warn' : undefined}
         sub={!cs.length ? 'Socket Docker tidak terjangkau?' : stopped ? `${stopped} berhenti` : 'semua jalan'}
+        unitClass="max-sm:hidden"
       >
         <a
           href="admin.html#container"
           className={cn(
-            'mt-auto inline-flex items-center gap-1 self-start pt-2 text-xs font-medium hover:underline',
+            'mt-auto inline-flex items-center gap-1 self-start pt-1 text-xs font-medium hover:underline sm:pt-2',
             ctrIssues ? 'text-warn' : 'text-muted-foreground',
           )}
         >
-          {ctrIssues ? `${ctrIssues} bermasalah` : 'Kelola'}
+          {ctrIssues ? (
+            <>
+              {ctrIssues}
+              <span className="max-sm:hidden"> bermasalah</span>
+              <span className="sm:hidden"> masalah</span>
+            </>
+          ) : (
+            'Kelola'
+          )}
           <ChevronRight className="size-3.5" aria-hidden />
         </a>
       </Kpi>

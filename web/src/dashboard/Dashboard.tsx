@@ -81,30 +81,31 @@ export function Dashboard() {
           aria-label={`Rentang grafik: ${range === 'coarse' ? '24 jam' : '1 jam'}. ${rangeTitle}`}
           onClick={() => setRange(range === 'coarse' ? 'fine' : 'coarse')}
         >
-          {range === 'coarse' ? '24 jam' : '1 jam'}
+          <span className="sm:hidden">{range === 'coarse' ? '24j' : '1j'}</span>
+          <span className="max-sm:hidden">{range === 'coarse' ? '24 jam' : '1 jam'}</span>
         </Button>
         {/* Halaman sendiri di tab yang sama: dashboard tetap halaman baca. */}
         <a className={buttonVariants({ variant: 'outline', size: 'sm' })} href="admin.html">
           <Settings2 aria-hidden />
-          Kelola
+          <span className="max-sm:sr-only">Kelola</span>
         </a>
       </AppHeader>
 
-      <main className="mx-auto max-w-[1440px] px-4 pb-8 pt-4 md:px-6 md:pt-5">
+      <main className="mx-auto max-w-[1440px] px-3 pb-8 pt-3 sm:px-4 md:px-6 md:pt-5">
         <h1 className="sr-only">Kesehatan host</h1>
-        <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-4">
+        <div className="grid gap-3 sm:gap-4 md:grid-cols-2 lg:grid-cols-4">
           {/* Status ditulis lebih dulu: di HP vonis terbaca pertama. Di layar
               lebar ubin ini mengisi tinggi grid KPI dan menggulung isinya
               sendiri (absolute), jadi daftar temuan panjang tidak meninggikan baris. */}
           <div className="md:col-span-2 lg:relative lg:col-span-1 lg:col-start-4 lg:row-start-1">
-            <StatusTile d={d} className="lg:absolute lg:inset-0" />
+            <StatusTile d={d} updated={updated} className="lg:absolute lg:inset-0" />
           </div>
 
-          <div className="grid grid-cols-2 gap-4 sm:grid-cols-3 md:col-span-2 lg:col-span-3 lg:col-start-1 lg:row-start-1">
+          <div className="grid grid-cols-3 gap-2 sm:gap-4 md:col-span-2 lg:col-span-3 lg:col-start-1 lg:row-start-1">
             {d ? (
               <KpiTiles h={d.host} sys={d.system} cs={d.containers || []} ctrIssues={ctrIssues} />
             ) : (
-              Array.from({ length: 6 }, (_, i) => <Skeleton key={i} className="h-36" />)
+              Array.from({ length: 6 }, (_, i) => <Skeleton key={i} className="h-16 sm:h-36" />)
             )}
           </div>
 
@@ -121,7 +122,7 @@ export function Dashboard() {
           )}
         </div>
 
-        <div className="mt-4 grid gap-2">
+        <div className="mt-3 grid gap-2 sm:mt-4">
           <SystemInfo sys={d?.system} h={d?.host} />
           {hist?.note ? <p className="px-1 text-xs text-muted-foreground">{hist.note}</p> : null}
         </div>

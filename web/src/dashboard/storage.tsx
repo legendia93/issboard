@@ -48,23 +48,33 @@ export function PoolTile({ pools, ds, worst, className }: { pools: Pool[]; ds: D
             const online = (p.health || '').toUpperCase() === 'ONLINE'
             const sh = shape(p)
             return (
-              <li key={p.name} className="px-4 py-3">
+              <li key={p.name} className="px-4 py-2 sm:py-3">
                 <div className="flex items-center gap-2">
                   {dot(worst, p.name)}
                   <span className="min-w-0 truncate font-mono text-sm font-semibold">{p.name}</span>
                   {!online ? <Badge variant="crit">{p.health || '?'}</Badge> : null}
                   {/* Stripe vs mirror selalu ditulis: menentukan apakah scrub bisa
                       memperbaiki atau cuma bisa memberi tahu. */}
-                  <Badge variant={sh.loud ? 'warn' : 'outline'} title={sh.loud ? 'tanpa redundansi' : undefined}>
+                  <Badge
+                    variant={sh.loud ? 'warn' : 'outline'}
+                    title={sh.loud ? 'tanpa redundansi' : undefined}
+                    className={sh.loud ? undefined : 'max-sm:hidden'}
+                  >
                     {sh.text}
                   </Badge>
+                  {/* HP: bar sebaris dengan nama, supaya satu pool = satu baris. */}
+                  <div className="min-w-8 flex-1 sm:hidden [&>div]:mt-0">
+                    <Meter value={used} level={used >= 90 ? 'crit' : used >= 80 ? 'warn' : 'ok'} identity={p.name} />
+                  </div>
                   <span className="ml-auto text-lg font-semibold tabular-nums">
                     {used}
                     <span className="text-xs font-normal text-muted-foreground"> %</span>
                   </span>
                 </div>
-                <Meter value={used} level={used >= 90 ? 'crit' : used >= 80 ? 'warn' : 'ok'} identity={p.name} />
-                <div className="mt-1.5 flex items-center gap-3 text-xs text-muted-foreground">
+                <div className="max-sm:hidden">
+                  <Meter value={used} level={used >= 90 ? 'crit' : used >= 80 ? 'warn' : 'ok'} identity={p.name} />
+                </div>
+                <div className="mt-1.5 flex items-center gap-3 text-xs text-muted-foreground max-sm:hidden">
                   <span className="min-w-0 truncate" title={scrubText(p.scan_line)}>
                     {bytes(p.alloc_bytes)} / {bytes(p.size_bytes)} · frag {p.fragmentation_pct}% · {scrubShort(p.scan_line)}
                   </span>
@@ -79,12 +89,13 @@ export function PoolTile({ pools, ds, worst, className }: { pools: Pool[]; ds: D
           sudah muncul di ubin Status host. */}
       <a
         href="admin.html#dataset"
-        className="mt-auto flex items-center gap-2 border-t px-4 py-2.5 text-sm hover:bg-accent/50"
+        className="mt-auto flex items-center gap-2 border-t px-4 py-2 text-sm hover:bg-accent/50 sm:py-2.5"
       >
         <StatusDot level={dsIssues ? 'warn' : 'ok'} />
         <span className="font-medium">Dataset</span>
         <span className="min-w-0 truncate text-muted-foreground">
-          {ds.length} · {withSnap} punya snapshot
+          {ds.length}
+          <span className="max-sm:hidden"> · {withSnap} punya snapshot</span>
           {dsIssues ? <span className="font-medium text-warn"> · {dsIssues} bermasalah</span> : null}
         </span>
         <ChevronRight className="ml-auto size-4 shrink-0 text-muted-foreground" aria-hidden />
@@ -132,8 +143,8 @@ export function DiskTile({ smart, worst, hot, className }: { smart?: SmartReport
               const w = worst.get(d.device)
               const bad = d.reallocated_sectors > 0 || d.pending_sectors > 0
               return (
-                <tr key={d.device} className="h-11">
-                  <td className="py-1.5 pl-4 pr-2">
+                <tr key={d.device} className="h-8 sm:h-11">
+                  <td className="py-1 pl-4 pr-2 sm:py-1.5">
                     <span className="flex items-center gap-2">
                       {dot(worst, d.device, d.standby ? 'off' : 'ok')}
                       <a href="admin.html#disk" className="font-mono font-medium hover:underline">

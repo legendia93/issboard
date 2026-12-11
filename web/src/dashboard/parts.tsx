@@ -50,11 +50,11 @@ export function Meter({ value, level = 'ok', identity }: { value: number; level?
 
 /* Angka besar: sans semibold berangka tabular, satuan kecil. BUKAN font
    dot-matrix: di font itu 52 terbaca 92 dan 35 terbaca 39 (README §Tampilan). */
-export function BigStat({ value, unit, className }: { value: React.ReactNode; unit?: string; className?: string }) {
+export function BigStat({ value, unit, className, unitClass }: { value: React.ReactNode; unit?: string; className?: string; unitClass?: string }) {
   return (
-    <div className={cn('flex items-baseline gap-1.5', className)}>
-      <span className="text-[28px] font-semibold leading-none tracking-tight tabular-nums">{value}</span>
-      {unit ? <span className="text-sm text-muted-foreground">{unit}</span> : null}
+    <div className={cn('flex items-baseline gap-1 sm:gap-1.5', className)}>
+      <span className="text-xl font-semibold leading-none tracking-tight tabular-nums sm:text-[28px]">{value}</span>
+      {unit ? <span className={cn('text-xs text-muted-foreground sm:text-sm', unitClass)}>{unit}</span> : null}
     </div>
   )
 }
@@ -91,7 +91,7 @@ export function Tile({
 }) {
   return (
     <section aria-label={label} className={cn('flex h-full min-w-0 flex-col rounded-xl border bg-card shadow-xs', className)}>
-      <header className="flex min-h-11 items-center justify-between gap-2 border-b px-4 py-2">
+      <header className="flex min-h-10 items-center justify-between gap-2 border-b px-4 py-1.5 sm:min-h-11 sm:py-2">
         <h2 className="text-sm font-semibold">{title}</h2>
         {aside ? <div className="flex min-w-0 items-center gap-2 text-xs text-muted-foreground">{aside}</div> : null}
       </header>
