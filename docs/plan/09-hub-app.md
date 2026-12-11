@@ -191,8 +191,9 @@ utama** (warna tetap).
 - **Pelajaran:** hitungan per bagian harus dari **awalan kunci** temuan, bukan
   nama subjek — dataset akar bernama sama dengan pool-nya, sehingga temuan pool
   (stripe) sempat terhitung "dataset bermasalah" (diperbaiki di `+39`).
-- Belum: titik status container di Kelola → Container tetap abu-abu walau ada
-  temuan (sudah begitu sebelum rombakan).
+- Kelola → Container (`+40`): titik ikut temuan `ctr.*` terburuk (sebelumnya
+  hanya dari state Docker, jadi "Up" tanpa network tetap abu-abu), judul
+  temuannya ditulis di baris itu, dan yang bermasalah diurutkan di atas.
 
 ## Pertanyaan terbuka
 

@@ -1,16 +1,29 @@
 import { Badge } from '@/components/ui/badge'
 import { Card } from '@/components/ui/card'
 import { StatusDot } from '@/components/StatusDot'
-import { bytes, poolShape, scrubText } from '@/lib/format'
-import type { Pool } from '@/lib/types'
+import { bytes, cn, poolShape, scrubText } from '@/lib/format'
+import { RANK } from '@/lib/sections'
+import type { Finding, Level, Pool } from '@/lib/types'
 import { useAdmin } from './ctx'
 import { ActBtn, BtnRow, KV, Note, SectionHead } from './ui'
 
 /* ---------- container ---------- */
 export function SecContainers() {
   const { status, act } = useAdmin()
-  const cs = status?.containers || []
+  // Temuan container (ctr.*) per nama: titik ikut tingkat temuan terburuk,
+  // dan judul temuannya ditulis di baris itu — "Up 6 days" yang abu-abu
+  // padahal tanpa network adalah persis kegagalan yang ingin ditangkap.
+  const issues = new Map<string, Finding[]>()
+  for (const f of status?.findings || []) {
+    if (!f.key.startsWith('ctr.') || !f.subject) continue
+    issues.set(f.subject, [...(issues.get(f.subject) || []), f])
+  }
+  const worstOf = (name: string): Level | undefined =>
+    (issues.get(name) || []).reduce<Level | undefined>((w, f) => (!w || RANK[f.level] > RANK[w] ? f.level : w), undefined)
+  // Yang bermasalah di atas; sisanya tetap urutan Docker.
+  const cs = [...(status?.containers || [])].sort((a, b) => RANK[worstOf(b.name) || 'ok'] - RANK[worstOf(a.name) || 'ok'])
   const jalan = cs.filter((c) => c.state === 'running').length
+  const nIssues = cs.filter((c) => issues.has(c.name)).length
   return (
     <>
       <SectionHead title="Container">
@@ -24,6 +37,7 @@ export function SecContainers() {
         <>
           <p className="mb-3 text-sm text-muted-foreground">
             {cs.length} container · {jalan} jalan · {cs.length - jalan} berhenti
+            {nIssues ? <span className="font-medium text-warn"> · {nIssues} bermasalah</span> : null}
           </p>
           <Card>
             <ul className="divide-y">
@@ -32,7 +46,8 @@ export function SecContainers() {
                 const running = state === 'running' || state === 'restarting' || state === 'paused'
                 const k = (op: string) => `container.${op} ${c.name}`
                 const url = (op: string) => `api/v1/containers/${encodeURIComponent(c.name)}/${op}`
-                const level = state === 'running' ? 'ok' : state === 'exited' || state === 'dead' ? 'off' : 'warn'
+                const found = issues.get(c.name) || []
+                const level = worstOf(c.name) || (state === 'running' ? 'ok' : state === 'exited' || state === 'dead' ? 'off' : 'warn')
                 return (
                   <li key={c.name} className="grid gap-3 px-5 py-4 md:grid-cols-[minmax(0,1fr)_auto] md:items-center">
                     <div className="flex min-w-0 gap-3">
@@ -44,6 +59,11 @@ export function SecContainers() {
                           {c.status || state}
                           {(c.published_ports || []).length ? ` · ${(c.published_ports || []).join(' ')}` : ''}
                         </p>
+                        {found.map((f) => (
+                          <p key={f.key} className={cn('text-sm font-medium', f.level === 'crit' ? 'text-crit' : 'text-warn')} title={f.detail}>
+                            {f.title}
+                          </p>
+                        ))}
                       </div>
                     </div>
                     <BtnRow>
