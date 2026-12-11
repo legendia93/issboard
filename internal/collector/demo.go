@@ -114,6 +114,11 @@ func DemoSnapshot() Snapshot {
 				AvailBytes: 1160 * gib, Mountpoint: "/srv/app", SnapshotCount: 148,
 				LastSnapshot: ptr(now.Add(-20 * time.Minute)),
 				SnapPolicy:   &SnapPolicy{Section: "pool-cepat", Template: "prod", Autosnap: true, Hourly: 48, Daily: 30, Monthly: 6}},
+			// Cucu: supaya pohon dataset di halaman kelola punya tingkat ketiga.
+			{Name: "pool-cepat/app/unggahan", UsedBytes: 1 * gib, UsedByDataset: 1 * gib,
+				AvailBytes: 1160 * gib, Mountpoint: "/srv/app/unggahan", SnapshotCount: 148,
+				LastSnapshot: ptr(now.Add(-20 * time.Minute)),
+				SnapPolicy:   &SnapPolicy{Section: "pool-cepat", Template: "prod", Autosnap: true, Hourly: 48, Daily: 30, Monthly: 6}},
 
 			// Terlambat: seharusnya tiap jam, terakhir 5 jam lalu.
 			{Name: "pool-cepat/basis-data", UsedBytes: 96 * gib, UsedByDataset: 94 * gib,

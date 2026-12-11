@@ -41,14 +41,19 @@ type SecId = (typeof SECTIONS)[number]['id']
 
 function useHash(): SecId {
   const read = () => {
-    const h = location.hash.slice(1)
+    // #dataset/tank-main/prod → bagian "dataset"; sisanya milik bagian itu.
+    const h = location.hash.slice(1).split('/')[0]
     return (SECTIONS.find((x) => x.id === h)?.id || 'container') as SecId
   }
   const [cur, setCur] = useState(read)
   useEffect(() => {
+    let prev = read()
     const on = () => {
-      setCur(read())
-      window.scrollTo(0, 0)
+      const next = read()
+      setCur(next)
+      // Pindah di dalam bagian yang sama (mis. pilih dataset di desktop) tidak menggulung ke atas.
+      if (next !== prev || window.innerWidth < 1024) window.scrollTo(0, 0)
+      prev = next
     }
     window.addEventListener('hashchange', on)
     return () => window.removeEventListener('hashchange', on)

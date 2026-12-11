@@ -1,24 +1,130 @@
-import { useCallback, useEffect, useState } from 'react'
+import { ArrowLeft, ChevronRight } from 'lucide-react'
+import { useCallback, useEffect, useMemo, useState } from 'react'
 import { Badge } from '@/components/ui/badge'
+import { Button } from '@/components/ui/button'
 import { Card } from '@/components/ui/card'
+import { StatusDot } from '@/components/StatusDot'
 import { Check, Field, Input, Select } from '@/components/ui/form'
 import { getJSON } from '@/lib/api'
 import { bytes, cn, relTime } from '@/lib/format'
-import type { DatasetDetail } from '@/lib/types'
+import { findingsFor, worstLevel } from '@/lib/findings'
+import { RANK } from '@/lib/sections'
+import type { Dataset, DatasetDetail, Finding, Level } from '@/lib/types'
 import { useAdmin } from './ctx'
 import { ActBtn, Fold, InlineFold, Note, SectionHead, SubmitBtn } from './ui'
 
 const SNAP_MAX = 50
 
-/* Rincian diambil saat dataset dipilih dan sesudah aksi, BUKAN tiap 15 detik:
+/* Dataset sebagai pohon (seperti TrueNAS): pilih pool, buka-tutup cabang,
+   ketuk nama untuk rincian. Pilihan disimpan di hash (#dataset/<nama>) supaya
+   tombol Kembali di HP membawa ke pohon lagi.
+
+   Rincian diambil saat dataset dipilih dan sesudah aksi, BUKAN tiap 15 detik:
    dataset dengan ribuan snapshot membuat daftar itu mahal. */
+
+const readSel = () => {
+  const [sec, ...rest] = decodeURIComponent(location.hash.slice(1)).split('/')
+  return sec === 'dataset' ? rest.join('/') : ''
+}
+const go = (name: string) => {
+  location.hash = name ? 'dataset/' + name : 'dataset'
+}
+
+interface Node {
+  d: Dataset & { virtual?: boolean }
+  depth: number
+  kids: Node[]
+  level?: Level // temuan terburuk di dataset ini
+  sub?: Level // temuan terburuk di dataset ini ATAU turunannya
+}
+
+function buildTree(ds: Dataset[], fs: Finding[]): Node[] {
+  const by = new Map<string, Node>()
+  const add = (d: Dataset & { virtual?: boolean }) =>
+    by.set(d.name, { d, depth: d.name.split('/').length - 1, kids: [], level: worstLevel(findingsFor(fs, 'snap.', d.name)) })
+  for (const d of ds) add(d)
+  // Induk yang tidak ada di daftar (mis. akar pool yang disaring) dibuat sebagai
+  // simpul pengisi supaya anaknya tetap di tempat yang benar di pohon.
+  for (const d of ds) {
+    const parts = d.name.split('/')
+    for (let i = 1; i < parts.length; i++) {
+      const name = parts.slice(0, i).join('/')
+      if (!by.has(name)) add({ name, mountpoint: '', used_bytes: 0, snapshot_count: 0, virtual: true })
+    }
+  }
+  // Abjad, supaya urutan anak tetap walau daftar dari zfs berganti urutan.
+  const sorted = [...by.values()].sort((a, b) => a.d.name.localeCompare(b.d.name))
+  by.clear()
+  for (const n of sorted) by.set(n.d.name, n)
+  const roots: Node[] = []
+  for (const n of by.values()) {
+    const parent = n.d.name.includes('/') ? by.get(n.d.name.slice(0, n.d.name.lastIndexOf('/'))) : undefined
+    if (parent) parent.kids.push(n)
+    else roots.push(n)
+  }
+  const mark = (n: Node): Level | undefined => {
+    let w = n.level
+    for (const k of n.kids) {
+      const l = mark(k)
+      if (l && (!w || RANK[l] > RANK[w])) w = l
+    }
+    n.sub = w
+    return w
+  }
+  roots.forEach(mark)
+  return roots
+}
+
+/* Satu kata untuk kolom kebijakan; titiknya membawa arti yang sama. */
+function policyOf(n: Node, fs: Finding[]): { dot: Level | 'off'; text: string } {
+  const f = findingsFor(fs, 'snap.', n.d.name)[0]
+  if (f) return { dot: f.level, text: f.title }
+  if (n.d.virtual) return { dot: 'off', text: 'tidak ditampilkan' }
+  if (n.d.snap_exempt) return { dot: 'off', text: 'dikecualikan' }
+  if (n.d.snap_policy) return { dot: 'ok', text: n.d.snap_policy.template || n.d.snap_policy.section }
+  return { dot: 'off', text: 'tidak dijadwalkan' }
+}
+
 export function SecDatasets() {
   const { status, act, guard } = useAdmin()
   const ds = status?.datasets || []
-  const [sel, setSel] = useState('')
+  const fs = status?.findings || []
+  const [sel, setSel] = useState(readSel)
   const [det, setDet] = useState<DatasetDetail | null>(null)
+  // null = belum disentuh: tingkat pertama terbuka, cabang bermasalah juga.
+  const [opened, setOpened] = useState<Set<string> | null>(null)
+  const [pool, setPool] = useState('')
 
-  const cur = sel && ds.some((d) => d.name === sel) ? sel : ds[0]?.name || ''
+  useEffect(() => {
+    const on = () => setSel(readSel())
+    window.addEventListener('hashchange', on)
+    return () => window.removeEventListener('hashchange', on)
+  }, [])
+
+  const roots = useMemo(() => buildTree(ds, fs), [ds, fs])
+  const selValid = sel && ds.some((d) => d.name === sel) ? sel : ''
+  // Pool tanpa dataset akarnya sendiri (simpul pengisi) tidak punya rincian.
+  const curPool = (selValid ? selValid.split('/')[0] : pool) || (roots.find((r) => !r.d.virtual) || roots[0])?.d.name || ''
+  const root = roots.find((r) => r.d.name === curPool) || roots[0]
+  // Desktop selalu menampilkan rincian: yang dipilih, atau pool-nya sendiri.
+  const cur = selValid || (root && !root.d.virtual ? root.d.name : '')
+
+  const isOpen = (n: Node) =>
+    opened ? opened.has(n.d.name) : n.depth === 0 || (!!n.sub && n.kids.some((k) => k.sub)) || cur.startsWith(n.d.name + '/')
+  const toggle = (n: Node) => {
+    const base = new Set<string>()
+    if (!opened) {
+      const walk = (x: Node) => {
+        if (isOpen(x)) base.add(x.d.name)
+        x.kids.forEach(walk)
+      }
+      roots.forEach(walk)
+    }
+    const next = new Set(opened || base)
+    if (next.has(n.d.name)) next.delete(n.d.name)
+    else next.add(n.d.name)
+    setOpened(next)
+  }
 
   const load = useCallback(async (name: string) => {
     if (!name) return setDet(null)
@@ -43,63 +149,198 @@ export function SecDatasets() {
     return ok
   }
 
-  return (
-    <>
-      <SectionHead title="Dataset & snapshot">
-        Pilih dataset untuk melihat properti dan snapshot-nya, membuat snapshot, mengubah properti, atau membuat dataset anak.
-      </SectionHead>
-      {!ds.length ? (
+  if (!ds.length)
+    return (
+      <>
+        <SectionHead title="Dataset & snapshot" />
         <Card className="p-4 md:p-5">
           <Note>Tidak ada dataset.</Note>
         </Card>
-      ) : (
-        <div className="grid gap-4 lg:grid-cols-[17rem_minmax(0,1fr)] lg:items-start">
-          {/* HP: pilihan tunggal; daftar panjang di atas rincian memaksa menggulung jauh. */}
-          <div className="lg:hidden">
-            <Field label="Dataset" htmlFor="ds-select">
-              <Select id="ds-select" value={cur} onChange={(e) => setSel(e.target.value)}>
-                {ds.map((d) => (
-                  <option key={d.name} value={d.name}>
-                    {d.name}
-                  </option>
-                ))}
-              </Select>
-            </Field>
-          </div>
-          <Card className="hidden max-h-[calc(100vh-9rem)] overflow-y-auto p-2 lg:sticky lg:top-20 lg:block">
-            <nav aria-label="Dataset">
-              {ds.map((d) => (
-                <button
-                  key={d.name}
-                  type="button"
-                  aria-current={d.name === cur ? 'true' : undefined}
-                  onClick={() => setSel(d.name)}
-                  className={cn('grid w-full gap-0.5 rounded-md px-3 py-2 text-left hover:bg-accent', d.name === cur && 'bg-accent')}
-                >
-                  <span className="truncate font-mono text-sm font-medium">{d.name}</span>
-                  <span className="truncate text-xs text-muted-foreground">
-                    {bytes(d.used_bytes)} · {d.snapshot_count} snapshot
-                    {d.last_snapshot ? ` · ${relTime(d.last_snapshot)}` : ''}
-                  </span>
-                </button>
-              ))}
-            </nav>
-          </Card>
+      </>
+    )
 
-          <div className="grid min-w-0 gap-4">
-            <Card className="p-4 md:p-5">
-              <h2 className="break-all font-mono text-base font-semibold">{cur}</h2>
-              <Detail det={det} cur={cur} run={run} />
-            </Card>
-            <div className="grid items-start gap-2 xl:grid-cols-2 xl:gap-4">
-              <SnapForm ds={cur} run={run} />
-              <PropForm ds={cur} det={det} run={run} />
-              <ChildForm ds={cur} det={det} run={run} />
+  const curDs = ds.find((d) => d.name === cur)
+  const kids = ds.filter((d) => d.name.startsWith(cur + '/') && !d.name.slice(cur.length + 1).includes('/'))
+
+  return (
+    <>
+      <SectionHead title="Dataset & snapshot">Ketuk ▸ untuk membuka cabang, ketuk nama untuk rincian, snapshot, dan aksi.</SectionHead>
+      <div className="grid gap-4 lg:grid-cols-[minmax(0,1.25fr)_minmax(0,1fr)] lg:items-start">
+        {/* ---------- pohon (HP: disembunyikan saat rincian dibuka) ---------- */}
+        <div className={cn('grid gap-3', selValid && 'hidden lg:grid')}>
+          {roots.length > 1 ? (
+            <div className="flex gap-2 overflow-x-auto pb-1" role="group" aria-label="Pool">
+              {roots.map((r) => {
+                const on = r.d.name === curPool
+                return (
+                  <Button
+                    key={r.d.name}
+                    size="sm"
+                    variant={on ? 'default' : 'outline'}
+                    aria-pressed={on}
+                    className="shrink-0 font-mono"
+                    onClick={() => {
+                      setPool(r.d.name)
+                      if (selValid) go('')
+                    }}
+                  >
+                    {r.d.name}
+                    <span className={cn('font-sans tabular-nums', on ? 'opacity-80' : 'text-muted-foreground')}>{r.d.virtual ? '' : bytes(r.d.used_bytes)}</span>
+                    {r.sub ? <StatusDot level={r.sub} /> : null}
+                  </Button>
+                )
+              })}
             </div>
-          </div>
+          ) : null}
+          {root ? (
+            <Card className="overflow-hidden">
+              <div className="hidden grid-cols-[minmax(0,1fr)_4.5rem_4.5rem_8.5rem] gap-2 border-b px-3 py-2 text-xs font-medium text-muted-foreground lg:grid">
+                <span>Nama</span>
+                <span className="text-right">Terpakai</span>
+                <span className="text-right">Snapshot</span>
+                <span>Kebijakan</span>
+              </div>
+              <ul role="tree" aria-label={`Dataset di ${root.d.name}`} className="py-1">
+                <TreeRow n={root} fs={fs} cur={cur} isOpen={isOpen} toggle={toggle} />
+              </ul>
+            </Card>
+          ) : null}
+          <p className="flex flex-wrap gap-x-3 gap-y-1 px-1 text-xs text-muted-foreground">
+            <span className="inline-flex items-center gap-1.5">
+              <StatusDot level="ok" /> tercakup sanoid
+            </span>
+            <span className="inline-flex items-center gap-1.5">
+              <StatusDot level="off" /> tidak dijadwalkan / dikecualikan
+            </span>
+            <span className="inline-flex items-center gap-1.5">
+              <StatusDot level="warn" /> bermasalah
+            </span>
+          </p>
         </div>
-      )}
+
+        {/* ---------- rincian (HP: hanya saat dataset dipilih) ---------- */}
+        <div className={cn('grid min-w-0 gap-2', !selValid && 'hidden lg:grid')}>
+          <nav aria-label="Jejak dataset" className="flex min-w-0 flex-wrap items-center gap-1 text-sm">
+            <a href="#dataset" className="inline-flex items-center gap-1 rounded-md py-1 pr-1 text-muted-foreground hover:text-foreground lg:hidden">
+              <ArrowLeft className="size-4" aria-hidden />
+              <span className="sr-only">Kembali ke pohon</span>
+            </a>
+            {cur
+              .split('/')
+              .slice(0, -1)
+              .map((seg, i, arr) => {
+                const path = cur
+                  .split('/')
+                  .slice(0, i + 1)
+                  .join('/')
+                return (
+                  <span key={path} className="inline-flex min-w-0 items-center gap-1">
+                    <a href={'#dataset/' + path} className="truncate font-mono text-muted-foreground hover:text-foreground hover:underline">
+                      {seg}
+                    </a>
+                    {i < arr.length ? <span className="text-muted-foreground">/</span> : null}
+                  </span>
+                )
+              })}
+          </nav>
+          {!cur ? (
+            <Card className="p-4 md:p-5">
+              <Note>Pilih dataset di pohon untuk melihat rincian dan snapshot-nya.</Note>
+            </Card>
+          ) : (
+            <>
+              <Card className="p-4 md:p-5">
+                <h2 className="break-all font-mono text-lg font-semibold">{cur.split('/').pop()}</h2>
+                {curDs ? (
+                  <p className="mt-0.5 text-sm text-muted-foreground">
+                    {bytes(curDs.used_bytes)} · {curDs.snapshot_count} snapshot
+                    {curDs.last_snapshot ? ` · terakhir ${relTime(curDs.last_snapshot)}` : ''}
+                  </p>
+                ) : null}
+                {kids.length ? (
+                  <div className="mt-3 flex flex-wrap gap-1.5">
+                    <span className="mr-1 text-sm text-muted-foreground">Anak ({kids.length}):</span>
+                    {kids.map((k) => (
+                      <a key={k.name} href={'#dataset/' + k.name} className="rounded-md border px-2 py-0.5 font-mono text-xs hover:bg-accent">
+                        {k.name.slice(cur.length + 1)}
+                      </a>
+                    ))}
+                  </div>
+                ) : null}
+                <Detail det={det} cur={cur} run={run} />
+              </Card>
+              <div className="grid items-start gap-2">
+                <SnapForm key={'s' + cur} ds={cur} run={run} />
+                <PropForm key={'p' + cur} ds={cur} det={det} run={run} />
+                <ChildForm key={'c' + cur} ds={cur} det={det} run={run} />
+              </div>
+            </>
+          )}
+        </div>
+      </div>
     </>
+  )
+}
+
+function TreeRow({ n, fs, cur, isOpen, toggle }: { n: Node; fs: Finding[]; cur: string; isOpen: (n: Node) => boolean; toggle: (n: Node) => void }) {
+  const open = isOpen(n)
+  const p = policyOf(n, fs)
+  const active = n.d.name === cur
+  const label = n.depth === 0 ? n.d.name : n.d.name.split('/').pop()
+  return (
+    <li role="treeitem" aria-expanded={n.kids.length ? open : undefined} aria-selected={active}>
+      <div
+        className={cn(
+          'grid grid-cols-[minmax(0,1fr)_auto_auto] items-center gap-2 pr-3 lg:grid-cols-[minmax(0,1fr)_4.5rem_4.5rem_8.5rem]',
+          active ? 'bg-accent' : 'hover:bg-accent/50',
+        )}
+      >
+        <span className="flex min-w-0 items-center" style={{ paddingLeft: `${0.25 + n.depth * 1.125}rem` }}>
+          {n.kids.length ? (
+            <button
+              type="button"
+              onClick={() => toggle(n)}
+              aria-label={(open ? 'Tutup ' : 'Buka ') + n.d.name}
+              className="flex size-8 shrink-0 items-center justify-center rounded-md text-muted-foreground hover:text-foreground"
+            >
+              <ChevronRight className={cn('size-4 transition-transform', open && 'rotate-90')} aria-hidden />
+            </button>
+          ) : (
+            <span className="size-8 shrink-0" aria-hidden />
+          )}
+          <a
+            href={n.d.virtual ? undefined : '#dataset/' + n.d.name}
+            onClick={n.d.virtual ? () => toggle(n) : undefined}
+            aria-current={active ? 'true' : undefined}
+            className={cn('min-w-0 flex-1 truncate py-2 font-mono text-sm', n.depth === 0 ? 'font-semibold' : 'font-medium')}
+            title={n.d.name}
+          >
+            {label}
+            {!open && n.kids.length ? <span className="ml-1.5 font-sans text-xs font-normal text-muted-foreground">({n.kids.length})</span> : null}
+          </a>
+        </span>
+        <span className="text-right text-sm tabular-nums text-muted-foreground">{n.d.virtual ? '' : bytes(n.d.used_bytes)}</span>
+        <span className="hidden text-right text-sm tabular-nums text-muted-foreground lg:block">{n.d.virtual ? '' : n.d.snapshot_count}</span>
+        <span className="flex min-w-0 items-center gap-1.5">
+          <StatusDot level={!open && n.sub && n.sub !== n.level ? n.sub : p.dot} />
+          <span
+            className={cn(
+              'hidden truncate text-xs lg:block',
+              p.dot === 'crit' ? 'text-crit' : p.dot === 'warn' ? 'text-warn' : 'text-muted-foreground',
+            )}
+          >
+            {p.text}
+          </span>
+        </span>
+      </div>
+      {n.kids.length && open ? (
+        <ul role="group">
+          {n.kids.map((k) => (
+            <TreeRow key={k.d.name} n={k} fs={fs} cur={cur} isOpen={isOpen} toggle={toggle} />
+          ))}
+        </ul>
+      ) : null}
+    </li>
   )
 }
 
