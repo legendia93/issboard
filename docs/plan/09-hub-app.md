@@ -101,7 +101,7 @@ Satu bentuk untuk semua app, supaya issboard tidak tahu detail tiap app.
 | **9A** | Revamp UI: Vite + React + Tailwind + shadcn di `web/`, hasil build di-embed. Fitur sama dengan sekarang (dashboard, kelola, login, pengaturan). Lolos 375px & 1280px. Mode demo tetap jalan. | ✅ terpasang 11 Des 2026 (`+33`), tata letak dirombak lagi hari yang sama (`+40`) — lihat "Hasil 9A" |
 | **9B** | Kontrak `/api/ops/summary` + token. Dipasang di app pertama dulu, lalu app lain. issboard: config daftar app (id, url loopback, token), kartu app + daftar yang perlu ditindak + tautan ke master. | ✅ terpasang 11 Des 2026: Panoto (`+42`), aksflow, ngiri; lookna tanpa kartu — lihat "Hasil 9B" |
 | **9C** | Backup & database **semua container Postgres** di issboard (lihat bagian "Database & backup semua container"): cache dari timer host, status backup dipindah ke folder netral, container tanpa backup = merah. Lalu hapus halaman backup/DB dari master app. || ✅ 11 Des 2026: issboard `+46`/`+48`, status backup di `/tank-main/prod/db/status.json`, Panoto v0.86 tanpa halaman Backup (Monitor DB dipangkas) — lihat "Hasil 9C" |
-| **9D** | `issboard-agent` ikut memanggil `/api/ops/summary`: app tidak menjawab / `crit` / `todo` baru → notifikasi (Telegram), dengan aturan ulang yang sama dengan alert host. | ✅ 11 Des 2026: kode selesai, temuan `app.*` + masa tahan 2 menit; alarm koneksi Panoto dimatikan (K-286) — lihat "Hasil 9D" |
+| **9D** | `issboard-agent` ikut memanggil `/api/ops/summary`: app tidak menjawab / `crit` / `todo` baru → notifikasi (Telegram), dengan aturan ulang yang sama dengan alert host. | ✅ 11 Des 2026: `+49` terpasang, Panoto v0.87; temuan `app.*` + masa tahan 2 menit; alarm koneksi Panoto dimatikan (K-286) — lihat "Hasil 9D" |
 | **9E** | Publikasi lewat Cloudflare Tunnel (tanpa Access): lihat terbuka, kelola & rincian app wajib login; `CF-Connecting-IP` untuk rate limit dari alamat tunnel saja; issboard bisa dijangkau `cloudflared` tanpa membuka loopback ke jaringan lain; Tailscale tetap. | ⬜ |
 
 ## Database & backup semua container (9C)
@@ -310,7 +310,7 @@ utama** (warna tetap).
   dipangkas ke data yang hanya diketahui app (pemakaian untuk alarm, role/pool,
   galat koneksi, DB per usaha + yatim). Alarm koneksi app tetap sampai 9D.
 
-## Hasil 9D (11 Desember 2026, kode selesai)
+## Hasil 9D (11 Desember 2026, terpasang `+49`, Panoto v0.87)
 
 - **Agent memanggil app.** Tiap siklus `issboard-agent` membaca `apps_file`
   (berkas yang sama dengan kartu app) dan memanggil semua `/api/ops/summary`
@@ -338,6 +338,10 @@ utama** (warna tetap).
   Cek `db` di summary Panoto kini memakai galat **5 menit terakhir** — sebelumnya
   "sejak server jalan", yang lewat 9D akan jadi KRITIS diingatkan tiap hari
   sampai server di-restart.
+- **Terpasang:** `+49` di iss, agent membaca `apps.conf` tanpa galat; deploy
+  Panoto v0.87 (container restart) tidak mengirim pesan apa pun — masa tahan
+  bekerja. Catatan: paket .deb memasang agent di `/usr/bin/issboard-agent`,
+  bukan `/usr/local/bin` seperti unit di repo.
 
 ## Pertanyaan terbuka
 
