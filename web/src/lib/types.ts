@@ -204,3 +204,41 @@ export interface Settings {
   app?: { key: string; value: string; source?: string }[]
   pool_names?: string[]
 }
+
+// Kartu app (9B): ringkasan /api/ops/summary tiap app, dibersihkan issboard.
+// Tanpa sesi, masterUrl, todo[].url, dan todo[].items tidak dikirim.
+export interface AppCheck {
+  id: string
+  label: string
+  status: Level
+  detail?: string
+}
+
+export interface AppTodo {
+  id: string
+  label: string
+  count: number
+  severity: Level
+  url?: string
+  items?: { title: string; subtitle?: string; url?: string }[]
+}
+
+export interface AppCard {
+  id: string
+  name: string
+  version?: string
+  status: Level
+  error?: string
+  masterUrl?: string
+  checks: AppCheck[]
+  todo: AppTodo[]
+  generatedAt?: string
+  latencyMs: number
+}
+
+export interface Apps {
+  configured: boolean
+  authenticated: boolean
+  error?: string
+  apps: AppCard[]
+}

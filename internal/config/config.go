@@ -49,6 +49,11 @@ type Config struct {
 	// (scrub, SMART self-test, batas ARC). issboard sendiri tidak pernah root.
 	HelperSocket string
 
+	// AppsFile: daftar app web yang ringkasannya dibaca lewat
+	// /api/ops/summary (fase 9B), satu per baris `id url token`. Memuat token,
+	// jadi berkas terpisah 0640 root:issboard. Tidak ada = tanpa kartu app.
+	AppsFile string
+
 	// --- Di bawah ini hanya dipakai issboard-agent (unit bertimer terpisah).
 	//
 	// 🔴 issboard sendiri TIDAK PERNAH memakainya untuk mengirim apa pun.
@@ -109,6 +114,7 @@ func Default() Config {
 
 		AuthFile:     "/etc/issboard/auth",
 		HelperSocket: "/run/issboard-helper.sock",
+		AppsFile:     "/etc/issboard/apps.conf",
 
 		HistoryFile: "/var/lib/issboard/history.json",
 		AlertState:  "/var/lib/issboard/alert-state.json",
@@ -201,6 +207,8 @@ func (c *Config) apply(key, val string) bool {
 		c.AuthFile = val
 	case "helper_socket":
 		c.HelperSocket = val
+	case "apps_file":
+		c.AppsFile = val
 	case "demo":
 		c.Demo = val == "true" || val == "yes" || val == "1"
 	case "history_file":

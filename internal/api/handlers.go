@@ -30,6 +30,7 @@ type Server struct {
 	Touch func()
 
 	limiter *auth.Limiter
+	apps    appsCache
 	// demoCreds: di mode demo, login dengan demo/demo dan aksinya pura-pura.
 	// Rahasianya acak per proses — sesi demo tidak berarti apa-apa di luar.
 	demoCreds auth.Credentials
@@ -73,6 +74,7 @@ func (s *Server) Routes(static http.Handler) http.Handler {
 	mux.HandleFunc("GET /api/v1/history", s.handleHistory)
 	mux.HandleFunc("GET /api/v1/manage", s.handleManage)
 	mux.HandleFunc("GET /api/v1/dataset", s.handleDataset)
+	mux.HandleFunc("GET /api/v1/apps", s.handleApps)
 
 	mux.HandleFunc("GET /api/v1/session", s.handleSession)
 	mux.HandleFunc("POST /api/v1/login", s.handleLogin)

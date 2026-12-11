@@ -6,7 +6,8 @@ import { Button, buttonVariants } from '@/components/ui/button'
 import { getJSON, useLocal, useNow, usePoll } from '@/lib/api'
 import { relTime } from '@/lib/format'
 import { RANK } from '@/lib/sections'
-import type { History, Level, Status } from '@/lib/types'
+import type { Apps, History, Level, Status } from '@/lib/types'
+import { AppsRow } from './apps'
 import { KpiTiles, StatusFab, StatusTile, SystemInfo } from './host'
 import { SparkCtx } from './parts'
 import { collectLive } from './spark'
@@ -21,6 +22,7 @@ const HISTORY_MS = 60000
 
    Tata letak ≥1024px (4 kolom):
      [ KPI ×6 (3 kolom × 2 baris)            ][ Status host ]
+     [ App ][ App ][ App ][ App ]   ← hanya bila daftar app diatur (9B)
      [ Pool ZFS + rekap dataset ][ Disk SMART               ]
    Container dan dataset hanya rekap; yang bermasalah tampil di ubin Status.
    HP: Status lebih dulu, lalu KPI 2 kolom, Pool, Disk.
@@ -31,6 +33,7 @@ export function Dashboard() {
   const [d, setD] = useState<Status | null>(null)
   const [hist, setHist] = useState<History | null>(null)
   const [err, setErr] = useState('')
+  const [apps, setApps] = useState<Apps | null>(null)
   const [range, setRange] = useLocal('issboard-range', 'fine', ['fine', 'coarse'] as const)
   useNow(5000)
 
@@ -43,6 +46,16 @@ export function Dashboard() {
       setHist({ note: 'Riwayat gagal dimuat: ' + (e as Error).message })
     }
   }, HISTORY_MS)
+  // Kartu app: endpoint terpisah, supaya app yang lambat (maks. 2 detik)
+  // tidak menahan vonis host. Gagal dimuat = baris disembunyikan, bukan
+  // menutupi host.
+  usePoll(async () => {
+    try {
+      setApps(await getJSON<Apps>('api/v1/apps'))
+    } catch {
+      setApps(null)
+    }
+  }, REFRESH_MS)
   usePoll(async () => {
     try {
       const s = await getJSON<Status>('api/v1/status')
@@ -73,18 +86,11 @@ export function Dashboard() {
   }, [d])
 
   const updated = err ? `Gagal memuat: ${err}` : d ? `Diperbarui ${relTime(d.collected_at)}` : 'Memuat…'
-  const rangeTitle =
-    range === 'coarse' ? 'Grafik 24 jam: 48 titik berjarak 30 menit' : 'Grafik 1 jam: 60 titik berjarak 1 menit'
+  const rangeTitle = range === 'coarse' ? 'Grafik 24 jam: 48 titik berjarak 30 menit' : 'Grafik 1 jam: 60 titik berjarak 1 menit'
 
   return (
     <SparkCtx.Provider value={{ hist, range }}>
-      <AppHeader
-        host={d?.host?.hostname}
-        demo={d?.demo}
-        updated={updated}
-        wide
-        sub={<SystemInfo sys={d?.system} h={d?.host} />}
-      >
+      <AppHeader host={d?.host?.hostname} demo={d?.demo} updated={updated} wide sub={<SystemInfo sys={d?.system} h={d?.host} />}>
         <Button
           variant="outline"
           size="sm"
@@ -119,6 +125,8 @@ export function Dashboard() {
               Array.from({ length: 6 }, (_, i) => <Skeleton key={i} className="h-16 sm:h-36" />)
             )}
           </div>
+
+          {apps?.configured ? <AppsRow d={apps} className="md:col-span-2 lg:col-span-4" /> : null}
 
           {d ? (
             <>

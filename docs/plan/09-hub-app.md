@@ -99,7 +99,7 @@ Satu bentuk untuk semua app, supaya issboard tidak tahu detail tiap app.
 | Langkah | Isi | Status |
 |---|---|---|
 | **9A** | Revamp UI: Vite + React + Tailwind + shadcn di `web/`, hasil build di-embed. Fitur sama dengan sekarang (dashboard, kelola, login, pengaturan). Lolos 375px & 1280px. Mode demo tetap jalan. | ✅ terpasang 11 Des 2026 (`+33`), tata letak dirombak lagi hari yang sama (`+40`) — lihat "Hasil 9A" |
-| **9B** | Kontrak `/api/ops/summary` + token. Dipasang di app pertama dulu, lalu app lain. issboard: config daftar app (id, url loopback, token), kartu app + daftar yang perlu ditindak + tautan ke master. | ⬜ |
+| **9B** | Kontrak `/api/ops/summary` + token. Dipasang di app pertama dulu, lalu app lain. issboard: config daftar app (id, url loopback, token), kartu app + daftar yang perlu ditindak + tautan ke master. | 🟡 di kode (issboard + app pertama), belum dipasang — lihat "Hasil 9B" |
 | **9C** | Backup & database **semua container Postgres** di issboard (lihat bagian "Database & backup semua container"): cache dari timer host, status backup dipindah ke folder netral, container tanpa backup = merah. Lalu hapus halaman backup/DB dari master app. | ⬜ |
 | **9D** | `issboard-agent` ikut memanggil `/api/ops/summary`: app tidak menjawab / `crit` / `todo` baru → notifikasi (Telegram), dengan aturan ulang yang sama dengan alert host. | ⬜ |
 | **9E** | Publikasi lewat Cloudflare Tunnel (tanpa Access): lihat terbuka, kelola & rincian app wajib login; `CF-Connecting-IP` untuk rate limit dari alamat tunnel saja; issboard bisa dijangkau `cloudflared` tanpa membuka loopback ke jaringan lain; Tailscale tetap. | ⬜ |
@@ -197,6 +197,41 @@ utama** (warna tetap).
 - **Terbukti di host (`+40`):** socket, agent, helper aktif; rekap dataset
   "19 · 1 bermasalah" (benar, hanya satu dataset tanpa kebijakan); 0 temuan container,
   jadi daftar container tetap abu-abu semua — memang begitu seharusnya.
+
+## Hasil 9B (11 Desember 2026, di kode, belum dipasang)
+
+- **Daftar app:** `apps_file` (bawaan `/etc/issboard/apps.conf`), satu app per
+  baris `id url token`. Berkas terpisah karena memuat token: `0640
+  root:issboard`, bukan di `/etc/issboard.yaml`. Tidak ada = tanpa baris app;
+  rusak = galat terlihat di dashboard, bukan diam.
+- **`internal/apps`:** semua app dipanggil paralel, 2 detik per app, tanpa proxy
+  lingkungan dan **tanpa mengikuti redirect** (redirect bisa membawa token).
+  Jawaban dibersihkan: tingkat tak dikenal → `warn`, tautan hanya `http(s)`
+  absolut (`javascript:` dari app yang disusupi tidak lolos), teks dipotong,
+  `items` ≤ 5, todo `count` 0 dibuang, dan **vonis kartu tidak pernah lebih
+  ringan dari cek/todo terburuk**. Gagal = kartu merah dengan sebabnya
+  (tidak menjawab / token ditolak / endpoint belum ada / galat N).
+- **`GET /api/v1/apps`:** cache 10 detik di proses (dashboard menarik tiap 15
+  detik, tiap ringkasan = kueri di DB app); tanpa sesi `masterUrl`,
+  `todo[].url`, dan `todo[].items` dibuang di server (keputusan 7). Endpoint
+  terpisah dari `/status`, supaya app lambat tidak menahan vonis host.
+- **Dashboard:** baris "App" di antara KPI dan Pool/Disk, hanya bila daftar app
+  diatur. ≥768px kartu per app (4 kolom di ≥1024px): cek yang tidak sehat,
+  lalu todo dengan jumlah; rincian dilipat per todo (`<details>`). HP: satu
+  ubin, satu baris per app (vonis + ringkasan sebaris), diketuk untuk membuka.
+  Tautan: HP tab yang sama, desktop tab baru. Tanpa login: tautan "Masuk untuk
+  rincian & tautan master".
+- **Harga satu layar:** dengan 4 app, grid 1280×800 selesai di ±984px (sebelumnya
+  696px), HP 375×667 ±975px (sebelumnya 637px) — baris app tidak muat di layar
+  pertama. Diterima sementara; dicek ulang dengan data nyata setelah terpasang.
+- **App pertama (Panoto):** endpoint di repo app memakai ringkasan dasbor
+  master-nya; cek `wa` & `db` (pool + galat koneksi milik app), todo antrean
+  konfirmasi, masa tenggang, email (email `ok`: kabar, tidak menaikkan vonis).
+  Backup & DB instance **tidak** dikirim app (9C, dibaca dari host). Endpoint
+  404 tanpa token di env app **dan** bila ada `CF-Connecting-IP` (hanya
+  loopback). Port app dibuka `127.0.0.1` saja.
+- **Pasang:** token acak di `.env` app + baris di `apps.conf`, deploy app, pasang
+  binary issboard. App lain menyusul dengan kontrak yang sama.
 
 ## Pertanyaan terbuka
 

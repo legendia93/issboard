@@ -37,6 +37,19 @@ docker_socket: /var/run/docker.sock
 # self-test, batas ARC). Dipegang issboard-helper.socket.
 # helper_socket: /run/issboard-helper.sock
 
+# --- Kartu app (GET /api/ops/summary) -----------------------------------
+#
+# Daftar app web di host ini yang ringkasannya ditampilkan di dashboard: vonis,
+# cek, dan yang perlu ditindak + tautan ke panel master-nya. Satu app per baris:
+#
+#   <id>  <url summary di loopback>  <token>
+#   contoh  http://127.0.0.1:3901/api/ops/summary  ganti-dengan-token-acak
+#
+# Berkas itu memuat token: buat 0640 root:issboard, JANGAN taruh di berkas ini.
+# Tidak ada = tanpa kartu app. Tanpa login, kartu hanya menampilkan vonis dan
+# jumlah; nama usaha, nominal, dan tautan master hanya setelah masuk.
+# apps_file: /etc/issboard/apps.conf
+
 # --- Kebijakan snapshot ---------------------------------------------------
 #
 # Berkas konfigurasi sanoid, dibandingkan dengan dataset yang benar-benar ada.
