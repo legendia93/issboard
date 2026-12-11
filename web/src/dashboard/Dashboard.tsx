@@ -55,16 +55,21 @@ export function Dashboard() {
   }, REFRESH_MS)
 
   // Tingkat terburuk per subjek, supaya tiap baris menyalakan titiknya sendiri.
-  const { worst, hot, ctrIssues } = useMemo(() => {
+  // Hitungan per bagian dari AWALAN KUNCI, bukan dari nama subjek: dataset
+  // akar bernama sama dengan pool-nya, jadi temuan pool (mis. stripe) tidak
+  // boleh ikut terhitung sebagai temuan dataset.
+  const { worst, hot, ctrIssues, dsIssues } = useMemo(() => {
     const worst = new Map<string, Level>()
     const hot = new Set<string>()
     const ctr = new Set<string>()
+    const ds = new Set<string>()
     for (const f of d?.findings || []) {
       if (f.subject && RANK[f.level] > RANK[worst.get(f.subject) || 'ok']) worst.set(f.subject, f.level)
       if (f.subject && f.key.startsWith('smart.temp.')) hot.add(f.subject)
       if (f.key.startsWith('ctr.')) ctr.add(f.subject || f.key)
+      if (f.key.startsWith('snap.')) ds.add(f.subject || f.key)
     }
-    return { worst, hot, ctrIssues: ctr.size }
+    return { worst, hot, ctrIssues: ctr.size, dsIssues: ds.size }
   }, [d])
 
   const updated = err ? `Gagal memuat: ${err}` : d ? `Diperbarui ${relTime(d.collected_at)}` : 'Memuat…'
@@ -117,7 +122,7 @@ export function Dashboard() {
 
           {d ? (
             <>
-              <PoolTile pools={d.pools || []} ds={d.datasets || []} worst={worst} className="lg:col-span-2" />
+              <PoolTile pools={d.pools || []} ds={d.datasets || []} dsIssues={dsIssues} worst={worst} className="lg:col-span-2" />
               <DiskTile smart={d.smart} worst={worst} hot={hot} className="lg:col-span-2" />
             </>
           ) : (

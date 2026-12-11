@@ -98,7 +98,7 @@ Satu bentuk untuk semua app, supaya issboard tidak tahu detail tiap app.
 
 | Langkah | Isi | Status |
 |---|---|---|
-| **9A** | Revamp UI: Vite + React + Tailwind + shadcn di `web/`, hasil build di-embed. Fitur sama dengan sekarang (dashboard, kelola, login, pengaturan). Lolos 375px & 1280px. Mode demo tetap jalan. | ✅ terpasang 11 Des 2026 (`+33`) — lihat "Hasil 9A" |
+| **9A** | Revamp UI: Vite + React + Tailwind + shadcn di `web/`, hasil build di-embed. Fitur sama dengan sekarang (dashboard, kelola, login, pengaturan). Lolos 375px & 1280px. Mode demo tetap jalan. | ✅ terpasang 11 Des 2026 (`+33`), tata letak dirombak lagi hari yang sama (`+38`) — lihat "Hasil 9A" |
 | **9B** | Kontrak `/api/ops/summary` + token. Dipasang di app pertama dulu, lalu app lain. issboard: config daftar app (id, url loopback, token), kartu app + daftar yang perlu ditindak + tautan ke master. | ⬜ |
 | **9C** | Backup & database **semua container Postgres** di issboard (lihat bagian "Database & backup semua container"): cache dari timer host, status backup dipindah ke folder netral, container tanpa backup = merah. Lalu hapus halaman backup/DB dari master app. | ⬜ |
 | **9D** | `issboard-agent` ikut memanggil `/api/ops/summary`: app tidak menjawab / `crit` / `todo` baru → notifikasi (Telegram), dengan aturan ulang yang sama dengan alert host. | ⬜ |
@@ -162,6 +162,37 @@ Urutan: 9A dulu (tidak bergantung apa pun, dan memaksa bentuk UI kartu app matan
   kembali), tooltip saat fokus, validasi nama dataset saat blur. `go test ./...` lolos.
 - Bentuk akhir dari keputusan 6: angka besar memakai sans tabular, **bukan**
   dot-matrix (52↔92); dot-matrix hanya kata "Sehat" di kartu vonis.
+
+### Rombakan tata letak (11 Desember 2026, `+36`…`+38`)
+
+Pemilik: tampilan `+33` "sangat tidak enak dilihat & dimonitor" — kartu disk
+setinggi ~230px, container dan dataset ditampilkan lengkap, halaman panjang.
+Diputuskan: dashboard = **grid satu layar**, kelola = **shell panel master app
+utama** (warna tetap).
+
+- **Dashboard ≥1024px, 4 kolom:** baris atas 6 ubin KPI seukuran (CPU, memori,
+  ARC, load, swap, **rekap** container) + ubin Status host di kanan atas
+  (vonis + temuan, isi digulung di dalam ubin, tiap temuan menaut ke bagian
+  kelolanya). Baris bawah: Pool ZFS (satu baris per pool + rekap dataset) dan
+  Disk SMART (baris tabel, bukan kartu). Container & dataset tidak lagi
+  didaftar di dashboard — yang bermasalah muncul sebagai temuan.
+- **HP:** Status host jadi **tombol mengambang** kanan bawah (jumlah temuan
+  berwarna; "Gagal memuat" saat polling gagal); diketuk → lembar `<dialog>`
+  yang ikut tema aktif. KPI 3 kolom tanpa keterangan/grafik, bar pool sebaris
+  dengan nama. Informasi sistem pindah ke header: baris kecil di bawah nama
+  app (distro · uptime ▾), diketuk → panel lengkap.
+- **Kelola:** sidebar buatan sendiri (bukan sidebar shadcn — butuh Radix):
+  terbuka ≥1280px, rail ikon 768–1279px, grup Host/Sistem, lencana jumlah
+  temuan per bagian (dari awalan kunci temuan `pool.`/`smart.`/`snap.`/`ctr.`,
+  `web/src/lib/sections.ts`). HP: top bar + tab bawah 4 bagian + lembar
+  "Lainnya". Hash bagian (`admin.html#pool` dst.) tidak berubah.
+- **Terbukti di host (`+38`):** grid selesai di 637px pada 375×667 dan 400×700,
+  696px pada 1280×800; tanpa galat konsol, tanpa overflow.
+- **Pelajaran:** hitungan per bagian harus dari **awalan kunci** temuan, bukan
+  nama subjek — dataset akar bernama sama dengan pool-nya, sehingga temuan pool
+  (stripe) sempat terhitung "dataset bermasalah" (diperbaiki di `+39`).
+- Belum: titik status container di Kelola → Container tetap abu-abu walau ada
+  temuan (sudah begitu sebelum rombakan).
 
 ## Pertanyaan terbuka
 

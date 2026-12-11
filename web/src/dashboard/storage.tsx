@@ -25,8 +25,19 @@ function scrubShort(line?: string): string {
   return 'scrub ' + t
 }
 
-export function PoolTile({ pools, ds, worst, className }: { pools: Pool[]; ds: Dataset[]; worst: Worst; className?: string }) {
-  const dsIssues = ds.filter((d) => worst.has(d.name)).length
+export function PoolTile({
+  pools,
+  ds,
+  dsIssues,
+  worst,
+  className,
+}: {
+  pools: Pool[]
+  ds: Dataset[]
+  dsIssues: number
+  worst: Worst
+  className?: string
+}) {
   const withSnap = ds.filter((d) => d.snapshot_count > 0).length
   return (
     <Tile
