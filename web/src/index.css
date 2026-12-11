@@ -1,0 +1,193 @@
+@import "tailwindcss";
+@import "@fontsource-variable/plus-jakarta-sans";
+
+/* ============================================================
+   issboard — token tampilan (fase 9A).
+
+   Tata letak, teks, kartu, dan form mengikuti pola shadcn (sama dengan app
+   utama di host ini): netral, mudah dibaca, terang/gelap. Nothing OS tinggal
+   sebagai AKSEN saja — font dot-matrix untuk vonis dan angka besar, dan aturan
+   lamanya: "sehat itu pastel, bermasalah itu pekat".
+
+   🔴 Tema TIDAK memakai varian `dark:` Tailwind. Semua warna lewat variabel
+   CSS, supaya preferensi sistem langsung berlaku sebelum JavaScript jalan
+   (CSP default-src 'self' melarang skrip inline yang biasa dipakai mencegah
+   kedipan tema), dan tombol tema cukup mengganti data-theme di <html>.
+   ============================================================ */
+
+@font-face {
+  font-family: "Ndot";
+  src: url("./assets/fonts/ndot.ttf") format("truetype"); /* Pixelify Sans (OFL) — assets/fonts/NOTICE.md */
+  font-weight: 100 900;
+  font-display: swap;
+}
+
+/* `hidden` harus benar-benar menyembunyikan, apa pun display komponennya.
+   Pil "data palsu" yang tetap tampil di data asli adalah bug termahal yang
+   bisa dipunyai halaman ini. */
+[hidden] { display: none !important; }
+
+:root {
+  color-scheme: light;
+  --radius: 0.75rem;
+  --background: #f5f5f4;
+  --foreground: #1c1917;
+  --card: #ffffff;
+  --card-foreground: #1c1917;
+  --primary: #1c1917;
+  --primary-foreground: #fafaf9;
+  --secondary: #efeeec;
+  --secondary-foreground: #1c1917;
+  --muted: #efeeec;
+  --muted-foreground: #5f5a55;   /* 6.3:1 di atas putih */
+  --accent: #efeeec;
+  --accent-foreground: #1c1917;
+  --border: #e4e2df;
+  --input: #a8a29e;              /* garis kontrol ≥ 3:1 */
+  --ring: #57534e;
+
+  /* status: sehat tenang, bermasalah pekat */
+  --ok: #5f5a55;
+  --warn: #a35a00;               /* teks/garis, 4.9:1 di putih */
+  --warn-soft: #fbe7c2;
+  --crit: #c8141c;
+  --crit-soft: #fbd7d8;
+  --destructive: #c8141c;
+  --destructive-foreground: #ffffff;
+
+  /* kartu vonis SELALU gelap di kedua tema (silau hanya satu arah) */
+  --hero: #0c0a09;
+  --hero-foreground: #f5f5f4;
+  --hero-muted: #a8a29e;
+  --hero-crit: #ff4048;
+  --hero-warn: #ffb020;
+  --hero-ok: #a8e6cf;
+
+  /* pastel = IDENTITAS data (pool mana), bukan status. Tanpa kuning/oranye/
+     merah: warna itu milik status. -fill untuk bidang, -line untuk garis. */
+  --p-mint-fill: #a8e6cf; --p-mint-line: #2e9e7b;
+  --p-sky-fill:  #b3daf5; --p-sky-line:  #2b7fb8;
+  --p-lav-fill:  #cfc6f0; --p-lav-line:  #6b57c4;
+  --p-teal-fill: #b2e4e4; --p-teal-line: #0b7c7c;
+}
+
+:root[data-theme="dark"] {
+  color-scheme: dark;
+  --background: #0a0a0a;
+  --foreground: #f5f5f4;
+  --card: #151413;
+  --card-foreground: #f5f5f4;
+  --primary: #f5f5f4;
+  --primary-foreground: #0c0a09;
+  --secondary: #24221f;
+  --secondary-foreground: #f5f5f4;
+  --muted: #24221f;
+  --muted-foreground: #a8a29e;
+  --accent: #24221f;
+  --accent-foreground: #f5f5f4;
+  --border: #2a2725;
+  --input: #57534e;
+  --ring: #a8a29e;
+  --ok: #a8a29e;
+  --warn: #ffb020;
+  --warn-soft: #3a2a0a;
+  --crit: #ff4048;
+  --crit-soft: #3d1214;
+  --destructive: #e5262e;
+  --hero: #151413;
+  --p-mint-line: #5cc9a4;
+  --p-sky-line: #62a9df;
+  --p-lav-line: #9c8ce6;
+  --p-teal-line: #3db3b3;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    color-scheme: dark;
+    --background: #0a0a0a;
+    --foreground: #f5f5f4;
+    --card: #151413;
+    --card-foreground: #f5f5f4;
+    --primary: #f5f5f4;
+    --primary-foreground: #0c0a09;
+    --secondary: #24221f;
+    --secondary-foreground: #f5f5f4;
+    --muted: #24221f;
+    --muted-foreground: #a8a29e;
+    --accent: #24221f;
+    --accent-foreground: #f5f5f4;
+    --border: #2a2725;
+    --input: #57534e;
+    --ring: #a8a29e;
+    --ok: #a8a29e;
+    --warn: #ffb020;
+    --warn-soft: #3a2a0a;
+    --crit: #ff4048;
+    --crit-soft: #3d1214;
+    --destructive: #e5262e;
+    --hero: #151413;
+    --p-mint-line: #5cc9a4;
+    --p-sky-line: #62a9df;
+    --p-lav-line: #9c8ce6;
+    --p-teal-line: #3db3b3;
+  }
+}
+
+@theme inline {
+  --font-sans: "Plus Jakarta Sans Variable", ui-sans-serif, system-ui, sans-serif;
+  --font-dot: "Ndot", ui-monospace, monospace;
+  --font-mono: ui-monospace, "JetBrains Mono", "DejaVu Sans Mono", monospace;
+  --radius-sm: calc(var(--radius) - 4px);
+  --radius-md: calc(var(--radius) - 2px);
+  --radius-lg: var(--radius);
+  --radius-xl: calc(var(--radius) + 4px);
+  --color-background: var(--background);
+  --color-foreground: var(--foreground);
+  --color-card: var(--card);
+  --color-card-foreground: var(--card-foreground);
+  --color-primary: var(--primary);
+  --color-primary-foreground: var(--primary-foreground);
+  --color-secondary: var(--secondary);
+  --color-secondary-foreground: var(--secondary-foreground);
+  --color-muted: var(--muted);
+  --color-muted-foreground: var(--muted-foreground);
+  --color-accent: var(--accent);
+  --color-accent-foreground: var(--accent-foreground);
+  --color-border: var(--border);
+  --color-input: var(--input);
+  --color-ring: var(--ring);
+  --color-ok: var(--ok);
+  --color-warn: var(--warn);
+  --color-warn-soft: var(--warn-soft);
+  --color-crit: var(--crit);
+  --color-crit-soft: var(--crit-soft);
+  --color-destructive: var(--destructive);
+  --color-destructive-foreground: var(--destructive-foreground);
+  --color-hero: var(--hero);
+  --color-hero-foreground: var(--hero-foreground);
+  --color-hero-muted: var(--hero-muted);
+  --color-hero-crit: var(--hero-crit);
+  --color-hero-warn: var(--hero-warn);
+  --color-hero-ok: var(--hero-ok);
+}
+
+@layer base {
+  * { border-color: var(--border); }
+  html { -webkit-text-size-adjust: 100%; }
+  body {
+    background: var(--background);
+    color: var(--foreground);
+    font-family: var(--font-sans);
+    font-feature-settings: "tnum" 1;
+    -webkit-font-smoothing: antialiased;
+  }
+  :focus-visible { outline: 2px solid var(--ring); outline-offset: 2px; }
+  code { font-family: var(--font-mono); font-size: 0.875em; }
+}
+
+/* <dialog> bawaan: backdrop tanpa blur (anti-slop), cukup gelap untuk fokus. */
+dialog::backdrop { background: rgb(0 0 0 / 0.5); }
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { transition-duration: 0ms !important; animation-duration: 0ms !important; }
+}

@@ -56,6 +56,11 @@ func (a *assets) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 	}
+	// Hasil build Vite di assets/ sudah membawa hash isi di NAMA berkasnya
+	// (index-B26FIyzq.js), dan saling merujuk tanpa ?v= — jadi juga immutable.
+	if strings.HasPrefix(name, "assets/") {
+		w.Header().Set("Cache-Control", "public, max-age=31536000, immutable")
+	}
 	// Aset yang bertanda versi tidak akan pernah berubah di URL yang sama:
 	// isinya berubah = versinya berubah = URL-nya berubah. Jadi boleh
 	// disimpan selamanya — dan itu juga yang membuat CDN yang menimpa
@@ -69,6 +74,11 @@ func (a *assets) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 func (a *assets) stamp(html []byte) []byte {
 	return assetRef.ReplaceAllFunc(html, func(m []byte) []byte {
 		sub := assetRef.FindSubmatch(m)
+		// Berkas ber-hash dari Vite tidak ditandai lagi: modul yang sama
+		// dirujuk dari JS tanpa ?v=, dan dua URL berbeda berarti diunduh dua kali.
+		if strings.HasPrefix(strings.TrimPrefix(string(sub[2]), "./"), "assets/") {
+			return m
+		}
 		v := a.version(string(sub[2]))
 		if v == "" {
 			return m // berkasnya tidak ada: biarkan 404 terlihat apa adanya

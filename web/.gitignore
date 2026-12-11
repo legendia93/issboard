@@ -1,0 +1,3 @@
+node_modules/
+# dist/ SENGAJA di-commit: di-embed ke binary, dan go build tidak boleh butuh Node.
+*.tsbuildinfo

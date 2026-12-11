@@ -98,7 +98,7 @@ Satu bentuk untuk semua app, supaya issboard tidak tahu detail tiap app.
 
 | Langkah | Isi | Status |
 |---|---|---|
-| **9A** | Revamp UI: Vite + React + Tailwind + shadcn di `web/`, hasil build di-embed. Fitur sama dengan sekarang (dashboard, kelola, login, pengaturan). Lolos 375px & 1280px. Mode demo tetap jalan. | ⬜ |
+| **9A** | Revamp UI: Vite + React + Tailwind + shadcn di `web/`, hasil build di-embed. Fitur sama dengan sekarang (dashboard, kelola, login, pengaturan). Lolos 375px & 1280px. Mode demo tetap jalan. | ✅ di kode 11 Des 2026, belum dipasang — lihat "Hasil 9A" |
 | **9B** | Kontrak `/api/ops/summary` + token. Dipasang di app pertama dulu, lalu app lain. issboard: config daftar app (id, url loopback, token), kartu app + daftar yang perlu ditindak + tautan ke master. | ⬜ |
 | **9C** | Backup & database **semua container Postgres** di issboard (lihat bagian "Database & backup semua container"): cache dari timer host, status backup dipindah ke folder netral, container tanpa backup = merah. Lalu hapus halaman backup/DB dari master app. | ⬜ |
 | **9D** | `issboard-agent` ikut memanggil `/api/ops/summary`: app tidak menjawab / `crit` / `todo` baru → notifikasi (Telegram), dengan aturan ulang yang sama dengan alert host. | ⬜ |
@@ -141,6 +141,27 @@ Ditetapkan pemilik server 11 Desember 2026.
 
 Urutan: 9A dulu (tidak bergantung apa pun, dan memaksa bentuk UI kartu app matang),
 9B–9C bisa bergantian, 9D setelah 9B, 9E kapan saja setelah fase 7 terpasang.
+
+## Hasil 9A (11 Desember 2026)
+
+- `web/` = sumber Vite (React 19, Tailwind 4, Plus Jakarta Sans, ikon Lucide);
+  `web/dist/` = hasil build, di-embed (`//go:embed all:web/dist`) dan di-commit.
+  Berkas vanilla lama (`app.js`, `admin.js`, `*.css`) dihapus.
+- Dua halaman tetap: `index.html` (dashboard, pola Dashboard — hanya baca) dan
+  `admin.html` (kelola, pola Settings: navigasi bagian menempel di kiri, di HP
+  jadi satu tombol menu; layar masuk = kartu di tengah). URL, hash bagian, dan
+  API tidak berubah.
+- Komponen gaya shadcn ditulis sendiri tanpa Radix/sonner (keduanya menyuntik
+  `<style>` → diblokir CSP). Dialog konfirmasi = `<dialog>` asli (fokus
+  terkurung, kembali ke pemicu); tooltip tombol ikon murni CSS.
+- Aset hasil Vite (`assets/`, nama ber-hash) tidak ditandai `?v=` lagi oleh
+  `assets.go` dan disajikan immutable; `assetsInlineLimit: 0` karena CSP
+  memblokir `data:` (subset font sempat tersisip sebagai data URI).
+- Uji: demo di 375 & 1280 (terang/gelap): tanpa galat konsol/CSP, tanpa
+  overflow; dialog hapus (fokus, Tab terkurung, salah ketik nama, Esc → fokus
+  kembali), tooltip saat fokus, validasi nama dataset saat blur. `go test ./...` lolos.
+- Bentuk akhir dari keputusan 6: angka besar memakai sans tabular, **bukan**
+  dot-matrix (52↔92); dot-matrix hanya kata "Sehat" di kartu vonis.
 
 ## Pertanyaan terbuka
 

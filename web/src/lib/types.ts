@@ -1,0 +1,206 @@
+// Bentuk jawaban API issboard. Sumber kebenarannya struct Go di internal/
+// (collector, api, ops); di sini hanya field yang dipakai tampilan.
+
+export type Level = 'ok' | 'warn' | 'crit'
+
+export interface Finding {
+  key: string
+  level: Level
+  subject?: string
+  title: string
+  detail: string
+}
+
+export interface Host {
+  hostname: string
+  cpu_percent: number
+  load1: number
+  load5: number
+  load15: number
+  mem_total_bytes: number
+  mem_available_bytes: number
+  swap_total_bytes: number
+  swap_free_bytes: number
+  arc_size_bytes: number
+  arc_max_bytes: number
+  arc_hit_ratio: number
+  uptime_seconds: number
+}
+
+export interface System {
+  distro: string
+  kernel: string
+  arch: string
+  cpu_model: string
+  cpu_cores: number
+  cpu_temp_c: number
+  go_version: string
+}
+
+export interface Pool {
+  name: string
+  health: string
+  size_bytes: number
+  alloc_bytes: number
+  fragmentation_pct: number
+  mirrored: boolean
+  devices?: string[]
+  scan_line: string
+  read_errors: number
+  write_errors: number
+  cksum_errors: number
+}
+
+export interface SmartDisk {
+  device: string
+  model: string
+  passed: boolean
+  standby: boolean
+  temperature_c: number
+  power_on_hours: number
+  reallocated_sectors: number
+  pending_sectors: number
+  last_self_test: string
+}
+
+export interface SmartReport {
+  disks?: SmartDisk[]
+  stale?: boolean
+  written_at?: string
+}
+
+export interface Container {
+  name: string
+  image: string
+  state: string
+  status: string
+  health?: string
+  networks?: string[]
+  published_ports?: string[]
+}
+
+export interface DatasetPolicy {
+  section: string
+  template?: string
+  hourly: number
+  daily: number
+  monthly: number
+  autosnap: boolean
+}
+
+export interface Dataset {
+  name: string
+  mountpoint: string
+  used_bytes: number
+  snapshot_count: number
+  last_snapshot?: string
+  snap_policy?: DatasetPolicy | null
+  snap_exempt?: boolean
+}
+
+export interface SnapPolicySet {
+  present?: boolean
+  source?: string
+  templates?: string[]
+}
+
+export interface Status {
+  collected_at: string
+  demo?: boolean
+  host: Host
+  system?: System
+  pools?: Pool[]
+  datasets?: Dataset[]
+  containers?: Container[]
+  snap_policy?: SnapPolicySet
+  smart?: SmartReport
+  errors?: string[]
+  findings?: Finding[]
+  verdict?: { level: Level; warn: number; crit: number }
+}
+
+export interface HistoryPoint {
+  t: number
+  cpu: number
+  load1: number
+  mem_used: number
+  swap_used: number
+  arc: number
+  pools?: Record<string, number | null>
+  disks?: Record<string, number | null>
+}
+
+export interface HistoryLayer {
+  step_seconds: number
+  points: HistoryPoint[]
+}
+
+export interface History {
+  fine?: HistoryLayer
+  coarse?: HistoryLayer
+  note?: string
+}
+
+export interface Session {
+  configured: boolean
+  authenticated: boolean
+  user?: string
+  csrf?: string
+  expires?: string
+  demo?: boolean
+  error?: string
+}
+
+export interface Timer {
+  unit: string
+  next?: string
+  last?: string
+}
+
+export interface Manage {
+  error?: string
+  helper?: boolean
+  arc?: {
+    present: boolean
+    size_bytes: number
+    c_max: number
+    param: number
+    lower: number
+    upper: number
+    mem_total: number
+    persisted?: { value: number; file: string; ours: boolean }[]
+  }
+  schedule?: {
+    notes?: string[]
+    errors?: string[]
+    timers?: Timer[]
+    other_timers?: number
+    cron?: { schedule: string; command: string; file: string; user?: string; inactive?: string }[]
+    smartd?: { file: string; self_tests: boolean; lines?: string[] } | null
+  }
+}
+
+export interface PropSpec {
+  name: string
+  help: string
+  size?: boolean
+  inherit?: boolean
+  values: string[]
+}
+
+export interface DatasetDetail {
+  name: string
+  error?: string
+  errors?: string[]
+  props?: { name: string; value: string; source?: string }[]
+  snapshots?: { name: string; created: string; used_bytes: number; referenced_bytes: number }[]
+  specs?: PropSpec[]
+}
+
+export interface Settings {
+  error?: string
+  notify_error?: string
+  notify?: Record<string, { set?: boolean; hint?: string; value?: string }>
+  app?: { key: string; value: string; source?: string }[]
+  pool_names?: string[]
+}

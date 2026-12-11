@@ -72,8 +72,11 @@ sebenarnya menampilkan hostname, alamat IP, nama pool, dan nama app.
 
 ## Tampilan
 
-Tema **Nothing OS**: off-white atau hitam pekat, garis 1px, tanpa gradient,
-tanpa glow. Mengikuti tema sistem, dan bisa ditimpa lewat tombol **TEMA**.
+Pola **shadcn** (React + Tailwind, font Plus Jakarta Sans): netral, kartu
+bergaris 1px, terang/gelap mengikuti sistem dan bisa ditimpa lewat tombol
+tema. **Nothing OS tinggal sebagai aksen**: kartu vonis yang selalu gelap,
+kata "Sehat" dalam font dot-matrix, dan aturan warna di bawah. Tata letak fase
+1 bagus tapi susah dibaca; sejak fase 9A keterbacaan didahulukan.
 
 Aturan warnanya satu kalimat: **sehat itu pastel, bermasalah itu pekat.**
 Pastel dipakai sebagai *identitas* — pool ini yang mana — bukan sebagai status.
@@ -82,9 +85,9 @@ jadi layar yang sehat sepenuhnya tenang dan satu warna pekat langsung menarik
 mata. Karena itu palet pastelnya tidak memuat kuning, oranye, atau merah sama
 sekali.
 
-Angka telemetri selalu memakai font mono, tidak pernah font dot-matrix: pada
-font dot yang dipakai, `52` terbaca `92` dan `35` terbaca `39`. Font dot-matrix
-hanya untuk kata.
+Angka telemetri tidak pernah memakai font dot-matrix: pada font dot yang
+dipakai, `52` terbaca `92` dan `35` terbaca `39`. Angka memakai sans berangka
+tabular; font dot-matrix hanya untuk kata.
 
 Dirancang untuk layar HP lebih dulu — itu cara host ini paling sering dilihat.
 Tidak ada aset dari luar: font ikut ter-*embed*, dan halaman disajikan dengan
@@ -126,6 +129,19 @@ scratch, rekaman CCTV, apa pun yang dilindungi cara lain. Tanpa jalan itu,
 orang mematikan seluruh daftarnya.
 
 ## Membangun
+
+Tampilan (`web/`, Vite + React + Tailwind) sudah di-*build* ke `web/dist/` dan
+**ikut di-commit**, jadi `go build` di mana pun tetap tanpa Node. Node hanya
+perlu kalau mengubah tampilan:
+
+```bash
+cd web && npm install && npm run build   # tulis ulang web/dist/, lalu commit
+npm run dev                              # Vite di :5173, API diteruskan ke issboard di :9955
+```
+
+Komponen bergaya shadcn ditulis sendiri tanpa Radix/sonner: keduanya
+menyisipkan `<style>` saat jalan, dan itu diblokir CSP `default-src 'self'`.
+Untuk alasan yang sama aset tidak pernah di-*inline* sebagai `data:` URI.
 
 ```bash
 go build -o issboard .                          # dashboard; butuh Go 1.26+

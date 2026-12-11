@@ -104,3 +104,24 @@ func TestAsetBertandaVersiIsinya(t *testing.T) {
 		t.Error("aset TANPA versi tidak boleh immutable")
 	}
 }
+
+// Hasil build Vite membawa hash di nama berkasnya dan saling merujuk tanpa
+// ?v=. Menandainya lagi membuat satu modul punya dua URL — diunduh dua kali.
+func TestAsetViteTidakDitandaiUlang(t *testing.T) {
+	fsys := fstest.MapFS{
+		"index.html":             {Data: []byte(`<script type="module" crossorigin src="./assets/index-AbC123.js"></script>`)},
+		"assets/index-AbC123.js": {Data: []byte("1")},
+	}
+	a := newAssets(fsys, true)
+	get := func(path string) *httptest.ResponseRecorder {
+		w := httptest.NewRecorder()
+		a.ServeHTTP(w, httptest.NewRequest(http.MethodGet, path, nil))
+		return w
+	}
+	if body := get("/").Body.String(); !strings.Contains(body, `src="./assets/index-AbC123.js"`) {
+		t.Fatalf("aset Vite ikut ditandai: %s", body)
+	}
+	if cc := get("/assets/index-AbC123.js").Header().Get("Cache-Control"); !strings.Contains(cc, "immutable") {
+		t.Errorf("aset Vite: Cache-Control %q", cc)
+	}
+}

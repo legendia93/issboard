@@ -36,7 +36,10 @@ import (
 	"github.com/legendia93/issboard/internal/config"
 )
 
-//go:embed web
+// Hasil build Vite (web/, `npm run build`). Ikut di-commit, supaya go build
+// di host tetap tanpa Node.
+//
+//go:embed all:web/dist
 var webFS embed.FS
 
 func main() {
@@ -103,7 +106,7 @@ func main() {
 		static = os.DirFS(*webDir)
 		log.Printf("issboard: melayani web dari %s (bukan yang ter-embed)", *webDir)
 	} else {
-		static, err = fs.Sub(webFS, "web")
+		static, err = fs.Sub(webFS, "web/dist")
 		if err != nil {
 			log.Fatalf("embed web: %v", err)
 		}
