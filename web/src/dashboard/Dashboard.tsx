@@ -73,7 +73,13 @@ export function Dashboard() {
 
   return (
     <SparkCtx.Provider value={{ hist, range }}>
-      <AppHeader host={d?.host?.hostname} demo={d?.demo} updated={updated} wide>
+      <AppHeader
+        host={d?.host?.hostname}
+        demo={d?.demo}
+        updated={updated}
+        wide
+        sub={<SystemInfo sys={d?.system} h={d?.host} />}
+      >
         <Button
           variant="outline"
           size="sm"
@@ -91,7 +97,7 @@ export function Dashboard() {
         </a>
       </AppHeader>
 
-      <main className="mx-auto max-w-[1440px] px-3 pb-8 pt-3 sm:px-4 md:px-6 md:pt-5">
+      <main className="mx-auto max-w-[1440px] px-3 pb-8 pt-3 sm:px-4 md:px-6 md:pt-4">
         <h1 className="sr-only">Kesehatan host</h1>
         <div className="grid gap-3 sm:gap-4 md:grid-cols-2 lg:grid-cols-4">
           {/* ≥1024px: ubin kanan atas yang mengisi tinggi grid KPI dan menggulung
@@ -122,12 +128,9 @@ export function Dashboard() {
           )}
         </div>
 
-        <div className="mt-3 grid gap-2 sm:mt-4">
-          <SystemInfo sys={d?.system} h={d?.host} />
-          {hist?.note ? <p className="px-1 text-xs text-muted-foreground">{hist.note}</p> : null}
-        </div>
+        {hist?.note ? <p className="mt-3 px-1 text-xs text-muted-foreground">{hist.note}</p> : null}
         {/* ruang supaya tombol mengambang tidak menutupi baris terakhir */}
-        <div className="h-16 lg:hidden" aria-hidden />
+        <div className="h-14 lg:hidden" aria-hidden />
       </main>
       <StatusFab d={d} updated={updated} failed={!!err} className="lg:hidden" />
     </SparkCtx.Provider>

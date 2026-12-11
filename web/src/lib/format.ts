@@ -28,7 +28,9 @@ export function round1(v: number): number {
 export function relTime(iso?: string): string {
   const t = iso ? new Date(iso).getTime() : 0
   if (!t) return '—'
-  const s = Math.round((Date.now() - t) / 1000)
+  // Jam perangkat bisa sedikit lebih cepat dari server: jangan tulis "-1 dtk lalu".
+  const s = Math.max(0, Math.round((Date.now() - t) / 1000))
+  if (s < 5) return 'baru saja'
   if (s < 60) return `${s} dtk lalu`
   if (s < 3600) return `${Math.round(s / 60)} mnt lalu`
   if (s < 86400) return `${Math.round(s / 3600)} jam lalu`

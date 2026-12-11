@@ -1,5 +1,5 @@
 import { ChevronDown, ChevronRight, X } from 'lucide-react'
-import { useRef, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { bytes, cn, pct } from '@/lib/format'
 import { RANK, sectionOf } from '@/lib/sections'
 import type { Container, Finding, Host, Level, Status, System } from '@/lib/types'
@@ -12,6 +12,32 @@ import type { SparkSpec } from './spark'
    - ≥1024px: ubin di sudut kanan atas grid; daftar digulung di dalam ubin.
    - <1024px: tombol mengambang di kanan bawah; diketuk → lembar popup.
      Ubin penuh di HP memakan sepertiga layar, padahal temuan jarang berubah. */
+/* Dua nada: 'hero' = ubin gelap tetap (layar lebar, tombol mengambang);
+   'card' = popup HP, ikut tema terang/gelap yang aktif. */
+type Tone = 'hero' | 'card'
+const T = {
+  hero: {
+    muted: 'text-hero-muted',
+    warn: 'text-hero-warn',
+    crit: 'text-hero-crit',
+    ok: 'text-hero-ok',
+    dotWarn: 'bg-hero-warn',
+    dotCrit: 'bg-hero-crit',
+    line: 'divide-white/10 border-white/10',
+    hover: 'hover:bg-white/5',
+  },
+  card: {
+    muted: 'text-muted-foreground',
+    warn: 'text-warn',
+    crit: 'text-crit',
+    ok: 'text-foreground',
+    dotWarn: 'bg-warn',
+    dotCrit: 'bg-crit',
+    line: 'divide-border border-border',
+    hover: 'hover:bg-accent',
+  },
+} as const
+
 function useFindings(d: Status | null) {
   const v = d?.verdict || { level: 'ok' as Level, warn: 0, crit: 0 }
   const list = [...(d?.findings || [])].sort((a, b) => RANK[b.level] - RANK[a.level])
@@ -19,40 +45,42 @@ function useFindings(d: Status | null) {
   return { v, list, errs, n: list.length + errs.length }
 }
 
-function Verdict({ d }: { d: Status | null }) {
+function Verdict({ d, tone = 'hero' }: { d: Status | null; tone?: Tone }) {
+  const t = T[tone]
   const { v } = useFindings(d)
-  if (!d) return <p className="mt-3 text-sm text-hero-muted">Memuat…</p>
+  if (!d) return <p className={cn('mt-3 text-sm', t.muted)}>Memuat…</p>
   if (v.level === 'ok')
     return (
       <div className="mt-2">
-        <p className="font-dot text-5xl leading-none text-hero-ok">Sehat</p>
-        <p className="mt-2 text-sm text-hero-muted">Tidak ada yang perlu diurus.</p>
+        <p className={cn('font-dot text-5xl leading-none', t.ok)}>Sehat</p>
+        <p className={cn('mt-2 text-sm', t.muted)}>Tidak ada yang perlu diurus.</p>
       </div>
     )
   return (
     <div className="mt-2 flex flex-wrap items-baseline gap-x-5 gap-y-1">
-      {v.crit ? <VNum n={v.crit} text="ditangani" cls="text-hero-crit" /> : null}
-      {v.warn ? <VNum n={v.warn} text="diperiksa" cls="text-hero-warn" /> : null}
+      {v.crit ? <VNum n={v.crit} text="ditangani" cls={t.crit} muted={t.muted} /> : null}
+      {v.warn ? <VNum n={v.warn} text="diperiksa" cls={t.warn} muted={t.muted} /> : null}
     </div>
   )
 }
 
-function FindingList({ d, className }: { d: Status | null; className?: string }) {
+function FindingList({ d, tone = 'hero', className }: { d: Status | null; tone?: Tone; className?: string }) {
+  const t = T[tone]
   const { list, errs, n } = useFindings(d)
   if (!n) return null
   return (
-    <ul className={cn('divide-y divide-white/10 overflow-y-auto border-t border-white/10 pb-1', className)}>
+    <ul className={cn('divide-y overflow-y-auto border-t pb-1', t.line, className)}>
       {list.map((f) => (
-        <FindingRow key={f.key} f={f} />
+        <FindingRow key={f.key} f={f} tone={tone} />
       ))}
       {/* Kegagalan pengumpulan tidak disembunyikan: layar yang terlihat sehat
           karena buta lebih berbahaya daripada layar yang mengaku tidak tahu. */}
       {errs.map((e) => (
         <li key={e} className="flex gap-3 px-5 py-2.5">
-          <HeroDot level="warn" />
+          <Dot level="warn" tone={tone} />
           <div className="min-w-0 text-sm">
             <p className="font-medium">Data tidak lengkap</p>
-            <p className="break-words text-hero-muted">{e}</p>
+            <p className={cn('break-words', t.muted)}>{e}</p>
           </div>
         </li>
       ))}
@@ -118,77 +146,79 @@ export function StatusFab({ d, updated, failed, className }: { d: Status | null;
       <dialog
         ref={ref}
         aria-label="Status host"
-        className="mb-0 mt-auto max-h-[80svh] w-full max-w-none flex-col rounded-t-2xl bg-hero p-0 pb-[env(safe-area-inset-bottom)] text-hero-foreground open:flex md:mb-auto md:max-w-lg md:rounded-2xl"
+        className="mb-0 mt-auto max-h-[80svh] w-full max-w-none flex-col rounded-t-2xl border bg-card p-0 pb-[env(safe-area-inset-bottom)] text-card-foreground open:flex md:mb-auto md:max-w-lg md:rounded-2xl"
         onClick={(e) => {
           if (e.target === e.currentTarget) ref.current?.close()
         }}
       >
         <div className="flex items-start gap-3 px-5 pb-3 pt-4">
           <div className="min-w-0 flex-1">
-            <p className="text-sm font-medium text-hero-muted">
+            <p className="text-sm font-medium text-muted-foreground">
               Status host{updated ? ` · ${updated.replace(/^Diperbarui /, '')}` : ''}
             </p>
-            <Verdict d={d} />
+            <Verdict d={d} tone="card" />
           </div>
           <button
             type="button"
             aria-label="Tutup"
             onClick={() => ref.current?.close()}
-            className="-mr-2 inline-flex size-11 items-center justify-center rounded-md hover:bg-white/10"
+            className="-mr-2 inline-flex size-11 items-center justify-center rounded-md hover:bg-accent"
           >
             <X className="size-5" aria-hidden />
           </button>
         </div>
-        <FindingList d={d} className="min-h-0 flex-1" />
+        <FindingList d={d} tone="card" className="min-h-0 flex-1" />
       </dialog>
     </>
   )
 }
 
-function VNum({ n, text, cls }: { n: number; text: string; cls: string }) {
+function VNum({ n, text, cls, muted }: { n: number; text: string; cls: string; muted: string }) {
   return (
     <span className="flex items-baseline gap-2">
       <span className={cn('text-5xl font-semibold leading-none tabular-nums', cls)}>{n}</span>
-      <span className="text-sm text-hero-muted">perlu {text}</span>
+      <span className={cn('text-sm', muted)}>perlu {text}</span>
     </span>
   )
 }
 
-// Titik di atas latar gelap: pakai warna hero (token warn/crit tema terang
-// terlalu redup di atas hitam).
-function HeroDot({ level }: { level: Level }) {
+// Di atas latar gelap pakai warna hero (token warn/crit tema terang terlalu
+// redup di atas hitam); di popup pakai token tema.
+function Dot({ level, tone }: { level: Level; tone: Tone }) {
+  const t = T[tone]
   return (
     <span
       role="img"
       aria-label={level === 'crit' ? 'perlu ditangani' : 'perlu diperiksa'}
-      className={cn('mt-1.5 inline-block size-2.5 shrink-0 rounded-full', level === 'crit' ? 'bg-hero-crit' : 'bg-hero-warn')}
+      className={cn('mt-1.5 inline-block size-2.5 shrink-0 rounded-full', level === 'crit' ? t.dotCrit : t.dotWarn)}
     />
   )
 }
 
-function FindingRow({ f }: { f: Finding }) {
+function FindingRow({ f, tone }: { f: Finding; tone: Tone }) {
+  const t = T[tone]
   const sec = sectionOf(f)
   const body = (
     <>
-      <HeroDot level={f.level} />
+      <Dot level={f.level} tone={tone} />
       <div className="min-w-0 flex-1 text-sm">
         <p className="font-medium">
           {f.subject ? <span className="font-mono">{f.subject}</span> : null}
-          {f.subject ? <span className="text-hero-muted"> · </span> : null}
+          {f.subject ? <span className={t.muted}> · </span> : null}
           {f.title}
         </p>
-        <p className="line-clamp-2 break-words text-hero-muted" title={f.detail}>
+        <p className={cn('line-clamp-2 break-words', t.muted)} title={f.detail}>
           {f.detail}
         </p>
       </div>
-      {sec ? <ChevronRight className="mt-1 size-4 shrink-0 text-hero-muted" aria-hidden /> : null}
+      {sec ? <ChevronRight className={cn('mt-1 size-4 shrink-0', t.muted)} aria-hidden /> : null}
     </>
   )
   return (
     <li>
       {/* Tautan ke bagian kelola yang menanganinya (di balik login). */}
       {sec ? (
-        <a href={`admin.html#${sec}`} className="flex gap-3 px-5 py-2.5 hover:bg-white/5">
+        <a href={`admin.html#${sec}`} className={cn('flex gap-3 px-5 py-2.5', t.hover)}>
           {body}
         </a>
       ) : (
@@ -365,9 +395,30 @@ function uptime(sec: number) {
   return `${Math.floor(sec / 60)} menit`
 }
 
-/* Identitas mesin, dilipat di bawah grid: jarang berubah, tapi distro dan
-   kernel adalah pertanyaan pertama saat sesuatu berperilaku aneh. */
+// "Debian GNU/Linux 13 (trixie)" → "Debian 13": cukup untuk baris ringkas.
+const shortDistro = (d?: string) => (d || '').replace(/ GNU\/Linux/, '').replace(/\s*\(.*\)\s*$/, '')
+
+/* Identitas mesin, di bawah nama app di header: satu baris kecil ringkas
+   (distro · uptime ▾); diketuk → panel lengkap. Jarang berubah, tapi distro
+   dan kernel adalah pertanyaan pertama saat sesuatu berperilaku aneh. */
 export function SystemInfo({ sys, h }: { sys?: System; h?: Host }) {
+  const ref = useRef<HTMLDetailsElement>(null)
+  // <details> tidak menutup sendiri saat mengetuk di luar.
+  useEffect(() => {
+    const on = (e: Event) => {
+      const el = ref.current
+      if (el?.open && !el.contains(e.target as Node)) el.open = false
+    }
+    const key = (e: KeyboardEvent) => {
+      if (e.key === 'Escape' && ref.current?.open) ref.current.open = false
+    }
+    document.addEventListener('pointerdown', on)
+    document.addEventListener('keydown', key)
+    return () => {
+      document.removeEventListener('pointerdown', on)
+      document.removeEventListener('keydown', key)
+    }
+  }, [])
   if (!h) return null
   const rows: [string, string][] = [
     ['Menyala sejak boot', uptime(h.uptime_seconds)],
@@ -381,25 +432,27 @@ export function SystemInfo({ sys, h }: { sys?: System; h?: Host }) {
     ['Suhu CPU', sys && sys.cpu_temp_c > 0 ? `${sys.cpu_temp_c.toFixed(1)} °C` : '— sensor tidak terbaca'],
     ['Runtime', sys?.go_version || ''],
   ]
+  const distro = shortDistro(sys?.distro)
   return (
-    <details className="group rounded-xl border bg-card shadow-xs">
-      <summary className="flex min-h-11 cursor-pointer list-none items-center justify-between px-4 py-2 text-sm font-medium [&::-webkit-details-marker]:hidden">
-        <span>
-          Informasi sistem{' '}
-          <span className="font-normal text-muted-foreground">
-            · {sys?.distro ? `${sys.distro} · ` : ''}menyala {uptime(h.uptime_seconds)}
-          </span>
+    <details ref={ref} className="group relative">
+      <summary className="inline-flex cursor-pointer list-none items-center gap-0.5 rounded text-xs text-muted-foreground hover:text-foreground [&::-webkit-details-marker]:hidden">
+        <span className="truncate">
+          {distro ? `${distro} · ` : ''}menyala {uptime(h.uptime_seconds)}
         </span>
-        <ChevronDown className="size-4 text-muted-foreground transition-transform group-open:rotate-180" aria-hidden />
+        <ChevronDown className="size-3.5 shrink-0 transition-transform group-open:rotate-180" aria-hidden />
+        <span className="sr-only">— informasi sistem</span>
       </summary>
-      <dl className="grid grid-cols-[minmax(0,9rem)_1fr] gap-x-4 gap-y-2 border-t px-4 py-4 text-sm sm:grid-cols-[minmax(0,9rem)_1fr_minmax(0,9rem)_1fr]">
-        {rows.map(([k, v]) => (
-          <div key={k} className="contents">
-            <dt className="text-muted-foreground">{k}</dt>
-            <dd className="min-w-0 break-words">{v || '—'}</dd>
-          </div>
-        ))}
-      </dl>
+      <div className="absolute left-0 top-full z-40 mt-2 w-[min(24rem,calc(100vw-1.5rem))] rounded-xl border bg-card p-4 text-card-foreground shadow-lg">
+        <p className="mb-3 text-sm font-semibold">Informasi sistem</p>
+        <dl className="grid grid-cols-[minmax(0,8rem)_1fr] gap-x-4 gap-y-1.5 text-sm">
+          {rows.map(([k, v]) => (
+            <div key={k} className="contents">
+              <dt className="text-muted-foreground">{k}</dt>
+              <dd className="min-w-0 break-words">{v || '—'}</dd>
+            </div>
+          ))}
+        </dl>
+      </div>
     </details>
   )
 }
