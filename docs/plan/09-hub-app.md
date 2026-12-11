@@ -100,9 +100,44 @@ Satu bentuk untuk semua app, supaya issboard tidak tahu detail tiap app.
 |---|---|---|
 | **9A** | Revamp UI: Vite + React + Tailwind + shadcn di `web/`, hasil build di-embed. Fitur sama dengan sekarang (dashboard, kelola, login, pengaturan). Lolos 375px & 1280px. Mode demo tetap jalan. | ⬜ |
 | **9B** | Kontrak `/api/ops/summary` + token. Dipasang di app pertama dulu, lalu app lain. issboard: config daftar app (id, url loopback, token), kartu app + daftar yang perlu ditindak + tautan ke master. | ⬜ |
-| **9C** | Backup & database semua app di issboard: baca status backup dari host (umur, ukuran, tujuan luar mesin, basi > 26 jam), ukuran & koneksi tiap container Postgres. Lalu hapus halaman backup/DB dari master app. | ⬜ |
+| **9C** | Backup & database **semua container Postgres** di issboard (lihat bagian "Database & backup semua container"): cache dari timer host, status backup dipindah ke folder netral, container tanpa backup = merah. Lalu hapus halaman backup/DB dari master app. | ⬜ |
 | **9D** | `issboard-agent` ikut memanggil `/api/ops/summary`: app tidak menjawab / `crit` / `todo` baru → notifikasi (Telegram), dengan aturan ulang yang sama dengan alert host. | ⬜ |
 | **9E** | Publikasi lewat Cloudflare Tunnel (tanpa Access): lihat terbuka, kelola & rincian app wajib login; `CF-Connecting-IP` untuk rate limit dari alamat tunnel saja; issboard bisa dijangkau `cloudflared` tanpa membuka loopback ke jaringan lain; Tailscale tetap. | ⬜ |
+
+## Database & backup semua container (9C)
+
+Ditetapkan pemilik server 11 Desember 2026.
+
+- **Cakupan: semua container Postgres di host, bukan hanya app pertama.** Daftar
+  tidak ditulis tangan: semua container yang berjalan dengan image Postgres
+  ditemukan lewat Docker — dicocokkan dari nama image yang mengandung `postgres`
+  (bukan hanya `postgres:*`: ada app yang memakai image Postgres turunan dari vendornya), dengan label
+  container sebagai penentu bila ada yang salah tebak. App baru otomatis ikut; Postgres milik layanan non-app
+  (mis. foto, berkas) ikut juga.
+- **Cara baca (Q-2): timer di host menulis cache**, pola yang sama dengan SMART
+  dan backup (*poll = baca cache*). Unit root (atau `issboard-agent`) tiap 1 menit
+  menjalankan `docker exec <ctr> psql` dengan **daftar kueri tetap, baca-saja**,
+  timeout 2 detik per container, lalu menulis JSON. issboard hanya membaca file
+  itu: tidak menjalankan perintah di container, tidak memegang password DB, RAM
+  idle tetap 0. Data paling lambat 1 menit. Port TCP + role `pg_monitor` bisa
+  ditambahkan belakangan bila butuh hak lebih sempit; `postgres_exporter` tidak
+  dipakai (menduplikasi metrik, §2 `design.md`).
+- **Isi per container:** hidup/mati, versi Postgres (versi mayor tertinggal dari
+  app lain = catatan di kartu), koneksi terpakai vs `max_connections`, koneksi
+  per database & per role, ukuran tiap database, query/transaksi menggantung lama.
+- **Dua lapis.** Data instance dibaca host (di atas). Data yang hanya diketahui
+  app (pemakaian pool, koneksi tenant terbuka, galat koneksi) dikirim app lewat
+  `/api/ops/summary` sebagai cek `db`; issboard tidak menebaknya dari luar.
+- **Backup:** dump & kirim ke luar mesin sudah berjalan dari host untuk semua
+  stack. Yang dipindah hanya **lokasi status** (sekarang di folder storage app
+  pertama) ke folder netral di host, lalu ditampilkan issboard: umur, ukuran,
+  tujuan luar mesin, basi > 26 jam, hasil uji pulih. Setiap container Postgres
+  yang ditemukan tetapi **tidak ada di daftar backup = temuan merah**.
+- **Alarm (9D):** alarm koneksi hampir penuh pindah ke `issboard-agent` untuk
+  semua container, dengan aturan ulang yang sama. Alarm koneksi di app dimatikan
+  setelah itu supaya tidak dobel; galat pool tetap dikirim app.
+- Halaman backup/DB teknis di master app dihapus setelah pengganti di issboard
+  jalan; rincian per tenant yang sifatnya bisnis boleh tetap di app.
 
 Urutan: 9A dulu (tidak bergantung apa pun, dan memaksa bentuk UI kartu app matang),
 9B–9C bisa bergantian, 9D setelah 9B, 9E kapan saja setelah fase 7 terpasang.
@@ -110,7 +145,7 @@ Urutan: 9A dulu (tidak bergantung apa pun, dan memaksa bentuk UI kartu app matan
 ## Pertanyaan terbuka
 
 - ~~**Q-1** Font teks~~ — Plus Jakarta Sans, sama dengan app utama (9 Des 2026).
-- **Q-2** Pemantauan DB di 9C lewat socket Docker yang sama (`docker exec` ke
-  container Postgres, baca-saja) atau koneksi Postgres dengan role pemantau?
+- ~~**Q-2** Cara membaca DB di 9C~~ — **timer di host menulis cache** (11 Des 2026),
+  lihat bagian "Database & backup semua container".
 - ~~**Q-3** Cloudflare Access~~ — belum dipasang; dashboard terbuka, kelola wajib
   login (keputusan 7).
