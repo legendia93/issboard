@@ -37,7 +37,7 @@ Ditetapkan 18 Agustus 2026:
 | 6 | [`06-kebijakan-snapshot.md`](06-kebijakan-snapshot.md) — cakupan & umur snapshot | ✅ selesai |
 | 7 | [`07-autentikasi.md`](07-autentikasi.md) — syarat sebelum endpoint bermutasi | ✅ di kode, belum dipasang |
 | 8 | [`08-panel-zfs.md`](08-panel-zfs.md) — panel kelola: container, scrub, SMART, ARC, jadwal, dataset, snapshot, sanoid | 🟡 di kode, belum dipasang; kelas C sengaja terbatas |
-| 9 | [`09-hub-app.md`](09-hub-app.md) — pintu depan: kartu app + yang perlu ditindak, backup & DB semua app, UI shadcn + aksen Nothing OS, Cloudflare Tunnel (lihat terbuka, kelola login) | 🟡 9A terpasang (11 Des 2026, tata letak grid `+40`); 9B ✅ (Panoto, aksflow, ngiri; 11 Des 2026); 9C ✅ (`+46`/`+48`, 11 Des 2026); 9D–9E ⬜ |
+| 9 | [`09-hub-app.md`](09-hub-app.md) — pintu depan: kartu app + yang perlu ditindak, backup & DB semua app, UI shadcn + aksen Nothing OS, Cloudflare Tunnel (lihat terbuka, kelola login) | 🟡 9A terpasang (11 Des 2026, tata letak grid `+40`); 9B ✅ (Panoto, aksflow, ngiri; 11 Des 2026); 9C ✅ (`+46`/`+48`, 11 Des 2026); 9D ✅ (11 Des 2026); 9E ⬜ |
 
 Enam fase pertama sudah selesai, dan issboard **sudah berjalan di host
 sungguhan** sejak 21 Agustus 2026. Fase 7 dan 8 dijadwalkan 25 Agustus 2026 dan

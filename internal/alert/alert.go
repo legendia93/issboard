@@ -68,6 +68,22 @@ type Options struct {
 	// "pulih" persis saat kita kehilangan kemampuan melihat pool adalah
 	// kebohongan yang paling mahal di program ini.
 	Settled bool
+
+	// Hold: berapa lama temuan baru harus bertahan sebelum dikabari. nil atau
+	// 0 = langsung. Dipakai untuk temuan app (9D): app yang di-deploy ulang
+	// tidak menjawab beberapa detik, dan pasangan "KRITIS"–"PULIH" tiap deploy
+	// membuat kanal ini diabaikan. Temuan yang hilang sebelum masa tahannya
+	// habis tidak pernah dikabari — dan karena belum pernah terkirim, juga
+	// tidak diumumkan pulih.
+	Hold func(key string) time.Duration
+}
+
+func (o Options) held(key string, since time.Time) bool {
+	if o.Hold == nil {
+		return false
+	}
+	h := o.Hold(key)
+	return h > 0 && o.Now.Sub(since) < h
 }
 
 // ParseLevel membaca nilai config jadi tingkat.
@@ -148,6 +164,9 @@ func (st State) Plan(fs []health.Finding, o Options) Decision {
 
 		switch {
 		case !known || prev.NotifiedAt.IsZero():
+			if o.held(f.Key, since) {
+				continue
+			}
 			d.New = append(d.New, it)
 		case f.Level == health.Crit && prev.NotifiedLevel == health.Warn:
 			// Naik tingkat selalu dikabari ulang, seberapa pun barunya pesan

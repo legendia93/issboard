@@ -364,3 +364,49 @@ func TestComposeHostKosong(t *testing.T) {
 		t.Errorf("judul tanpa hostname salah bentuk: %q", judul)
 	}
 }
+
+// Temuan yang ditahan (app sedang di-deploy ulang) baru dikabari setelah masa
+// tahannya lewat; yang hilang sebelum itu tidak pernah dikabari, juga tidak
+// diumumkan pulih.
+func TestHoldMenahanTemuanSingkat(t *testing.T) {
+	hold := func(o Options) Options {
+		o.Hold = func(key string) time.Duration {
+			if strings.HasPrefix(key, "app.") {
+				return 2 * time.Minute
+			}
+			return 0
+		}
+		return o
+	}
+	st := State{Active: map[string]Entry{}, UpdatedAt: t0}
+	fs := []health.Finding{temuan("app.down.x", health.Crit), temuan("pool.full.kolam", health.Crit)}
+
+	d := st.Plan(fs, hold(opsi(t0)))
+	if len(d.New) != 1 || d.New[0].Key != "pool.full.kolam" {
+		t.Fatalf("app.down harus ditahan, host tidak: %+v", d.New)
+	}
+	st.MarkSent(d, t0)
+	st.Observe(fs, hold(opsi(t0)))
+
+	// Semenit kemudian app kembali: tidak ada kabar apa pun.
+	t1 := t0.Add(time.Minute)
+	fs1 := fs[1:]
+	if d1 := st.Plan(fs1, hold(opsi(t1))); d1.Any() {
+		t.Fatalf("app yang kembali sebelum masa tahan harus sepi: %+v", d1)
+	}
+	st.Observe(fs1, hold(opsi(t1)))
+	if _, ok := st.Active["app.down.x"]; ok {
+		t.Fatal("temuan yang belum pernah dikabari harus dilupakan")
+	}
+
+	// Mati lagi dan bertahan: dikabari setelah 2 menit.
+	t2 := t0.Add(5 * time.Minute)
+	st.Observe(fs, hold(opsi(t2)))
+	if d3 := st.Plan(fs, hold(opsi(t2.Add(time.Minute)))); len(d3.New) != 0 {
+		t.Fatalf("baru semenit, masih ditahan: %+v", d3.New)
+	}
+	d4 := st.Plan(fs, hold(opsi(t2.Add(2*time.Minute))))
+	if len(d4.New) != 1 || d4.New[0].Key != "app.down.x" || !d4.New[0].Since.Equal(t2) {
+		t.Fatalf("lewat masa tahan harus dikabari dengan umur sejak pertama terlihat: %+v", d4.New)
+	}
+}

@@ -24,6 +24,7 @@ import (
 	"time"
 
 	"github.com/legendia93/issboard/internal/alert"
+	"github.com/legendia93/issboard/internal/apps"
 	"github.com/legendia93/issboard/internal/collector"
 	"github.com/legendia93/issboard/internal/config"
 	"github.com/legendia93/issboard/internal/health"
@@ -96,11 +97,27 @@ func run() int {
 		}
 	}
 
+	// Ringkasan app web (9D): app tidak menjawab, cek gagal, atau todo baru
+	// ikut jadi temuan dengan aturan ulang yang sama dengan alert host.
+	appFs, appsOK := appFindings(ctx, cfg)
+	fs = append(fs, appFs...)
+	settled = settled && appsOK
+
 	opts := alert.Options{
 		Now:      now,
 		MinLevel: alert.ParseLevel(cfg.NotifyMinLevel),
 		Repeat:   cfg.AlertRepeat,
 		Settled:  settled,
+	}
+	// Demo selalu "siklus pertama" (state tidak disimpan), jadi masa tahan
+	// akan menyembunyikan temuan app selamanya dari pesan contohnya.
+	if !cfg.Demo {
+		opts.Hold = func(key string) time.Duration {
+			if strings.HasPrefix(key, apps.HoldPrefix) {
+				return appHold
+			}
+			return 0
+		}
 	}
 
 	// Mode demo tidak menyentuh state di disk sama sekali: tiap kali dijalankan
@@ -161,6 +178,28 @@ func run() int {
 	log.Printf("agent: %d temuan (%d kritis, %d perhatian), %d sedang diingat",
 		len(fs), v.Crit, v.Warn, len(st.Active))
 	return code
+}
+
+// appHold: temuan app baru dikabari kalau bertahan selama ini. Restart saat
+// deploy biasanya selesai dalam belasan detik; dua menit = tiga siklus.
+const appHold = 2 * time.Minute
+
+// appFindings memanggil /api/ops/summary semua app di daftar. ok=false hanya
+// kalau DAFTARNYA tidak terbaca: saat itu temuan app yang hilang tidak boleh
+// dibaca "pulih". App yang tidak menjawab sudah jadi temuannya sendiri.
+func appFindings(ctx context.Context, cfg config.Config) (fs []health.Finding, ok bool) {
+	if cfg.Demo {
+		return apps.Findings(apps.Demo()), true
+	}
+	list, err := apps.LoadFile(cfg.AppsFile)
+	if err != nil {
+		log.Printf("agent: daftar app %s: %v", cfg.AppsFile, err)
+		return nil, false
+	}
+	if len(list) == 0 {
+		return nil, true
+	}
+	return apps.Findings(apps.FetchAll(ctx, list)), true
 }
 
 func collect(ctx context.Context, cfg config.Config) collector.Snapshot {

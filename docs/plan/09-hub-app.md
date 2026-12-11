@@ -101,7 +101,7 @@ Satu bentuk untuk semua app, supaya issboard tidak tahu detail tiap app.
 | **9A** | Revamp UI: Vite + React + Tailwind + shadcn di `web/`, hasil build di-embed. Fitur sama dengan sekarang (dashboard, kelola, login, pengaturan). Lolos 375px & 1280px. Mode demo tetap jalan. | ✅ terpasang 11 Des 2026 (`+33`), tata letak dirombak lagi hari yang sama (`+40`) — lihat "Hasil 9A" |
 | **9B** | Kontrak `/api/ops/summary` + token. Dipasang di app pertama dulu, lalu app lain. issboard: config daftar app (id, url loopback, token), kartu app + daftar yang perlu ditindak + tautan ke master. | ✅ terpasang 11 Des 2026: Panoto (`+42`), aksflow, ngiri; lookna tanpa kartu — lihat "Hasil 9B" |
 | **9C** | Backup & database **semua container Postgres** di issboard (lihat bagian "Database & backup semua container"): cache dari timer host, status backup dipindah ke folder netral, container tanpa backup = merah. Lalu hapus halaman backup/DB dari master app. || ✅ 11 Des 2026: issboard `+46`/`+48`, status backup di `/tank-main/prod/db/status.json`, Panoto v0.86 tanpa halaman Backup (Monitor DB dipangkas) — lihat "Hasil 9C" |
-| **9D** | `issboard-agent` ikut memanggil `/api/ops/summary`: app tidak menjawab / `crit` / `todo` baru → notifikasi (Telegram), dengan aturan ulang yang sama dengan alert host. | ⬜ |
+| **9D** | `issboard-agent` ikut memanggil `/api/ops/summary`: app tidak menjawab / `crit` / `todo` baru → notifikasi (Telegram), dengan aturan ulang yang sama dengan alert host. | ✅ 11 Des 2026: kode selesai, temuan `app.*` + masa tahan 2 menit; alarm koneksi Panoto dimatikan (K-286) — lihat "Hasil 9D" |
 | **9E** | Publikasi lewat Cloudflare Tunnel (tanpa Access): lihat terbuka, kelola & rincian app wajib login; `CF-Connecting-IP` untuk rate limit dari alamat tunnel saja; issboard bisa dijangkau `cloudflared` tanpa membuka loopback ke jaringan lain; Tailscale tetap. | ⬜ |
 
 ## Database & backup semua container (9C)
@@ -309,6 +309,35 @@ utama** (warna tetap).
   halaman & API Backup dihapus, Dashboard master tanpa kartu backup, Monitor DB
   dipangkas ke data yang hanya diketahui app (pemakaian untuk alarm, role/pool,
   galat koneksi, DB per usaha + yatim). Alarm koneksi app tetap sampai 9D.
+
+## Hasil 9D (11 Desember 2026, kode selesai)
+
+- **Agent memanggil app.** Tiap siklus `issboard-agent` membaca `apps_file`
+  (berkas yang sama dengan kartu app) dan memanggil semua `/api/ops/summary`
+  paralel (2 detik per app). `apps.Findings` mengubah kartu jadi temuan biasa,
+  jadi aturan ulangnya persis alert host (sekali, naik tingkat menembus, ulang
+  24 jam, kabar pulih):
+  - `app.down.<id>` (kritis) — tidak menjawab / token ditolak / bukan ringkasan;
+  - `app.check.<id>.<cek>` — cek berstatus `warn`/`crit`;
+  - `app.todo.<id>.<todo>` — todo `warn`/`crit` dengan jumlah > 0; rinciannya
+    jumlah, sampai 3 nama butir, dan tautan ke master. Todo `ok` (mis. email
+    belum dibaca) tidak dikabari. Key per **jenis** todo: "todo baru" = jenis
+    yang tadinya kosong sekarang berisi; butir berikutnya di jenis yang sama
+    menunggu pengingat 24 jam (dashboard tetap menampilkan jumlah terbaru);
+  - `app.status.<id>` — vonis app lebih buruk dari semua cek & todo-nya.
+- **Masa tahan 2 menit untuk temuan app** (`alert.Options.Hold`, hanya awalan
+  `app.`): restart saat deploy tidak menghasilkan pasangan "KRITIS"–"PULIH".
+  Temuan yang hilang sebelum masa tahan habis tidak pernah dikabari (dan tidak
+  diumumkan pulih); yang bertahan dikabari dengan umur sejak pertama terlihat.
+  Temuan host tidak ditahan. Mode demo tanpa masa tahan (state tidak disimpan).
+- **Daftar app tidak terbaca** → siklus dianggap belum tuntas (`Settled=false`):
+  temuan app yang "hilang" tidak diumumkan pulih.
+- **Alarm koneksi DB.** `db.conn.<container>` (9C) sudah lewat agent untuk semua
+  container. Panoto (K-286 di repo app): `db-watch` berhenti mengirim alarm
+  persen koneksi; galat pool/53300/DB tak terjangkau tetap dikirim app seketika.
+  Cek `db` di summary Panoto kini memakai galat **5 menit terakhir** — sebelumnya
+  "sejak server jalan", yang lewat 9D akan jadi KRITIS diingatkan tiap hari
+  sampai server di-restart.
 
 ## Pertanyaan terbuka
 
