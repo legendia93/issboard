@@ -7,7 +7,7 @@ import { getJSON, useLocal, useNow, usePoll } from '@/lib/api'
 import { relTime } from '@/lib/format'
 import { RANK } from '@/lib/sections'
 import type { History, Level, Status } from '@/lib/types'
-import { KpiTiles, StatusTile, SystemInfo } from './host'
+import { KpiTiles, StatusFab, StatusTile, SystemInfo } from './host'
 import { SparkCtx } from './parts'
 import { collectLive } from './spark'
 import { DiskTile, PoolTile } from './storage'
@@ -94,11 +94,11 @@ export function Dashboard() {
       <main className="mx-auto max-w-[1440px] px-3 pb-8 pt-3 sm:px-4 md:px-6 md:pt-5">
         <h1 className="sr-only">Kesehatan host</h1>
         <div className="grid gap-3 sm:gap-4 md:grid-cols-2 lg:grid-cols-4">
-          {/* Status ditulis lebih dulu: di HP vonis terbaca pertama. Di layar
-              lebar ubin ini mengisi tinggi grid KPI dan menggulung isinya
-              sendiri (absolute), jadi daftar temuan panjang tidak meninggikan baris. */}
-          <div className="md:col-span-2 lg:relative lg:col-span-1 lg:col-start-4 lg:row-start-1">
-            <StatusTile d={d} updated={updated} className="lg:absolute lg:inset-0" />
+          {/* ≥1024px: ubin kanan atas yang mengisi tinggi grid KPI dan menggulung
+              isinya sendiri (absolute), jadi daftar temuan panjang tidak
+              meninggikan baris. Di bawah itu: tombol mengambang (StatusFab). */}
+          <div className="hidden lg:relative lg:col-start-4 lg:row-start-1 lg:block">
+            <StatusTile d={d} className="lg:absolute lg:inset-0" />
           </div>
 
           <div className="grid grid-cols-3 gap-2 sm:gap-4 md:col-span-2 lg:col-span-3 lg:col-start-1 lg:row-start-1">
@@ -126,7 +126,10 @@ export function Dashboard() {
           <SystemInfo sys={d?.system} h={d?.host} />
           {hist?.note ? <p className="px-1 text-xs text-muted-foreground">{hist.note}</p> : null}
         </div>
+        {/* ruang supaya tombol mengambang tidak menutupi baris terakhir */}
+        <div className="h-16 lg:hidden" aria-hidden />
       </main>
+      <StatusFab d={d} updated={updated} failed={!!err} className="lg:hidden" />
     </SparkCtx.Provider>
   )
 }

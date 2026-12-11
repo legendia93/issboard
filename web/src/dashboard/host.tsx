@@ -1,102 +1,155 @@
-import { ChevronDown, ChevronRight } from 'lucide-react'
-import { useState } from 'react'
+import { ChevronDown, ChevronRight, X } from 'lucide-react'
+import { useRef, useState } from 'react'
 import { bytes, cn, pct } from '@/lib/format'
 import { RANK, sectionOf } from '@/lib/sections'
 import type { Container, Finding, Host, Level, Status, System } from '@/lib/types'
 import { BigStat, Meter, Spark } from './parts'
 import type { SparkSpec } from './spark'
 
-/* ---------- status host: vonis + peringatan dalam satu ubin ----------
-   Ubin ini SELALU gelap di kedua tema (aksen Nothing OS) dan berdiri di
-   sudut kanan atas grid. Sehat = kata "Sehat" dot-matrix pastel; bermasalah =
-   angka pekat, lalu daftar temuan yang digulung di dalam ubin saja, supaya
-   grid tidak ikut memanjang. */
-export function StatusTile({ d, updated, className }: { d: Status | null; updated?: string; className?: string }) {
-  // HP/tablet: ubin dilipat jadi satu baris (vonis + jumlah); daftar temuan
-  // dibuka lewat tombol. Layar lebar: daftar selalu tampil di ubin kanan atas.
-  const [open, setOpen] = useState(false)
+/* ---------- status host ----------
+   Gelap di kedua tema (aksen Nothing OS). Sehat = kata "Sehat" dot-matrix
+   pastel; bermasalah = angka pekat + daftar temuan.
+   - ≥1024px: ubin di sudut kanan atas grid; daftar digulung di dalam ubin.
+   - <1024px: tombol mengambang di kanan bawah; diketuk → lembar popup.
+     Ubin penuh di HP memakan sepertiga layar, padahal temuan jarang berubah. */
+function useFindings(d: Status | null) {
   const v = d?.verdict || { level: 'ok' as Level, warn: 0, crit: 0 }
   const list = [...(d?.findings || [])].sort((a, b) => RANK[b.level] - RANK[a.level])
   const errs = d?.errors || []
-  const n = list.length + errs.length
+  return { v, list, errs, n: list.length + errs.length }
+}
+
+function Verdict({ d }: { d: Status | null }) {
+  const { v } = useFindings(d)
+  if (!d) return <p className="mt-3 text-sm text-hero-muted">Memuat…</p>
+  if (v.level === 'ok')
+    return (
+      <div className="mt-2">
+        <p className="font-dot text-5xl leading-none text-hero-ok">Sehat</p>
+        <p className="mt-2 text-sm text-hero-muted">Tidak ada yang perlu diurus.</p>
+      </div>
+    )
+  return (
+    <div className="mt-2 flex flex-wrap items-baseline gap-x-5 gap-y-1">
+      {v.crit ? <VNum n={v.crit} text="ditangani" cls="text-hero-crit" /> : null}
+      {v.warn ? <VNum n={v.warn} text="diperiksa" cls="text-hero-warn" /> : null}
+    </div>
+  )
+}
+
+function FindingList({ d, className }: { d: Status | null; className?: string }) {
+  const { list, errs, n } = useFindings(d)
+  if (!n) return null
+  return (
+    <ul className={cn('divide-y divide-white/10 overflow-y-auto border-t border-white/10 pb-1', className)}>
+      {list.map((f) => (
+        <FindingRow key={f.key} f={f} />
+      ))}
+      {/* Kegagalan pengumpulan tidak disembunyikan: layar yang terlihat sehat
+          karena buta lebih berbahaya daripada layar yang mengaku tidak tahu. */}
+      {errs.map((e) => (
+        <li key={e} className="flex gap-3 px-5 py-2.5">
+          <HeroDot level="warn" />
+          <div className="min-w-0 text-sm">
+            <p className="font-medium">Data tidak lengkap</p>
+            <p className="break-words text-hero-muted">{e}</p>
+          </div>
+        </li>
+      ))}
+    </ul>
+  )
+}
+
+export function StatusTile({ d, className }: { d: Status | null; className?: string }) {
   return (
     <section
       aria-label="Status host"
       className={cn('flex min-h-0 min-w-0 flex-col rounded-xl bg-hero text-hero-foreground shadow-xs', className)}
     >
-      <div className="flex items-center gap-3 px-4 py-2.5 lg:block lg:px-5 lg:pb-3 lg:pt-4">
-        <p className="hidden text-sm font-medium text-hero-muted lg:block">Status host</p>
-        {!d ? (
-          <p className="text-sm text-hero-muted lg:mt-3">Memuat…</p>
-        ) : v.level === 'ok' ? (
-          <div className="flex items-baseline gap-3 lg:mt-2 lg:block">
-            <p className="font-dot text-3xl leading-none text-hero-ok lg:text-5xl">Sehat</p>
-            <p className="text-sm text-hero-muted lg:mt-2">
-              <span className="lg:hidden">tidak ada temuan</span>
-              <span className="hidden lg:inline">Tidak ada yang perlu diurus.</span>
-            </p>
-          </div>
-        ) : (
-          <div className="flex min-w-0 flex-wrap items-baseline gap-x-3 gap-y-1 sm:gap-x-4 lg:mt-2 lg:gap-x-5">
-            {v.crit ? <VNum n={v.crit} text="ditangani" cls="text-hero-crit" /> : null}
-            {v.warn ? <VNum n={v.warn} text="diperiksa" cls="text-hero-warn" /> : null}
-          </div>
-        )}
-        <div className="ml-auto flex shrink-0 flex-col items-end gap-0.5 lg:hidden">
-          {n ? (
-            <button
-              type="button"
-              aria-expanded={open}
-              onClick={() => setOpen(!open)}
-              className="-mr-1 inline-flex min-h-9 items-center gap-1 rounded-md px-2 text-sm font-medium hover:bg-white/10"
-            >
-              {open ? 'Tutup' : n}
-              <span className={cn(open ? 'hidden' : 'max-sm:sr-only')}> temuan</span>
-              <ChevronDown className={cn('size-4 transition-transform', open && 'rotate-180')} aria-hidden />
-            </button>
-          ) : null}
-          {updated ? (
-            <span className="whitespace-nowrap text-[11px] text-hero-muted" aria-live="polite">
-              {updated.replace(/^Diperbarui /, '')}
-            </span>
-          ) : null}
-        </div>
+      <div className="px-5 pb-3 pt-4">
+        <p className="text-sm font-medium text-hero-muted">Status host</p>
+        <Verdict d={d} />
       </div>
-      {n ? (
-        <ul
-          className={cn(
-            'min-h-0 flex-1 divide-y divide-white/10 overflow-y-auto border-t border-white/10 pb-1 max-lg:max-h-72 lg:block',
-            !open && 'hidden',
-          )}
-        >
-          {list.map((f) => (
-            <FindingRow key={f.key} f={f} />
-          ))}
-          {/* Kegagalan pengumpulan tidak disembunyikan: layar yang terlihat sehat
-              karena buta lebih berbahaya daripada layar yang mengaku tidak tahu. */}
-          {errs.map((e) => (
-            <li key={e} className="flex gap-3 px-5 py-2.5">
-              <HeroDot level="warn" />
-              <div className="min-w-0 text-sm">
-                <p className="font-medium">Data tidak lengkap</p>
-                <p className="break-words text-hero-muted">{e}</p>
-              </div>
-            </li>
-          ))}
-        </ul>
-      ) : null}
+      <FindingList d={d} className="min-h-0 flex-1" />
     </section>
+  )
+}
+
+export function StatusFab({ d, updated, failed, className }: { d: Status | null; updated?: string; failed?: boolean; className?: string }) {
+  const ref = useRef<HTMLDialogElement>(null)
+  const { v, n } = useFindings(d)
+  // Gagal memuat = data di layar basi: tombol ikut berteriak, bukan diam "Sehat".
+  const label = !d
+    ? 'Status host: memuat'
+    : v.level === 'ok' && !n
+      ? 'Status host: sehat'
+      : `Status host: ${v.crit ? `${v.crit} perlu ditangani, ` : ''}${v.warn ? `${v.warn} perlu diperiksa` : ''}${n ? ` (${n} temuan)` : ''}`
+  return (
+    <>
+      <button
+        type="button"
+        aria-label={label}
+        aria-haspopup="dialog"
+        onClick={() => ref.current?.showModal()}
+        className={cn(
+          'fixed bottom-[calc(1rem+env(safe-area-inset-bottom))] right-4 z-30 flex h-12 items-center gap-2 rounded-full bg-hero px-4 text-hero-foreground shadow-lg ring-1 ring-white/10',
+          v.level === 'crit' && 'ring-2 ring-hero-crit',
+          v.level === 'warn' && 'ring-2 ring-hero-warn',
+          failed && 'ring-2 ring-hero-crit',
+          className,
+        )}
+      >
+        {failed ? <span className="text-sm font-semibold text-hero-crit">Gagal memuat</span> : null}
+        {failed ? null : !d ? (
+          <span className="text-sm text-hero-muted">…</span>
+        ) : v.level === 'ok' && !n ? (
+          <span className="font-dot text-xl leading-none text-hero-ok">Sehat</span>
+        ) : (
+          <>
+            {v.crit ? <span className="text-xl font-semibold tabular-nums text-hero-crit">{v.crit}</span> : null}
+            {v.warn ? <span className="text-xl font-semibold tabular-nums text-hero-warn">{v.warn}</span> : null}
+            {!v.crit && !v.warn ? <span className="text-xl font-semibold tabular-nums text-hero-warn">{n}</span> : null}
+            <span className="text-sm text-hero-muted">temuan</span>
+          </>
+        )}
+      </button>
+
+      {/* Lembar popup: <dialog> bawaan (fokus terkurung, Esc menutup). */}
+      <dialog
+        ref={ref}
+        aria-label="Status host"
+        className="mb-0 mt-auto max-h-[80svh] w-full max-w-none flex-col rounded-t-2xl bg-hero p-0 pb-[env(safe-area-inset-bottom)] text-hero-foreground open:flex md:mb-auto md:max-w-lg md:rounded-2xl"
+        onClick={(e) => {
+          if (e.target === e.currentTarget) ref.current?.close()
+        }}
+      >
+        <div className="flex items-start gap-3 px-5 pb-3 pt-4">
+          <div className="min-w-0 flex-1">
+            <p className="text-sm font-medium text-hero-muted">
+              Status host{updated ? ` · ${updated.replace(/^Diperbarui /, '')}` : ''}
+            </p>
+            <Verdict d={d} />
+          </div>
+          <button
+            type="button"
+            aria-label="Tutup"
+            onClick={() => ref.current?.close()}
+            className="-mr-2 inline-flex size-11 items-center justify-center rounded-md hover:bg-white/10"
+          >
+            <X className="size-5" aria-hidden />
+          </button>
+        </div>
+        <FindingList d={d} className="min-h-0 flex-1" />
+      </dialog>
+    </>
   )
 }
 
 function VNum({ n, text, cls }: { n: number; text: string; cls: string }) {
   return (
-    <span className="flex items-baseline gap-1.5 sm:gap-2">
-      <span className={cn('text-2xl font-semibold leading-none tabular-nums sm:text-3xl lg:text-5xl', cls)}>{n}</span>
-      <span className="text-sm text-hero-muted">
-        <span className="hidden lg:inline">perlu </span>
-        {text}
-      </span>
+    <span className="flex items-baseline gap-2">
+      <span className={cn('text-5xl font-semibold leading-none tabular-nums', cls)}>{n}</span>
+      <span className="text-sm text-hero-muted">perlu {text}</span>
     </span>
   )
 }
