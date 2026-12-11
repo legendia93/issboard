@@ -1,226 +1,177 @@
+import { ChevronRight } from 'lucide-react'
 import { Badge } from '@/components/ui/badge'
-import { Card } from '@/components/ui/card'
 import { StatusDot } from '@/components/StatusDot'
-import { bytes, pct, poolShape, relTime, scrubText } from '@/lib/format'
-import type { Container, Dataset, Level, Pool, SmartReport, SnapPolicySet } from '@/lib/types'
-import { BigStat, Empty, Meter, SectionTitle, Spark } from './parts'
+import { bytes, cn, pct, relTime, scrubText } from '@/lib/format'
+import type { Dataset, Level, Pool, SmartReport } from '@/lib/types'
+import { Meter, Spark, Tile } from './parts'
 
 type Worst = Map<string, Level>
 
-function CardHead({ name, level, badge }: { name: string; level: Level; badge: React.ReactNode }) {
-  return (
-    <div className="flex items-center justify-between gap-2">
-      <div className="flex min-w-0 items-center gap-2">
-        <StatusDot level={level} />
-        <span className="truncate font-mono text-sm font-semibold">{name}</span>
-      </div>
-      {badge}
-    </div>
-  )
+/* Baris yang sehat dibiarkan polos (titik redup); hanya yang bermasalah
+   menyala, supaya mata langsung jatuh ke sana. */
+const dot = (w: Worst, name: string, fallback: Level | 'off' = 'ok') => <StatusDot level={w.get(name) || fallback} />
+
+function shape(p: Pool): { text: string; loud: boolean } {
+  if (p.mirrored) return { text: 'redundan', loud: false }
+  return p.devices && p.devices.length > 1 ? { text: 'STRIPE', loud: true } : { text: 'disk tunggal', loud: false }
 }
 
-export function Pools({ pools, worst }: { pools: Pool[]; worst: Worst }) {
+// "repaired 0B in 01:28:23 with 0 errors on Sat Nov 14 03:52:06 2026" → "14 Nov · 0 galat"
+function scrubShort(line?: string): string {
+  const t = scrubText(line)
+  const m = t.match(/with (\d+) errors on\s+\w+\s+(\w+)\s+(\d+)/)
+  if (m) return `scrub ${m[3]} ${m[2]} · ${m[1]} galat`
+  if (/in progress/.test(t)) return 'scrub berjalan'
+  return 'scrub ' + t
+}
+
+export function PoolTile({ pools, ds, worst, className }: { pools: Pool[]; ds: Dataset[]; worst: Worst; className?: string }) {
+  const dsIssues = ds.filter((d) => worst.has(d.name)).length
+  const withSnap = ds.filter((d) => d.snapshot_count > 0).length
   return (
-    <section>
-      <SectionTitle>Pool ZFS</SectionTitle>
+    <Tile
+      title="Pool ZFS"
+      className={className}
+      bodyClassName="flex flex-col"
+      aside={
+        <a href="admin.html#pool" className="inline-flex items-center gap-0.5 hover:text-foreground">
+          Kelola <ChevronRight className="size-3.5" aria-hidden />
+        </a>
+      }
+    >
       {!pools.length ? (
-        <Empty>Tidak ada pool ZFS terbaca di host ini.</Empty>
+        <p className="px-4 py-4 text-sm text-muted-foreground">Tidak ada pool ZFS terbaca di host ini.</p>
       ) : (
-        <div className="grid gap-4 sm:grid-cols-2">
+        <ul className="divide-y">
           {pools.map((p) => {
             const used = pct(p.alloc_bytes, p.size_bytes)
             const online = (p.health || '').toUpperCase() === 'ONLINE'
+            const sh = shape(p)
             return (
-              <Card key={p.name} className="p-5">
-                <CardHead
-                  name={p.name}
-                  level={worst.get(p.name) || 'ok'}
-                  badge={<Badge variant={online ? 'outline' : 'crit'}>{p.health || '?'}</Badge>}
-                />
-                <BigStat value={used} unit="% terpakai" className="mt-4" />
-                <Meter value={used} level={used >= 90 ? 'crit' : used >= 80 ? 'warn' : 'ok'} identity={p.name} />
-                <dl className="mt-3 grid gap-1 text-sm text-muted-foreground">
-                  <dd>
-                    {bytes(p.alloc_bytes)} / {bytes(p.size_bytes)} · frag {p.fragmentation_pct}%
-                  </dd>
+              <li key={p.name} className="px-4 py-3">
+                <div className="flex items-center gap-2">
+                  {dot(worst, p.name)}
+                  <span className="min-w-0 truncate font-mono text-sm font-semibold">{p.name}</span>
+                  {!online ? <Badge variant="crit">{p.health || '?'}</Badge> : null}
                   {/* Stripe vs mirror selalu ditulis: menentukan apakah scrub bisa
                       memperbaiki atau cuma bisa memberi tahu. */}
-                  <dd className={p.mirrored ? '' : 'font-medium text-foreground'}>{poolShape(p)}</dd>
-                  <dd className="break-words">Scrub: {scrubText(p.scan_line)}</dd>
-                </dl>
-                <Spark spec={{ k: 'pool', name: p.name }} />
-              </Card>
+                  <Badge variant={sh.loud ? 'warn' : 'outline'} title={sh.loud ? 'tanpa redundansi' : undefined}>
+                    {sh.text}
+                  </Badge>
+                  <span className="ml-auto text-lg font-semibold tabular-nums">
+                    {used}
+                    <span className="text-xs font-normal text-muted-foreground"> %</span>
+                  </span>
+                </div>
+                <Meter value={used} level={used >= 90 ? 'crit' : used >= 80 ? 'warn' : 'ok'} identity={p.name} />
+                <div className="mt-1.5 flex items-center gap-3 text-xs text-muted-foreground">
+                  <span className="min-w-0 truncate" title={scrubText(p.scan_line)}>
+                    {bytes(p.alloc_bytes)} / {bytes(p.size_bytes)} · frag {p.fragmentation_pct}% · {scrubShort(p.scan_line)}
+                  </span>
+                  <Spark spec={{ k: 'pool', name: p.name }} className="mt-0 ml-auto h-5 w-20 shrink-0 max-sm:hidden" />
+                </div>
+              </li>
             )
           })}
-        </div>
+        </ul>
       )}
-    </section>
+      {/* Rekap dataset: rinciannya di Kelola → Dataset; yang bermasalah
+          sudah muncul di ubin Status host. */}
+      <a
+        href="admin.html#dataset"
+        className="mt-auto flex items-center gap-2 border-t px-4 py-2.5 text-sm hover:bg-accent/50"
+      >
+        <StatusDot level={dsIssues ? 'warn' : 'ok'} />
+        <span className="font-medium">Dataset</span>
+        <span className="min-w-0 truncate text-muted-foreground">
+          {ds.length} · {withSnap} punya snapshot
+          {dsIssues ? <span className="font-medium text-warn"> · {dsIssues} bermasalah</span> : null}
+        </span>
+        <ChevronRight className="ml-auto size-4 shrink-0 text-muted-foreground" aria-hidden />
+      </a>
+    </Tile>
   )
 }
 
-export function Disks({ smart, worst }: { smart?: SmartReport; worst: Worst }) {
+export function DiskTile({ smart, worst, hot, className }: { smart?: SmartReport; worst: Worst; hot: Set<string>; className?: string }) {
   const disks = smart?.disks || []
   const note = !disks.length
-    ? 'Belum ada data SMART. issboard tidak pernah memanggil smartctl sendiri — datanya ditulis issboard-smart.timer.'
+    ? 'belum ada cache'
     : smart?.stale
-      ? `Cache SMART basi (ditulis ${relTime(smart.written_at)}). issboard hanya membaca; periksa issboard-smart.timer.`
-      : `Dari cache yang ditulis ${relTime(smart?.written_at)}. smartctl tidak dipanggil saat halaman dibuka, supaya disk yang tidur tetap tidur.`
+      ? `cache basi · ${relTime(smart.written_at)}`
+      : `cache ${relTime(smart?.written_at)}`
+  const help = !disks.length
+    ? 'Belum ada data SMART. issboard tidak pernah memanggil smartctl sendiri — datanya ditulis issboard-smart.timer.'
+    : 'smartctl tidak dipanggil saat halaman dibuka, supaya disk yang tidur tetap tidur. Data dibaca dari cache yang ditulis issboard-smart.timer.'
   return (
-    <section>
-      <SectionTitle note={note}>Disk — SMART</SectionTitle>
-      {disks.length ? (
-        <div className="grid gap-4 sm:grid-cols-2">
-          {disks.map((d) => (
-            <Card key={d.device} className="p-5">
-              <CardHead
-                name={d.device}
-                level={worst.get(d.device) || 'ok'}
-                badge={
-                  d.standby ? (
-                    <Badge>tidur</Badge>
-                  ) : (
-                    <Badge variant={d.passed ? 'outline' : 'crit'}>{d.passed ? 'lolos' : 'gagal'}</Badge>
-                  )
-                }
-              />
-              {/* Disk tidur tidak melaporkan suhu: "—", bukan 0 °C yang terbaca dingin. */}
-              <BigStat
-                value={d.standby || !d.temperature_c ? '—' : d.temperature_c}
-                unit={d.standby ? 'sedang tidur' : '°C'}
-                className="mt-4"
-              />
-              <dl className="mt-3 grid gap-1 text-sm text-muted-foreground">
-                <dd className="truncate">{d.model || 'Model tak dikenal'}</dd>
-                <dd>
-                  Nyala {Math.round(d.power_on_hours / 24)} hari · realloc {d.reallocated_sectors} · pending{' '}
-                  {d.pending_sectors}
-                </dd>
-                <dd className="break-words">Self-test: {d.last_self_test || 'belum pernah selesai'}</dd>
-              </dl>
-              <Spark spec={{ k: 'disk', name: d.device }} />
-            </Card>
-          ))}
-        </div>
-      ) : null}
-    </section>
-  )
-}
-
-/* Baris daftar: nama + keterangan, lalu chip di kanan (di HP turun ke bawah). */
-function ListRow({ dot, name, meta, tail }: { dot: React.ReactNode; name: string; meta: string; tail: React.ReactNode }) {
-  return (
-    <li className="grid grid-cols-[auto_minmax(0,1fr)] items-start gap-x-3 gap-y-2 px-5 py-3 md:grid-cols-[auto_minmax(0,1fr)_auto] md:items-center">
-      <span className="mt-1.5 md:mt-0">{dot}</span>
-      <div className="min-w-0">
-        <p className="truncate font-mono text-sm font-medium">{name}</p>
-        <p className="truncate text-sm text-muted-foreground">{meta}</p>
-      </div>
-      <div className="col-start-2 flex flex-wrap gap-1.5 md:col-start-3 md:justify-end">{tail}</div>
-    </li>
-  )
-}
-
-export function Containers({ cs, worst }: { cs: Container[]; worst: Worst }) {
-  return (
-    <section>
-      <SectionTitle>Container</SectionTitle>
-      {!cs.length ? (
-        <Empty>Tidak ada container terbaca — apakah socket Docker terjangkau?</Empty>
+    <Tile
+      title="Disk SMART"
+      className={className}
+      aside={
+        <span title={help} className={cn(smart?.stale && 'font-medium text-warn')}>
+          {note}
+        </span>
+      }
+    >
+      {!disks.length ? (
+        <p className="px-4 py-4 text-sm text-muted-foreground">{help}</p>
       ) : (
-        <Card>
-          <ul className="divide-y">
-            {cs.map((c) => {
-              const running = (c.state || '').toLowerCase() === 'running'
+        <table className="w-full text-sm">
+          <thead className="sr-only">
+            <tr>
+              <th>Disk</th>
+              <th>Suhu</th>
+              <th>Model</th>
+              <th>Umur</th>
+              <th>Sektor</th>
+              <th>Grafik suhu</th>
+            </tr>
+          </thead>
+          <tbody className="divide-y">
+            {disks.map((d) => {
+              const w = worst.get(d.device)
+              const bad = d.reallocated_sectors > 0 || d.pending_sectors > 0
               return (
-                <ListRow
-                  key={c.name}
-                  dot={<StatusDot level={worst.get(c.name) || (running ? 'ok' : 'off')} />}
-                  name={c.name}
-                  meta={`${c.image} · ${c.status}`}
-                  tail={
-                    <>
-                      {c.health ? (
-                        <Badge variant={c.health.toLowerCase() === 'healthy' ? 'outline' : 'crit'}>{c.health}</Badge>
-                      ) : null}
-                      {/* Up tapi tanpa network terlihat normal di `docker ps` — bentuk
-                          kegagalan yang paling lama tidak ketahuan. */}
-                      {running && !(c.networks || []).length ? <Badge variant="crit">tanpa network</Badge> : null}
-                      {/* Port netral: yang menentukan bahaya hanya internal/health (titik status). */}
-                      {(c.published_ports || []).map((p) => (
-                        <Badge key={p} className="font-mono">
-                          {p}
-                        </Badge>
-                      ))}
-                    </>
-                  }
-                />
+                <tr key={d.device} className="h-11">
+                  <td className="py-1.5 pl-4 pr-2">
+                    <span className="flex items-center gap-2">
+                      {dot(worst, d.device, d.standby ? 'off' : 'ok')}
+                      <a href="admin.html#disk" className="font-mono font-medium hover:underline">
+                        {d.device.replace(/^\/dev\//, '')}
+                      </a>
+                    </span>
+                  </td>
+                  {/* Disk tidur tidak melaporkan suhu: "—", bukan 0 °C yang terbaca dingin. */}
+                  <td className="whitespace-nowrap px-2 text-right tabular-nums">
+                    {d.standby ? (
+                      <span className="text-muted-foreground">tidur</span>
+                    ) : (
+                      <span className={cn('font-semibold', hot.has(d.device) && (w === 'crit' ? 'text-crit' : 'text-warn'))}>
+                        {d.temperature_c ? `${d.temperature_c}°` : '—'}
+                      </span>
+                    )}
+                  </td>
+                  <td className="w-full max-w-0 truncate px-2 text-muted-foreground max-md:hidden" title={d.model}>
+                    {d.standby && !d.model ? '' : d.model || 'model tak dikenal'}
+                  </td>
+                  <td className="whitespace-nowrap px-2 text-right text-muted-foreground tabular-nums max-sm:hidden">
+                    {d.standby && !d.power_on_hours ? '' : `${Math.round(d.power_on_hours / 24)} hr`}
+                  </td>
+                  <td
+                    className={cn('whitespace-nowrap px-2 text-right tabular-nums', bad ? 'font-medium text-warn' : 'text-muted-foreground')}
+                    title={`reallocated ${d.reallocated_sectors} · pending ${d.pending_sectors}`}
+                  >
+                    {d.standby && !bad ? '' : `r${d.reallocated_sectors} p${d.pending_sectors}`}
+                  </td>
+                  <td className="w-24 py-1.5 pl-2 pr-4 max-sm:hidden">
+                    <Spark spec={{ k: 'disk', name: d.device }} className="mt-0 h-5 w-24" />
+                  </td>
+                </tr>
               )
             })}
-          </ul>
-        </Card>
+          </tbody>
+        </table>
       )}
-    </section>
-  )
-}
-
-export function Datasets({ ds, pol, worst }: { ds: Dataset[]; pol?: SnapPolicySet; worst: Worst }) {
-  const punyaKebijakan = !!pol?.present
-  return (
-    <section>
-      <SectionTitle>Dataset</SectionTitle>
-      {!ds.length ? (
-        <Empty>Tidak ada dataset terbaca.</Empty>
-      ) : (
-        <Card>
-          <ul className="divide-y">
-            {ds.map((d) => {
-              const temuan = worst.get(d.name)
-              const level: Level | 'off' = temuan || (d.snapshot_count > 0 ? 'ok' : 'off')
-              const p = d.snap_policy
-              // Pil kebijakan hanya muncul kalau ada berkas kebijakan untuk
-              // dibandingkan; warna peringatan HANYA bila aturannya sendiri
-              // menganggapnya temuan (dataset wadah memang tidak perlu snapshot).
-              let kebijakan: React.ReactNode = null
-              if (punyaKebijakan) {
-                if (p) {
-                  kebijakan = (
-                    <Badge
-                      title={`bagian [${p.section}]${p.template ? ` · template ${p.template}` : ''} · simpan ${p.hourly}/jam ${p.daily}/hari ${p.monthly}/bulan`}
-                    >
-                      {p.autosnap ? 'auto' : 'auto mati'}
-                    </Badge>
-                  )
-                } else if (d.snap_exempt) {
-                  kebijakan = <Badge title="dikecualikan lewat snapshot_exempt di config">dikecualikan</Badge>
-                } else {
-                  kebijakan = (
-                    <Badge variant={temuan ? 'warn' : 'outline'} title={`tidak masuk bagian mana pun di ${pol?.source || 'berkas kebijakan'}`}>
-                      tanpa kebijakan
-                    </Badge>
-                  )
-                }
-              }
-              return (
-                <ListRow
-                  key={d.name}
-                  dot={<StatusDot level={level} />}
-                  name={d.name}
-                  meta={d.mountpoint || '—'}
-                  tail={
-                    <>
-                      <Badge>{bytes(d.used_bytes)}</Badge>
-                      {kebijakan}
-                      <Badge title={`${d.snapshot_count} snapshot`}>
-                        {d.last_snapshot ? `snapshot ${relTime(d.last_snapshot)}` : 'belum ada snapshot'}
-                      </Badge>
-                    </>
-                  }
-                />
-              )
-            })}
-          </ul>
-        </Card>
-      )}
-    </section>
+    </Tile>
   )
 }

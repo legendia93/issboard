@@ -2,6 +2,7 @@ import { Moon, Sun } from 'lucide-react'
 import { useState } from 'react'
 import { Badge } from '@/components/ui/badge'
 import { IconButton } from '@/components/IconButton'
+import { cn } from '@/lib/format'
 import { isDark, toggleTheme } from '@/lib/theme'
 
 /* Kepala halaman bersama dashboard dan kelola. Selebar layar (chrome tidak
@@ -11,19 +12,21 @@ export function AppHeader({
   host,
   demo,
   updated,
+  wide,
   children,
 }: {
   crumb?: string
   host?: string
   demo?: boolean
   updated?: string
+  wide?: boolean
   children?: React.ReactNode
 }) {
   const [dark, setDark] = useState(isDark)
   const label = dark ? 'Pakai tema terang' : 'Pakai tema gelap'
   return (
     <header className="sticky top-0 z-20 border-b bg-background/95">
-      <div className="mx-auto flex max-w-[1200px] flex-wrap items-center gap-x-3 gap-y-2 px-4 py-3 md:px-6">
+      <div className={cn('mx-auto flex flex-wrap items-center gap-x-3 gap-y-2 px-4 py-3 md:px-6', wide ? 'max-w-[1440px]' : 'max-w-[1200px]')}>
         <div className="flex min-w-0 basis-full flex-wrap items-center gap-2 sm:basis-auto sm:flex-1">
           <a href="./" className="rounded-md text-lg font-semibold tracking-tight">
             issboard
@@ -49,7 +52,7 @@ export function AppHeader({
         </div>
       </div>
       {updated ? (
-        <p className="mx-auto max-w-[1200px] px-4 pb-2 text-sm text-muted-foreground sm:hidden">{updated}</p>
+        <p className="mx-auto max-w-[1440px] px-4 pb-2 text-sm text-muted-foreground sm:hidden">{updated}</p>
       ) : null}
     </header>
   )

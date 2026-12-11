@@ -1,17 +1,18 @@
-import { LayoutDashboard, LogOut, Menu } from 'lucide-react'
+import { CalendarClock, Camera, Container, Database, HardDrive, History, Layers, LayoutDashboard, MemoryStick, Settings } from 'lucide-react'
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { AppHeader } from '@/components/AppHeader'
 import { PageSkeleton } from '@/components/Skeleton'
-import { IconButton } from '@/components/IconButton'
 import { Alert } from '@/components/ui/alert'
 import { Button, buttonVariants } from '@/components/ui/button'
 import { Card } from '@/components/ui/card'
 import { Field, Input } from '@/components/ui/form'
 import { getJSON, useNow, usePoll } from '@/lib/api'
-import { cn, relTime } from '@/lib/format'
+import { relTime } from '@/lib/format'
+import { countBySection } from '@/lib/sections'
 import type { Manage, Session, Status } from '@/lib/types'
 import { AdminCtx, type HistoryItem, makeAct, useConfirm, useToasts } from './ctx'
 import { SecDatasets } from './sec-dataset'
+import { AdminShell, type NavItem } from './Shell'
 import { SecContainers, SecDisks, SecPools } from './sec-host'
 import { SecSettings } from './sec-settings'
 import { SecArc, SecHistory, SecSanoid, SecSchedule } from './sec-system'
@@ -23,23 +24,23 @@ const REFRESH_MS = 15000
    di-bookmark, tombol kembali bekerja). Halaman sendiri, bukan laci di atas
    dashboard: aksi butuh ruang untuk menjelaskan akibatnya. */
 const SECTIONS = [
-  ['container', 'Container', SecContainers],
-  ['pool', 'Pool & scrub', SecPools],
-  ['dataset', 'Dataset & snapshot', SecDatasets],
-  ['disk', 'Disk SMART', SecDisks],
-  ['arc', 'Memori ARC', SecArc],
-  ['sanoid', 'Sanoid', SecSanoid],
-  ['jadwal', 'Jadwal', SecSchedule],
-  ['pengaturan', 'Pengaturan', SecSettings],
-  ['riwayat', 'Riwayat aksi', SecHistory],
+  { id: 'container', title: 'Container', icon: Container, group: 'Host', primary: true, Sec: SecContainers },
+  { id: 'pool', title: 'Pool & scrub', short: 'Pool', icon: Database, group: 'Host', primary: true, Sec: SecPools },
+  { id: 'dataset', title: 'Dataset & snapshot', short: 'Dataset', icon: Layers, group: 'Host', primary: true, Sec: SecDatasets },
+  { id: 'disk', title: 'Disk SMART', short: 'Disk', icon: HardDrive, group: 'Host', primary: true, Sec: SecDisks },
+  { id: 'arc', title: 'Memori ARC', icon: MemoryStick, group: 'Host', Sec: SecArc },
+  { id: 'sanoid', title: 'Sanoid', icon: Camera, group: 'Sistem', Sec: SecSanoid },
+  { id: 'jadwal', title: 'Jadwal', icon: CalendarClock, group: 'Sistem', Sec: SecSchedule },
+  { id: 'pengaturan', title: 'Pengaturan', icon: Settings, group: 'Sistem', Sec: SecSettings },
+  { id: 'riwayat', title: 'Riwayat aksi', icon: History, group: 'Sistem', Sec: SecHistory },
 ] as const
 
-type SecId = (typeof SECTIONS)[number][0]
+type SecId = (typeof SECTIONS)[number]['id']
 
 function useHash(): SecId {
   const read = () => {
     const h = location.hash.slice(1)
-    return (SECTIONS.find(([id]) => id === h)?.[0] || 'container') as SecId
+    return (SECTIONS.find((x) => x.id === h)?.id || 'container') as SecId
   }
   const [cur, setCur] = useState(read)
   useEffect(() => {
@@ -138,96 +139,54 @@ export function Admin() {
   }
 
   const updated = err ? `Gagal memuat: ${err}` : status ? `Diperbarui ${relTime(status.collected_at)}` : 'Memuat…'
-  const Sec = SECTIONS.find(([id]) => id === cur)![2]
+  const Sec = SECTIONS.find((x) => x.id === cur)!.Sec
+  const badges = useMemo(() => countBySection(status?.findings || []), [status])
 
   return (
     <AdminCtx.Provider value={ctx}>
-      <AppHeader crumb="Kelola" host={status?.host?.hostname} demo={status?.demo} updated={authed ? updated : undefined}>
-        <a className={buttonVariants({ variant: 'outline', size: 'sm' })} href="./">
-          <LayoutDashboard aria-hidden />
-          Dashboard
-        </a>
-        {authed ? (
-          <IconButton label={`Keluar (${session?.user || 'operator'})`} onClick={logout}>
-            <LogOut />
-          </IconButton>
-        ) : null}
-      </AppHeader>
-
-      {!session ? (
-        <p className="p-6 text-sm text-muted-foreground">Memuat…</p>
-      ) : !authed ? (
-        <Gate s={session} onIn={async () => {
-          await loadSession()
-          await Promise.all([loadStatus(), loadManage()])
-        }} />
+      {!session || !authed ? (
+        <>
+          <AppHeader crumb="Kelola" host={status?.host?.hostname} demo={status?.demo}>
+            <a className={buttonVariants({ variant: 'outline', size: 'sm' })} href="./">
+              <LayoutDashboard aria-hidden />
+              Dashboard
+            </a>
+          </AppHeader>
+          {!session ? (
+            <p className="p-6 text-sm text-muted-foreground">Memuat…</p>
+          ) : (
+            <Gate
+              s={session}
+              onIn={async () => {
+                await loadSession()
+                await Promise.all([loadStatus(), loadManage()])
+              }}
+            />
+          )}
+        </>
       ) : (
-        <div className="mx-auto grid max-w-[1200px] gap-6 px-4 pb-16 pt-4 md:grid-cols-[13rem_minmax(0,1fr)] md:px-6 md:pt-8">
-          <SideNav cur={cur} user={session.user} />
-          <main className="min-w-0">
-            {manage?.helper === false ? (
-              <Alert tone="warn" className="mb-5">
-                issboard-helper.socket belum aktif — aksi scrub, SMART, ARC, snapshot, dan dataset akan gagal. Periksa{' '}
-                <code>systemctl status issboard-helper.socket</code>.
-              </Alert>
-            ) : null}
-            {status ? <Sec /> : <PageSkeleton blocks={[240, 176]} />}
-          </main>
-        </div>
+        <AdminShell
+          items={SECTIONS as unknown as NavItem[]}
+          cur={cur}
+          badges={badges}
+          user={session.user}
+          host={status?.host?.hostname}
+          demo={status?.demo}
+          updated={updated}
+          onLogout={logout}
+        >
+          {manage?.helper === false ? (
+            <Alert tone="warn" className="mb-5">
+              issboard-helper.socket belum aktif — aksi scrub, SMART, ARC, snapshot, dan dataset akan gagal. Periksa{' '}
+              <code>systemctl status issboard-helper.socket</code>.
+            </Alert>
+          ) : null}
+          {status ? <Sec /> : <PageSkeleton blocks={[240, 176]} />}
+        </AdminShell>
       )}
       {toastView}
       {dialog}
     </AdminCtx.Provider>
-  )
-}
-
-/* Navigasi bagian. Layar lebar: daftar menempel di kiri. HP: satu tombol menu
-   yang membuka daftar yang sama (sidebar 200px di layar 375px tidak lolos). */
-function SideNav({ cur, user }: { cur: SecId; user?: string }) {
-  const label = SECTIONS.find(([id]) => id === cur)![1]
-  const links = (
-    <ul className="grid gap-0.5">
-      {SECTIONS.map(([id, name]) => (
-        <li key={id}>
-          <a
-            href={'#' + id}
-            aria-current={id === cur ? 'page' : undefined}
-            className={cn(
-              'flex min-h-11 items-center rounded-md px-3 text-sm font-medium text-muted-foreground hover:bg-accent hover:text-foreground md:min-h-9',
-              id === cur && 'bg-accent text-foreground',
-            )}
-          >
-            {name}
-          </a>
-        </li>
-      ))}
-    </ul>
-  )
-  return (
-    <>
-      <details className="group md:hidden" key={cur}>
-        <summary className={cn(buttonVariants({ variant: 'outline' }), 'w-full cursor-pointer list-none justify-between [&::-webkit-details-marker]:hidden')}>
-          <span className="flex items-center gap-2">
-            <Menu aria-hidden />
-            {label}
-          </span>
-          <span className="text-xs text-muted-foreground">Bagian lain</span>
-        </summary>
-        <Card className="mt-2 p-2">
-          <nav aria-label="Bagian kelola">{links}</nav>
-        </Card>
-      </details>
-      <aside className="hidden md:block">
-        <div className="sticky top-20 grid gap-4">
-          <nav aria-label="Bagian kelola">{links}</nav>
-          {user ? (
-            <p className="px-3 text-xs text-muted-foreground">
-              Masuk sebagai <span className="font-medium text-foreground">{user}</span>
-            </p>
-          ) : null}
-        </div>
-      </aside>
-    </>
   )
 }
 

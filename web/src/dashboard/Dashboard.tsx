@@ -1,24 +1,30 @@
 import { Settings2 } from 'lucide-react'
 import { useMemo, useState } from 'react'
 import { AppHeader } from '@/components/AppHeader'
-import { PageSkeleton } from '@/components/Skeleton'
-import { Alert } from '@/components/ui/alert'
+import { Skeleton } from '@/components/Skeleton'
 import { Button, buttonVariants } from '@/components/ui/button'
 import { getJSON, useLocal, useNow, usePoll } from '@/lib/api'
 import { relTime } from '@/lib/format'
+import { RANK } from '@/lib/sections'
 import type { History, Level, Status } from '@/lib/types'
-import { Findings, HostCard, Verdict } from './host'
-import { SectionTitle, SparkCtx } from './parts'
+import { KpiTiles, StatusTile, SystemInfo } from './host'
+import { SparkCtx } from './parts'
 import { collectLive } from './spark'
-import { Containers, Datasets, Disks, Pools } from './storage'
+import { DiskTile, PoolTile } from './storage'
 
 const REFRESH_MS = 15000
 // Riwayat ditulis agent tiap menit; menariknya lebih sering hanya membaca berkas yang sama.
 const HISTORY_MS = 60000
-const RANK: Record<Level, number> = { ok: 0, warn: 1, crit: 2 }
 
-/* Dashboard — pola Dashboard / Overview: sekilas, hanya baca. Tidak ada satu
+/* Dashboard — grid satu layar untuk dipantau, hanya baca. Tidak ada satu
    pun tombol yang mengubah host; semua aksi di halaman kelola.
+
+   Tata letak ≥1024px (4 kolom):
+     [ KPI ×6 (3 kolom × 2 baris)            ][ Status host ]
+     [ Pool ZFS + rekap dataset ][ Disk SMART               ]
+   Container dan dataset hanya rekap; yang bermasalah tampil di ubin Status.
+   HP: Status lebih dulu, lalu KPI 2 kolom, Pool, Disk.
+
    Vonis TIDAK dihitung di sini: aturannya di internal/health (Go), dipakai
    juga oleh agent untuk notifikasi. Halaman ini hanya menggambar hasilnya. */
 export function Dashboard() {
@@ -48,13 +54,17 @@ export function Dashboard() {
     }
   }, REFRESH_MS)
 
-  // Tingkat terburuk per subjek, supaya tiap kartu menyalakan titiknya sendiri.
-  const worst = useMemo(() => {
-    const m = new Map<string, Level>()
+  // Tingkat terburuk per subjek, supaya tiap baris menyalakan titiknya sendiri.
+  const { worst, hot, ctrIssues } = useMemo(() => {
+    const worst = new Map<string, Level>()
+    const hot = new Set<string>()
+    const ctr = new Set<string>()
     for (const f of d?.findings || []) {
-      if (f.subject && RANK[f.level] > RANK[m.get(f.subject) || 'ok']) m.set(f.subject, f.level)
+      if (f.subject && RANK[f.level] > RANK[worst.get(f.subject) || 'ok']) worst.set(f.subject, f.level)
+      if (f.subject && f.key.startsWith('smart.temp.')) hot.add(f.subject)
+      if (f.key.startsWith('ctr.')) ctr.add(f.subject || f.key)
     }
-    return m
+    return { worst, hot, ctrIssues: ctr.size }
   }, [d])
 
   const updated = err ? `Gagal memuat: ${err}` : d ? `Diperbarui ${relTime(d.collected_at)}` : 'Memuat…'
@@ -63,7 +73,7 @@ export function Dashboard() {
 
   return (
     <SparkCtx.Provider value={{ hist, range }}>
-      <AppHeader host={d?.host?.hostname} demo={d?.demo} updated={updated}>
+      <AppHeader host={d?.host?.hostname} demo={d?.demo} updated={updated} wide>
         <Button
           variant="outline"
           size="sm"
@@ -80,44 +90,40 @@ export function Dashboard() {
         </a>
       </AppHeader>
 
-      <main className="mx-auto max-w-[1200px] px-4 pb-12 pt-5 md:px-6 md:pt-8">
-        <div className="mb-6">
-          <h1 className="text-2xl font-semibold tracking-tight">Kesehatan host</h1>
-          <p className="mt-1 text-sm text-muted-foreground">
-            Ringkasan host, penyimpanan, dan container. Data dikumpulkan hanya selama halaman ini terbuka.
-          </p>
+      <main className="mx-auto max-w-[1440px] px-4 pb-8 pt-4 md:px-6 md:pt-5">
+        <h1 className="sr-only">Kesehatan host</h1>
+        <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-4">
+          {/* Status ditulis lebih dulu: di HP vonis terbaca pertama. Di layar
+              lebar ubin ini mengisi tinggi grid KPI dan menggulung isinya
+              sendiri (absolute), jadi daftar temuan panjang tidak meninggikan baris. */}
+          <div className="md:col-span-2 lg:relative lg:col-span-1 lg:col-start-4 lg:row-start-1">
+            <StatusTile d={d} className="lg:absolute lg:inset-0" />
+          </div>
+
+          <div className="grid grid-cols-2 gap-4 sm:grid-cols-3 md:col-span-2 lg:col-span-3 lg:col-start-1 lg:row-start-1">
+            {d ? (
+              <KpiTiles h={d.host} sys={d.system} cs={d.containers || []} ctrIssues={ctrIssues} />
+            ) : (
+              Array.from({ length: 6 }, (_, i) => <Skeleton key={i} className="h-36" />)
+            )}
+          </div>
+
+          {d ? (
+            <>
+              <PoolTile pools={d.pools || []} ds={d.datasets || []} worst={worst} className="lg:col-span-2" />
+              <DiskTile smart={d.smart} worst={worst} hot={hot} className="lg:col-span-2" />
+            </>
+          ) : (
+            <>
+              <Skeleton className="h-64 lg:col-span-2" />
+              <Skeleton className="h-64 lg:col-span-2" />
+            </>
+          )}
         </div>
 
-        {/* Rail ditulis lebih dulu: di HP vonis dan temuan terbaca pertama; di
-            layar lebar pindah ke kolom kanan dan menempel saat menggulung. */}
-        <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_340px] lg:items-start">
-          <aside className="grid gap-4 lg:sticky lg:top-20 lg:order-2">
-            <Verdict d={d} />
-            <Findings list={d?.findings || []} />
-          </aside>
-
-          <div className="grid min-w-0 gap-10 lg:order-1">
-            {!d ? <PageSkeleton /> : null}
-            {d ? (
-              <>
-                <section>
-                  <SectionTitle note={hist?.note}>Host</SectionTitle>
-                  <HostCard h={d.host} sys={d.system} />
-                </section>
-                <Pools pools={d.pools || []} worst={worst} />
-                <Disks smart={d.smart} worst={worst} />
-                <Containers cs={d.containers || []} worst={worst} />
-                <Datasets ds={d.datasets || []} pol={d.snap_policy} worst={worst} />
-              </>
-            ) : null}
-            {/* Kegagalan per bagian tidak disembunyikan: layar yang terlihat sehat
-                karena buta lebih berbahaya daripada layar yang mengaku tidak tahu. */}
-            {d?.errors?.length ? (
-              <Alert tone="warn">
-                Catatan pengumpulan: {d.errors.join(' · ')}
-              </Alert>
-            ) : null}
-          </div>
+        <div className="mt-4 grid gap-2">
+          <SystemInfo sys={d?.system} h={d?.host} />
+          {hist?.note ? <p className="px-1 text-xs text-muted-foreground">{hist.note}</p> : null}
         </div>
       </main>
     </SparkCtx.Provider>

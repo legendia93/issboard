@@ -1,99 +1,119 @@
-import { ChevronDown } from 'lucide-react'
+import { ChevronDown, ChevronRight } from 'lucide-react'
 import { useState } from 'react'
-import { Card } from '@/components/ui/card'
-import { StatusDot } from '@/components/StatusDot'
 import { bytes, cn, pct } from '@/lib/format'
-import type { Finding, Host, Level, Status, System } from '@/lib/types'
+import { RANK, sectionOf } from '@/lib/sections'
+import type { Container, Finding, Host, Level, Status, System } from '@/lib/types'
 import { BigStat, Meter, Spark } from './parts'
 import type { SparkSpec } from './spark'
 
-/* ---------- vonis ----------
-   Kartu ini SELALU gelap di kedua tema. Angka dibuat besar, kata-katanya
-   kecil, supaya angkanya yang tertangkap lebih dulu. Font dot-matrix (aksen
-   Nothing OS) hanya untuk KATA "Sehat" — angka di font itu salah terbaca. */
-export function Verdict({ d }: { d: Status | null }) {
+/* ---------- status host: vonis + peringatan dalam satu ubin ----------
+   Ubin ini SELALU gelap di kedua tema (aksen Nothing OS) dan berdiri di
+   sudut kanan atas grid. Sehat = kata "Sehat" dot-matrix pastel; bermasalah =
+   angka pekat, lalu daftar temuan yang digulung di dalam ubin saja, supaya
+   grid tidak ikut memanjang. */
+export function StatusTile({ d, className }: { d: Status | null; className?: string }) {
   const v = d?.verdict || { level: 'ok' as Level, warn: 0, crit: 0 }
+  const list = [...(d?.findings || [])].sort((a, b) => RANK[b.level] - RANK[a.level])
+  const errs = d?.errors || []
   return (
-    <section aria-label="Status host" className="rounded-xl bg-hero p-5 text-hero-foreground shadow-xs">
-      <p className="text-sm font-medium text-hero-muted">Status host</p>
-      {!d ? (
-        <p className="mt-3 text-sm text-hero-muted">Memuat…</p>
-      ) : v.level === 'ok' ? (
-        <div className="mt-2">
-          <p className="font-dot text-5xl leading-none text-hero-ok">Sehat</p>
-          <p className="mt-2 text-sm text-hero-muted">Tidak ada yang perlu diurus.</p>
-        </div>
-      ) : (
-        <div className="mt-3 grid gap-3">
-          {v.crit ? <VRow n={v.crit} text="perlu ditangani sekarang" cls="text-hero-crit" /> : null}
-          {v.warn ? <VRow n={v.warn} text="perlu diperiksa" cls="text-hero-warn" /> : null}
-        </div>
-      )}
+    <section
+      aria-label="Status host"
+      className={cn('flex min-h-0 min-w-0 flex-col rounded-xl bg-hero text-hero-foreground shadow-xs', className)}
+    >
+      <div className="px-5 pt-4">
+        <p className="text-sm font-medium text-hero-muted">Status host</p>
+        {!d ? (
+          <p className="mt-3 pb-4 text-sm text-hero-muted">Memuat…</p>
+        ) : v.level === 'ok' ? (
+          <div className="mt-2 pb-4">
+            <p className="font-dot text-5xl leading-none text-hero-ok">Sehat</p>
+            <p className="mt-2 text-sm text-hero-muted">Tidak ada yang perlu diurus.</p>
+          </div>
+        ) : (
+          <div className="mt-2 flex flex-wrap items-baseline gap-x-5 gap-y-1 pb-3">
+            {v.crit ? <VNum n={v.crit} text="ditangani" cls="text-hero-crit" /> : null}
+            {v.warn ? <VNum n={v.warn} text="diperiksa" cls="text-hero-warn" /> : null}
+          </div>
+        )}
+      </div>
+      {list.length || errs.length ? (
+        <ul className="min-h-0 flex-1 divide-y divide-white/10 max-h-80 overflow-y-auto border-t border-white/10 pb-1 lg:max-h-none">
+          {list.map((f) => (
+            <FindingRow key={f.key} f={f} />
+          ))}
+          {/* Kegagalan pengumpulan tidak disembunyikan: layar yang terlihat sehat
+              karena buta lebih berbahaya daripada layar yang mengaku tidak tahu. */}
+          {errs.map((e) => (
+            <li key={e} className="flex gap-3 px-5 py-2.5">
+              <HeroDot level="warn" />
+              <div className="min-w-0 text-sm">
+                <p className="font-medium">Data tidak lengkap</p>
+                <p className="break-words text-hero-muted">{e}</p>
+              </div>
+            </li>
+          ))}
+        </ul>
+      ) : null}
     </section>
   )
 }
 
-function VRow({ n, text, cls }: { n: number; text: string; cls: string }) {
+function VNum({ n, text, cls }: { n: number; text: string; cls: string }) {
   return (
-    <div className="flex items-baseline gap-3">
+    <span className="flex items-baseline gap-2">
       <span className={cn('text-5xl font-semibold leading-none tabular-nums', cls)}>{n}</span>
-      <span className="text-sm text-hero-foreground">{text}</span>
-    </div>
+      <span className="text-sm text-hero-muted">perlu {text}</span>
+    </span>
   )
 }
 
-/* ---------- yang perlu diurus ----------
-   Jawaban atas angka di kartu vonis. Bisa dilipat (diingat per browser);
-   jumlahnya tetap tertulis di ringkasan, jadi melipat tidak menyembunyikan kabarnya. */
-const FINDINGS_MAX = 8
-
-export function Findings({ list }: { list: Finding[] }) {
-  const [open, setOpen] = useState(() => localStorage.getItem('issboard-findings') !== 'tutup')
-  if (!list.length) return null
-  const sorted = [...list].sort((a, b) => rank(b.level) - rank(a.level))
+// Titik di atas latar gelap: pakai warna hero (token warn/crit tema terang
+// terlalu redup di atas hitam).
+function HeroDot({ level }: { level: Level }) {
   return (
-    <Card className="overflow-hidden">
-      <details
-        open={open}
-        onToggle={(e) => {
-          const o = (e.currentTarget as HTMLDetailsElement).open
-          setOpen(o)
-          localStorage.setItem('issboard-findings', o ? 'buka' : 'tutup')
-        }}
-      >
-        <summary className="flex min-h-11 cursor-pointer list-none items-center justify-between gap-2 px-5 py-3 text-sm font-semibold [&::-webkit-details-marker]:hidden">
-          <span>
-            Yang perlu diurus <span className="font-normal text-muted-foreground">({list.length})</span>
-          </span>
-          <ChevronDown className={cn('size-4 text-muted-foreground transition-transform', open && 'rotate-180')} aria-hidden />
-        </summary>
-        <ul className="divide-y border-t">
-          {sorted.slice(0, FINDINGS_MAX).map((f) => (
-            <li key={f.key + (f.subject || '')} className="flex gap-3 px-5 py-3">
-              <StatusDot level={f.level} className="mt-1.5" />
-              <div className="min-w-0">
-                <p className="text-sm font-medium">{f.title}</p>
-                <p className="break-words text-sm text-muted-foreground">{f.detail}</p>
-              </div>
-            </li>
-          ))}
-          {list.length > FINDINGS_MAX ? (
-            <li className="px-5 py-3 text-sm text-muted-foreground">
-              + {list.length - FINDINGS_MAX} temuan lagi — ada di kartunya masing-masing.
-            </li>
-          ) : null}
-        </ul>
-      </details>
-    </Card>
+    <span
+      role="img"
+      aria-label={level === 'crit' ? 'perlu ditangani' : 'perlu diperiksa'}
+      className={cn('mt-1.5 inline-block size-2.5 shrink-0 rounded-full', level === 'crit' ? 'bg-hero-crit' : 'bg-hero-warn')}
+    />
   )
 }
 
-const rank = (l: Level) => (l === 'crit' ? 2 : l === 'warn' ? 1 : 0)
+function FindingRow({ f }: { f: Finding }) {
+  const sec = sectionOf(f)
+  const body = (
+    <>
+      <HeroDot level={f.level} />
+      <div className="min-w-0 flex-1 text-sm">
+        <p className="font-medium">
+          {f.subject ? <span className="font-mono">{f.subject}</span> : null}
+          {f.subject ? <span className="text-hero-muted"> · </span> : null}
+          {f.title}
+        </p>
+        <p className="line-clamp-2 break-words text-hero-muted" title={f.detail}>
+          {f.detail}
+        </p>
+      </div>
+      {sec ? <ChevronRight className="mt-1 size-4 shrink-0 text-hero-muted" aria-hidden /> : null}
+    </>
+  )
+  return (
+    <li>
+      {/* Tautan ke bagian kelola yang menanganinya (di balik login). */}
+      {sec ? (
+        <a href={`admin.html#${sec}`} className="flex gap-3 px-5 py-2.5 hover:bg-white/5">
+          {body}
+        </a>
+      ) : (
+        <div className="flex gap-3 px-5 py-2.5">{body}</div>
+      )}
+    </li>
+  )
+}
 
-/* ---------- host ----------
-   Satu kartu, bukan lima: metrik host saling menjelaskan (CPU tinggi bersama
-   swap terisi bercerita lain daripada CPU tinggi sendirian). Lima metrik;
-   uptime pindah ke informasi sistem. */
+/* ---------- ubin KPI ----------
+   Lima metrik host + rekap container, ukuran sama. Label bisa diketuk untuk
+   penjelasan (sengaja bukan tooltip hover: tidak ada di layar sentuh). */
 const HELP: Record<string, string> = {
   CPU: 'Persen waktu CPU yang benar-benar bekerja, dihitung dari selisih dua pembacaan /proc/stat — bukan rata-rata sejak boot. Waktu menunggu disk (iowait) dihitung menganggur.',
   Memori:
@@ -101,45 +121,50 @@ const HELP: Record<string, string> = {
   'ARC ZFS':
     'Cache baca ZFS di RAM. "Dari batas" = dibanding c_max; "hit" = persen pembacaan yang terlayani dari RAM (di atas 90% sehat). ARC hampir penuh itu NORMAL — ZFS memakai RAM yang menganggur dan melepasnya saat aplikasi butuh. Karena itu bar ini tidak pernah berwarna peringatan.',
   Swap: 'Bagian RAM yang dipindahkan ke disk karena RAM penuh. Swap terpakai banyak sementara RAM terlihat lega = mesin pernah kehabisan memori, dan disk jauh lebih lambat daripada RAM.',
-  'Load 1m':
-    'Load average BUKAN persen: rata-rata proses yang jalan atau menunggu giliran selama 1, 5, dan 15 menit. Bandingkan dengan jumlah core — 4,0 di mesin 8 core = setengah beban. 1m jauh di atas 15m berarti beban baru naik.',
+  Load: 'Load average BUKAN persen: rata-rata proses yang jalan atau menunggu giliran selama 1, 5, dan 15 menit. Bandingkan dengan jumlah core — 4,0 di mesin 8 core = setengah beban. 1m jauh di atas 15m berarti beban baru naik.',
+  Container:
+    'Rekap container Docker. Rinciannya (image, port, network, tombol start/stop) ada di Kelola → Container. Container yang bermasalah muncul di ubin Status host.',
 }
 
-interface MetricProps {
+interface KpiProps {
   label: string
   value: React.ReactNode
   unit?: string
   sub?: React.ReactNode
   meter?: { value: number; level: Level; identity: string }
   spark?: SparkSpec
-  open: string
-  setOpen: (s: string) => void
+  level?: Level
+  children?: React.ReactNode
 }
 
-function Metric({ label, value, unit, sub, meter, spark, open, setOpen }: MetricProps) {
-  const id = 'help-' + label.replace(/\W+/g, '-')
-  // Label bisa diketuk untuk penjelasan. Sengaja bukan tooltip hover: tidak
-  // ada di layar sentuh, dan halaman ini paling sering dibuka dari HP.
+function Kpi({ label, value, unit, sub, meter, spark, level, open, setOpen, children }: KpiProps & { open: string; setOpen: (s: string) => void }) {
   return (
-    <div className="min-w-0">
+    <div
+      className={cn(
+        'flex min-w-0 flex-col rounded-xl border bg-card p-4 shadow-xs',
+        level === 'warn' && 'border-warn',
+        level === 'crit' && 'border-crit',
+      )}
+    >
       <button
         type="button"
         aria-expanded={open === label}
-        aria-controls={id}
+        aria-controls="kpi-help"
         onClick={() => setOpen(open === label ? '' : label)}
-        className="-mx-1 rounded px-1 text-sm font-medium text-muted-foreground underline decoration-dotted underline-offset-4 hover:text-foreground"
+        className="-mx-1 self-start rounded px-1 text-sm font-medium text-muted-foreground underline decoration-dotted underline-offset-4 hover:text-foreground"
       >
         {label}
       </button>
       <BigStat value={value} unit={unit} className="mt-1.5" />
       {meter ? <Meter {...meter} /> : null}
-      {sub ? <p className="mt-1.5 text-sm text-muted-foreground">{sub}</p> : null}
-      {spark ? <Spark spec={spark} /> : null}
+      {sub ? <p className="mt-1.5 truncate text-xs text-muted-foreground">{sub}</p> : null}
+      {children}
+      {spark ? <Spark spec={spark} className="mt-auto h-7 pt-2" /> : null}
     </div>
   )
 }
 
-export function HostCard({ h, sys }: { h?: Host; sys?: System }) {
+export function KpiTiles({ h, sys, cs, ctrIssues }: { h?: Host; sys?: System; cs: Container[]; ctrIssues: number }) {
   const [open, setOpen] = useState('')
   if (!h) return null
   const memUsed = h.mem_total_bytes - h.mem_available_bytes
@@ -149,70 +174,88 @@ export function HostCard({ h, sys }: { h?: Host; sys?: System }) {
   const swapPct = pct(swapUsed, h.swap_total_bytes)
   const cores = sys?.cpu_cores
   const m = { open, setOpen }
+  const running = cs.filter((c) => (c.state || '').toLowerCase() === 'running').length
+  const stopped = cs.length - running
 
   return (
-    <Card>
-      <div className="grid grid-cols-2 gap-x-5 gap-y-6 p-5 sm:grid-cols-3 lg:grid-cols-5">
-        {h.cpu_percent < 0 ? (
-          <Metric {...m} label="CPU" value="—" sub="Butuh dua pembacaan untuk dihitung" spark={{ k: 'cpu' }} />
-        ) : (
-          <Metric
-            {...m}
-            label="CPU"
-            value={Math.round(h.cpu_percent)}
-            unit="%"
-            sub={cores ? `${cores} core` : undefined}
-            meter={{ value: h.cpu_percent, level: h.cpu_percent >= 90 ? 'crit' : 'ok', identity: 'cpu' }}
-            spark={{ k: 'cpu' }}
-          />
-        )}
-        <Metric
+    <>
+      {h.cpu_percent < 0 ? (
+        <Kpi {...m} label="CPU" value="—" sub="Butuh dua pembacaan" spark={{ k: 'cpu' }} />
+      ) : (
+        <Kpi
           {...m}
-          label="Memori"
-          value={memPct}
+          label="CPU"
+          value={Math.round(h.cpu_percent)}
           unit="%"
-          sub={`${bytes(memUsed)} dari ${bytes(h.mem_total_bytes)}`}
-          meter={{ value: memPct, level: memPct >= 90 ? 'crit' : memPct >= 80 ? 'warn' : 'ok', identity: 'mem' }}
-          spark={{ k: 'mem' }}
+          sub={cores ? `${cores} core` : undefined}
+          meter={{ value: h.cpu_percent, level: h.cpu_percent >= 90 ? 'crit' : 'ok', identity: 'cpu' }}
+          spark={{ k: 'cpu' }}
         />
-        <Metric
+      )}
+      <Kpi
+        {...m}
+        label="Memori"
+        value={memPct}
+        unit="%"
+        sub={`${bytes(memUsed)} dari ${bytes(h.mem_total_bytes)}`}
+        meter={{ value: memPct, level: memPct >= 90 ? 'crit' : memPct >= 80 ? 'warn' : 'ok', identity: 'mem' }}
+        spark={{ k: 'mem' }}
+      />
+      <Kpi
+        {...m}
+        label="ARC ZFS"
+        value={bytes(h.arc_size_bytes)}
+        sub={`${arcPct}% dari batas · hit ${h.arc_hit_ratio.toFixed(1)}%`}
+        meter={{ value: arcPct, level: 'ok', identity: 'arc' }}
+        spark={{ k: 'arc' }}
+      />
+      {/* Load BUKAN persen, jadi tanpa bar: bar menyiratkan skala 0–100 yang keliru. */}
+      <Kpi
+        {...m}
+        label="Load"
+        value={h.load1.toFixed(2)}
+        sub={`5m ${h.load5.toFixed(2)} · 15m ${h.load15.toFixed(2)}${cores ? ` · ${cores} core` : ''}`}
+        spark={{ k: 'load1' }}
+      />
+      {h.swap_total_bytes > 0 ? (
+        <Kpi
           {...m}
-          label="ARC ZFS"
-          value={bytes(h.arc_size_bytes)}
-          sub={`${arcPct}% dari batas · hit ${h.arc_hit_ratio.toFixed(1)}%`}
-          meter={{ value: arcPct, level: 'ok', identity: 'arc' }}
-          spark={{ k: 'arc' }}
+          label="Swap"
+          value={bytes(swapUsed)}
+          sub={`dari ${bytes(h.swap_total_bytes)}`}
+          meter={{ value: swapPct, level: swapPct >= 50 ? 'warn' : 'ok', identity: 'swap' }}
+          spark={{ k: 'swap' }}
         />
-        {h.swap_total_bytes > 0 ? (
-          <Metric
-            {...m}
-            label="Swap"
-            value={bytes(swapUsed)}
-            sub={`dari ${bytes(h.swap_total_bytes)}`}
-            meter={{ value: swapPct, level: swapPct >= 50 ? 'warn' : 'ok', identity: 'swap' }}
-            spark={{ k: 'swap' }}
-          />
-        ) : (
-          <Metric {...m} label="Swap" value="—" sub="Tidak ada swap" />
-        )}
-        {/* Load BUKAN persen, jadi tanpa bar: bar menyiratkan skala 0–100 yang keliru. */}
-        <Metric
-          {...m}
-          label="Load 1m"
-          value={h.load1.toFixed(2)}
-          sub={`5m ${h.load5.toFixed(2)} · 15m ${h.load15.toFixed(2)}${cores ? ` · ${cores} core` : ''}`}
-          spark={{ k: 'load1' }}
-        />
-      </div>
-      {/* Satu pita penjelasan selebar kartu: kolom metrik terlalu sempit untuk paragraf. */}
+      ) : (
+        <Kpi {...m} label="Swap" value="—" sub="Tidak ada swap" />
+      )}
+      <Kpi
+        {...m}
+        label="Container"
+        value={cs.length ? `${running}/${cs.length}` : '—'}
+        unit={cs.length ? 'jalan' : undefined}
+        level={ctrIssues ? 'warn' : undefined}
+        sub={!cs.length ? 'Socket Docker tidak terjangkau?' : stopped ? `${stopped} berhenti` : 'semua jalan'}
+      >
+        <a
+          href="admin.html#container"
+          className={cn(
+            'mt-auto inline-flex items-center gap-1 self-start pt-2 text-xs font-medium hover:underline',
+            ctrIssues ? 'text-warn' : 'text-muted-foreground',
+          )}
+        >
+          {ctrIssues ? `${ctrIssues} bermasalah` : 'Kelola'}
+          <ChevronRight className="size-3.5" aria-hidden />
+        </a>
+      </Kpi>
+      {/* Satu pita penjelasan selebar grid KPI: ubin terlalu sempit untuk paragraf. */}
       {open ? (
-        <div id={'help-' + open.replace(/\W+/g, '-')} className="mx-5 mb-5 rounded-lg bg-muted px-4 py-3">
+        <div id="kpi-help" className="col-span-full rounded-xl bg-muted px-4 py-3">
           <p className="text-sm font-semibold">{open}</p>
           <p className="mt-1 text-sm text-muted-foreground">{HELP[open]}</p>
         </div>
       ) : null}
-      <SystemInfo sys={sys} h={h} />
-    </Card>
+    </>
   )
 }
 
@@ -224,9 +267,10 @@ function uptime(sec: number) {
   return `${Math.floor(sec / 60)} menit`
 }
 
-/* Identitas mesin, dilipat: jarang berubah, tapi distro dan kernel adalah
-   pertanyaan pertama saat sesuatu berperilaku aneh. */
-function SystemInfo({ sys, h }: { sys?: System; h: Host }) {
+/* Identitas mesin, dilipat di bawah grid: jarang berubah, tapi distro dan
+   kernel adalah pertanyaan pertama saat sesuatu berperilaku aneh. */
+export function SystemInfo({ sys, h }: { sys?: System; h?: Host }) {
+  if (!h) return null
   const rows: [string, string][] = [
     ['Menyala sejak boot', uptime(h.uptime_seconds)],
     ['Hostname', h.hostname],
@@ -240,27 +284,24 @@ function SystemInfo({ sys, h }: { sys?: System; h: Host }) {
     ['Runtime', sys?.go_version || ''],
   ]
   return (
-    <details className="group border-t">
-      <summary className="flex min-h-11 cursor-pointer list-none items-center justify-between px-5 py-3 text-sm font-medium [&::-webkit-details-marker]:hidden">
+    <details className="group rounded-xl border bg-card shadow-xs">
+      <summary className="flex min-h-11 cursor-pointer list-none items-center justify-between px-4 py-2 text-sm font-medium [&::-webkit-details-marker]:hidden">
         <span>
-          Informasi sistem <span className="font-normal text-muted-foreground">· menyala {uptime(h.uptime_seconds)}</span>
+          Informasi sistem{' '}
+          <span className="font-normal text-muted-foreground">
+            · {sys?.distro ? `${sys.distro} · ` : ''}menyala {uptime(h.uptime_seconds)}
+          </span>
         </span>
         <ChevronDown className="size-4 text-muted-foreground transition-transform group-open:rotate-180" aria-hidden />
       </summary>
-      <dl className="grid grid-cols-[minmax(0,9rem)_1fr] gap-x-4 gap-y-2 px-5 pb-5 text-sm">
+      <dl className="grid grid-cols-[minmax(0,9rem)_1fr] gap-x-4 gap-y-2 border-t px-4 py-4 text-sm sm:grid-cols-[minmax(0,9rem)_1fr_minmax(0,9rem)_1fr]">
         {rows.map(([k, v]) => (
-          <Row key={k} k={k} v={v} />
+          <div key={k} className="contents">
+            <dt className="text-muted-foreground">{k}</dt>
+            <dd className="min-w-0 break-words">{v || '—'}</dd>
+          </div>
         ))}
       </dl>
     </details>
-  )
-}
-
-function Row({ k, v }: { k: string; v: string }) {
-  return (
-    <>
-      <dt className="text-muted-foreground">{k}</dt>
-      <dd className="min-w-0 break-words">{v || '—'}</dd>
-    </>
   )
 }
