@@ -104,7 +104,12 @@ func (s *Server) middleware(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		s.Touch()
 		// Dashboard read-only yang di-embed: tidak ada aset pihak ketiga.
-		w.Header().Set("Content-Security-Policy", "default-src 'self'")
+		// frame-ancestors: lewat tunnel (9E) halaman ini ada di internet, dan
+		// halaman kelola yang dibingkai situs lain bisa dipakai untuk
+		// clickjacking tombol aksi. Master app dibuka lewat tautan, bukan
+		// iframe (keputusan 2), jadi tidak ada yang perlu membingkainya.
+		w.Header().Set("Content-Security-Policy", "default-src 'self'; frame-ancestors 'none'")
+		w.Header().Set("X-Frame-Options", "DENY")
 		w.Header().Set("X-Content-Type-Options", "nosniff")
 		w.Header().Set("Referrer-Policy", "no-referrer")
 		// 🔴 Cache ditentukan di sini, bukan diserahkan ke bawaan CDN.

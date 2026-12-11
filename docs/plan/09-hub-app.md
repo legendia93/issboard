@@ -102,7 +102,7 @@ Satu bentuk untuk semua app, supaya issboard tidak tahu detail tiap app.
 | **9B** | Kontrak `/api/ops/summary` + token. Dipasang di app pertama dulu, lalu app lain. issboard: config daftar app (id, url loopback, token), kartu app + daftar yang perlu ditindak + tautan ke master. | ✅ terpasang 11 Des 2026: Panoto (`+42`), aksflow, ngiri; lookna tanpa kartu — lihat "Hasil 9B" |
 | **9C** | Backup & database **semua container Postgres** di issboard (lihat bagian "Database & backup semua container"): cache dari timer host, status backup dipindah ke folder netral, container tanpa backup = merah. Lalu hapus halaman backup/DB dari master app. || ✅ 11 Des 2026: issboard `+46`/`+48`, status backup di `/tank-main/prod/db/status.json`, Panoto v0.86 tanpa halaman Backup (Monitor DB dipangkas) — lihat "Hasil 9C" |
 | **9D** | `issboard-agent` ikut memanggil `/api/ops/summary`: app tidak menjawab / `crit` / `todo` baru → notifikasi (Telegram), dengan aturan ulang yang sama dengan alert host. | ✅ 11 Des 2026: `+49` terpasang, Panoto v0.87; temuan `app.*` + masa tahan 2 menit; alarm koneksi Panoto dimatikan (K-286) — lihat "Hasil 9D" |
-| **9E** | Publikasi lewat Cloudflare Tunnel (tanpa Access): lihat terbuka, kelola & rincian app wajib login; `CF-Connecting-IP` untuk rate limit dari alamat tunnel saja; issboard bisa dijangkau `cloudflared` tanpa membuka loopback ke jaringan lain; Tailscale tetap. | ⬜ |
+| **9E** | Publikasi lewat Cloudflare Tunnel (tanpa Access): lihat terbuka, kelola & rincian app wajib login; `CF-Connecting-IP` untuk rate limit dari alamat tunnel saja; issboard bisa dijangkau `cloudflared` tanpa membuka loopback ke jaringan lain; Tailscale tetap. | ✅ 11 Des 2026: `sitabumi.my.id` lewat `cloudflared` host → `127.0.0.1:9955`; header frame `+51` — lihat "Hasil 9E" |
 
 ## Database & backup semua container (9C)
 
@@ -342,6 +342,29 @@ utama** (warna tetap).
   Panoto v0.87 (container restart) tidak mengirim pesan apa pun — masa tahan
   bekerja. Catatan: paket .deb memasang agent di `/usr/bin/issboard-agent`,
   bukan `/usr/local/bin` seperti unit di repo.
+
+## Hasil 9E (11 Desember 2026)
+
+- **Jalur:** `https://sitabumi.my.id` → `cloudflared` **di host** (systemd,
+  `--token-file /etc/cloudflared/token`, hostname diatur pemilik di dashboard
+  Cloudflare) → `127.0.0.1:9955`. Bukan container `cloudflared` di `ssn_gateway`:
+  issboard tetap loopback saja, dan jalurnya tidak ikut mati saat Docker
+  bermasalah. Tailscale tetap jalur cadangan.
+- **Diuji dari luar (meister, lewat internet):**
+  - tanpa login: dashboard & `/api/v1/status` terbuka (keputusan 7); kartu app
+    tanpa `masterUrl`/`items`/`url`; `/api/v1/settings` 401; aksi kelola 401;
+  - login dari `Origin` lain → 403; `/api/ops/summary` di domain ini → 404;
+  - satu login salah tercatat `ip=<alamat publik meister>`, bukan 127.0.0.1 —
+    pembatas login dihitung per pengunjung (`CF-Connecting-IP`, dipercaya hanya
+    dari loopback);
+  - `/api/v1/*` `no-store` + `cf-cache-status: DYNAMIC`; aset ber-hash
+    `immutable`.
+- **Ditambal (`+51`):** halaman belum melarang dibingkai situs lain. Di internet
+  itu membuka clickjacking tombol kelola → `frame-ancestors 'none'` +
+  `X-Frame-Options: DENY`.
+- **Belum terbukti dari sisi server:** flag `Secure` cookie bergantung pada
+  `X-Forwarded-Proto: https` yang diteruskan `cloudflared`; dicek di peramban
+  setelah login pertama lewat domain ini.
 
 ## Pertanyaan terbuka
 

@@ -70,8 +70,11 @@ func TestHeaderKeamanan(t *testing.T) {
 
 	// CSP inilah yang membuat "tidak ada aset dari luar" jadi jaminan, bukan
 	// sekadar niat — termasuk melarang script inline.
-	if got := w.Header().Get("Content-Security-Policy"); got != "default-src 'self'" {
+	if got := w.Header().Get("Content-Security-Policy"); got != "default-src 'self'; frame-ancestors 'none'" {
 		t.Errorf("CSP salah: %q", got)
+	}
+	if w.Header().Get("X-Frame-Options") != "DENY" {
+		t.Error("x-frame-options hilang: halaman kelola bisa dibingkai situs lain")
 	}
 	if w.Header().Get("X-Content-Type-Options") != "nosniff" {
 		t.Error("nosniff hilang")
