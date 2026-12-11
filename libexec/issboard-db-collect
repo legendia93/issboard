@@ -25,7 +25,13 @@ import sys
 import tempfile
 
 OUT = sys.argv[1] if len(sys.argv) > 1 else "/var/cache/issboard/db.json"
-BACKUP_STATUS = os.environ.get("ISSBOARD_BACKUP_STATUS", "/tank-main/prod/panoto/storage/platform/backup/status.json")
+# Lokasi netral sejak 9C (/tank-main/prod/db). Lokasi lama di storage app pertama hanya cadangan selama
+# peralihan: dipakai bila berkas baru belum ada. ISSBOARD_BACKUP_STATUS menimpa keduanya.
+BACKUP_STATUS = os.environ.get("ISSBOARD_BACKUP_STATUS", "")
+BACKUP_STATUS_PATHS = [BACKUP_STATUS] if BACKUP_STATUS else [
+    "/tank-main/prod/db/status.json",
+    "/tank-main/prod/panoto/storage/platform/backup/status.json",
+]
 BACKUP_LIB = os.environ.get("ISSBOARD_BACKUP_LIB", "/tank-main/prod/db/backup-lib.sh")
 TIMEOUT = 2
 
@@ -145,14 +151,15 @@ def pg_stacks():
 
 
 def backup():
-    b = {"source": BACKUP_STATUS, "error": "", "status": None, "pg_stacks": None, "lib_error": ""}
+    path = next((p for p in BACKUP_STATUS_PATHS if os.path.exists(p)), BACKUP_STATUS_PATHS[0])
+    b = {"source": path, "error": "", "status": None, "pg_stacks": None, "lib_error": ""}
     try:
-        with open(BACKUP_STATUS, encoding="utf-8") as f:
+        with open(path, encoding="utf-8") as f:
             b["status"] = json.load(f)
     except OSError as e:
-        b["error"] = f"{BACKUP_STATUS}: {e.strerror}"
+        b["error"] = f"{path}: {e.strerror}"
     except ValueError:
-        b["error"] = f"{BACKUP_STATUS} rusak (bukan JSON)"
+        b["error"] = f"{path} rusak (bukan JSON)"
     b["pg_stacks"], b["lib_error"] = pg_stacks()
     return b
 
