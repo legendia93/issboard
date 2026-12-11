@@ -100,7 +100,7 @@ Satu bentuk untuk semua app, supaya issboard tidak tahu detail tiap app.
 |---|---|---|
 | **9A** | Revamp UI: Vite + React + Tailwind + shadcn di `web/`, hasil build di-embed. Fitur sama dengan sekarang (dashboard, kelola, login, pengaturan). Lolos 375px & 1280px. Mode demo tetap jalan. | ✅ terpasang 11 Des 2026 (`+33`), tata letak dirombak lagi hari yang sama (`+40`) — lihat "Hasil 9A" |
 | **9B** | Kontrak `/api/ops/summary` + token. Dipasang di app pertama dulu, lalu app lain. issboard: config daftar app (id, url loopback, token), kartu app + daftar yang perlu ditindak + tautan ke master. | ✅ terpasang 11 Des 2026: Panoto (`+42`), aksflow, ngiri; lookna tanpa kartu — lihat "Hasil 9B" |
-| **9C** | Backup & database **semua container Postgres** di issboard (lihat bagian "Database & backup semua container"): cache dari timer host, status backup dipindah ke folder netral, container tanpa backup = merah. Lalu hapus halaman backup/DB dari master app. || 🟡 bagian issboard di kode (11 Des 2026): timer, aturan, dashboard & kelola — lihat "Hasil 9C". Sisa: pasang di host, pindah lokasi status, hapus halaman master |
+| **9C** | Backup & database **semua container Postgres** di issboard (lihat bagian "Database & backup semua container"): cache dari timer host, status backup dipindah ke folder netral, container tanpa backup = merah. Lalu hapus halaman backup/DB dari master app. || 🟡 bagian issboard terpasang (11 Des 2026, `+46`): timer, aturan, dashboard & kelola — lihat "Hasil 9C". Sisa: pindah lokasi status backup, hapus halaman Backup & DB master app |
 | **9D** | `issboard-agent` ikut memanggil `/api/ops/summary`: app tidak menjawab / `crit` / `todo` baru → notifikasi (Telegram), dengan aturan ulang yang sama dengan alert host. | ⬜ |
 | **9E** | Publikasi lewat Cloudflare Tunnel (tanpa Access): lihat terbuka, kelola & rincian app wajib login; `CF-Connecting-IP` untuk rate limit dari alamat tunnel saja; issboard bisa dijangkau `cloudflared` tanpa membuka loopback ke jaringan lain; Tailscale tetap. | ⬜ |
 
@@ -264,7 +264,7 @@ utama** (warna tetap).
   1280×800: tiga kartu satu baris, grid tetap selesai di 854px; 375×667: 889px. Tanpa
   galat konsol/overflow. Tampilan setelah masuk belum dicek (butuh sandi operator).
 
-## Hasil 9C (11 Desember 2026, bagian issboard — belum terpasang)
+## Hasil 9C (11 Desember 2026, bagian issboard terpasang `+46`)
 
 - **`issboard-db.timer`** (root, tiap menit) menjalankan `libexec/issboard-db-collect`
   (Python, `-I`): container Postgres dari `docker inspect` (image mengandung
@@ -295,6 +295,13 @@ utama** (warna tetap).
   `backup.orphan.nextcloud` (container Nextcloud sudah tidak ada, PG_STACKS masih
   memuatnya). Demo 375 & 1280 (dashboard + kelola): tanpa galat/overflow. Grid
   1280×800 demo selesai di 1222px (sebelumnya ±984 dengan 4 app).
+- **Terbukti di host (`+46`):** timer aktif, cache `0640 root:issboard` diperbarui
+  tiap menit (±0,2 dtk CPU, puncak 24 MB). Temuan pertama `backup.orphan.nextcloud`
+  benar: container Nextcloud sudah diganti dan tidak punya Postgres, sementara
+  PG_STACKS masih memuatnya (backup malam itu akan gagal). Atas izin pemilik baris
+  itu dihapus dari skrip backup host; satu putaran kemudian temuan hilang dan
+  cakupan 4/4. Dashboard 375×667 & 1280×800 tanpa galat/overflow; grid 1280
+  selesai di 1092px (dari 854px), HP 1290px — dicek ulang bersama baris app.
 
 ## Pertanyaan terbuka
 
