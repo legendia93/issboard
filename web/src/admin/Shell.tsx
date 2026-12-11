@@ -1,6 +1,7 @@
 import { LayoutDashboard, LogOut, Menu, Moon, PanelLeft, Server, Sun, X } from 'lucide-react'
 import { useEffect, useRef, useState } from 'react'
 import { Badge } from '@/components/ui/badge'
+import { buttonVariants } from '@/components/ui/button'
 import { IconButton } from '@/components/IconButton'
 import { cn } from '@/lib/format'
 import { isDark, toggleTheme } from '@/lib/theme'
@@ -194,6 +195,11 @@ export function AdminShell({
                 {updated}
               </span>
             ) : null}
+            {/* Jalan pulang ke dashboard selalu di bar atas — bukan lewat Keluar. */}
+            <a href="./" aria-label="Dashboard" title="Dashboard" className={buttonVariants({ variant: 'ghost', size: 'sm', className: 'h-11 gap-2 px-3 md:h-9' })}>
+              <LayoutDashboard aria-hidden />
+              <span className="hidden sm:inline">Dashboard</span>
+            </a>
             <IconButton label={themeLabel} onClick={() => setDark(toggleTheme())}>
               {dark ? <Sun /> : <Moon />}
             </IconButton>
