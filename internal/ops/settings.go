@@ -205,6 +205,8 @@ func agentBin() string {
 var (
 	patternRe = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9_.:-]*(/[A-Za-z0-9][A-Za-z0-9_.:-]*)*(/\*)?$`)
 	poolRe    = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9_.:-]{0,63}$`)
+	// imagePatRe: pola image untuk clean_keep — repo[:tag], `*` boleh.
+	imagePatRe = regexp.MustCompile(`^[A-Za-z0-9*][A-Za-z0-9_.:/*-]{0,127}$`)
 )
 
 // settingsKeys: kunci config yang boleh diatur dari halaman kelola. Kunci
@@ -228,6 +230,7 @@ var settingsKeys = map[string]func(string) error{
 	},
 	"snapshot_exempt": listOf(func(p string) bool { return patternRe.MatchString(p) && !strings.Contains(p, "..") }),
 	"pools":           listOf(poolRe.MatchString),
+	"clean_keep":      listOf(func(p string) bool { return imagePatRe.MatchString(p) && !strings.Contains(p, "..") }),
 }
 
 func durationIn(lo, hi time.Duration) func(string) error {
@@ -310,7 +313,7 @@ func (e *Executor) settingsSet(changes map[string]string) (string, error) {
 		}
 	}
 	for k, v := range changes {
-		if k == "snapshot_exempt" || k == "pools" {
+		if k == "snapshot_exempt" || k == "pools" || k == "clean_keep" {
 			v = normList(v)
 		}
 		if v == "" {

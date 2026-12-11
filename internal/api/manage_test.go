@@ -31,6 +31,15 @@ var mutasi = []struct{ path, body string }{
 	{"/api/v1/settings/notify", `{"values":{"ISSBOARD_TELEGRAM_CHAT_ID":"-100123"}}`},
 	{"/api/v1/settings/notify/test", ""},
 	{"/api/v1/settings/app", `{"values":{"alert_repeat":"6h"}}`},
+	{"/api/v1/cleaner/host/apt-clean", ""},
+	{"/api/v1/cleaner/host/autoremove", ""},
+	{"/api/v1/cleaner/host/purge", ""},
+	{"/api/v1/cleaner/host/journal", `{"bytes":209715200}`},
+	{"/api/v1/cleaner/images", `{"ids":["sha256:a2` + pad + `"]}`},
+	{"/api/v1/cleaner/volume", `{"name":"lama_cache"}`},
+	{"/api/v1/cleaner/prune/images", ""},
+	{"/api/v1/cleaner/prune/containers", ""},
+	{"/api/v1/cleaner/prune/build", ""},
 }
 
 // Kunci terpenting fase 7: tanpa sesi harus 401, bukan 200 yang diam-diam
@@ -110,6 +119,16 @@ func TestAksiDenganSesiDemo(t *testing.T) {
 		{"/api/v1/settings/notify", `{"values":{"PATH":"/tmp"}}`},
 		{"/api/v1/settings/app", `{"values":{"history_file":"/tmp/x"}}`},
 		{"/api/v1/settings/app", `{"values":{}}`},
+		{"/api/v1/settings/app", `{"values":{"clean_keep":"alpine; rm -rf /"}}`},
+		{"/api/v1/cleaner/host/exec", ""},
+		{"/api/v1/cleaner/host/journal", `{"bytes":1024}`},                         // di bawah batas
+		{"/api/v1/cleaner/images", `{"ids":["sha256:a1` + pad + `"]}`},             // dipakai toko-app-1
+		{"/api/v1/cleaner/images", `{"ids":["sha256:c1` + pad + `"]}`},             // terkunci restic/*
+		{"/api/v1/cleaner/images", `{"ids":["sha256:a2` + pad + `","sha256:zz"]}`}, // satu tak ada → semua batal
+		{"/api/v1/cleaner/images", `{"ids":[]}`},
+		{"/api/v1/cleaner/volume", `{"name":"toko_pgdata"}`}, // masih dirujuk
+		{"/api/v1/cleaner/volume", `{"name":"tak-ada"}`},
+		{"/api/v1/cleaner/prune/volumes", ""}, // prune volume massal sengaja tidak ada
 	} {
 		if w := post(h, m.path, m.body, ok); w.Code != http.StatusBadRequest {
 			t.Errorf("%s %s: HTTP %d, harus 400", m.path, m.body, w.Code)

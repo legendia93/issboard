@@ -1,4 +1,4 @@
-import { CalendarClock, Camera, Container, Database, DatabaseBackup, HardDrive, History, Layers, LayoutDashboard, MemoryStick, Settings } from 'lucide-react'
+import { CalendarClock, Camera, Container, Database, DatabaseBackup, Eraser, HardDrive, History, Layers, LayoutDashboard, MemoryStick, Settings } from 'lucide-react'
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { AppHeader } from '@/components/AppHeader'
 import { PageSkeleton } from '@/components/Skeleton'
@@ -13,6 +13,7 @@ import type { Manage, Session, Status } from '@/lib/types'
 import { AdminCtx, type HistoryItem, makeAct, useConfirm, useToasts } from './ctx'
 import { SecDatasets } from './sec-dataset'
 import { SecDB } from './sec-db'
+import { SecCleaner } from './sec-clean'
 import { AdminShell, type NavItem } from './Shell'
 import { SecContainers, SecDisks, SecPools } from './sec-host'
 import { SecSettings } from './sec-settings'
@@ -33,6 +34,7 @@ const SECTIONS = [
   { id: 'arc', title: 'Memori ARC', icon: MemoryStick, group: 'Host', Sec: SecArc },
   { id: 'sanoid', title: 'Sanoid', icon: Camera, group: 'Sistem', Sec: SecSanoid },
   { id: 'jadwal', title: 'Jadwal', icon: CalendarClock, group: 'Sistem', Sec: SecSchedule },
+  { id: 'pembersih', title: 'Pembersih', icon: Eraser, group: 'Sistem', Sec: SecCleaner },
   { id: 'pengaturan', title: 'Pengaturan', icon: Settings, group: 'Sistem', Sec: SecSettings },
   { id: 'riwayat', title: 'Riwayat aksi', icon: History, group: 'Sistem', Sec: SecHistory },
 ] as const

@@ -41,6 +41,7 @@ const LABELS: Record<string, string> = {
   idle_timeout: 'Dashboard berhenti sendiri setelah menganggur',
   snapshot_exempt: 'Dataset yang tidak perlu snapshot',
   pools: 'Pool yang ditampilkan',
+  clean_keep: 'Image Docker yang tidak boleh dibersihkan',
 }
 
 /* Diambil saat bagian ini dibuka dan sesudah menyimpan, BUKAN tiap 15 detik:
@@ -204,6 +205,7 @@ function AppForm({ s, reload }: { s: Settings; reload: () => Promise<void> }) {
     idle_timeout: app.idle_timeout?.value || '',
     snapshot_exempt: (app.snapshot_exempt?.value || '').split(',').map((x) => x.trim()).filter(Boolean).join('\n'),
     pools: (app.pools?.value || '').split(',').map((x) => x.trim()).filter(Boolean),
+    clean_keep: (app.clean_keep?.value || '').split(',').map((x) => x.trim()).filter(Boolean).join('\n'),
   }
   const [v, setV] = useState(orig)
 
@@ -242,6 +244,9 @@ function AppForm({ s, reload }: { s: Settings; reload: () => Promise<void> }) {
     for (const k of SELECTS) if (v[k] !== orig[k]) values[k] = v[k]
     if (v.snapshot_exempt.trim() !== orig.snapshot_exempt.trim()) {
       values.snapshot_exempt = v.snapshot_exempt.split('\n').map((x) => x.trim()).filter(Boolean).join(', ')
+    }
+    if (v.clean_keep.trim() !== orig.clean_keep.trim()) {
+      values.clean_keep = v.clean_keep.split('\n').map((x) => x.trim()).filter(Boolean).join(', ')
     }
     // Urutan mengikuti daftar pool host, supaya mencentang ulang tidak terhitung perubahan.
     const pools = (s.pool_names || []).filter((p) => v.pools.includes(p))
@@ -302,6 +307,25 @@ function AppForm({ s, reload }: { s: Settings; reload: () => Promise<void> }) {
             spellCheck={false}
             value={v.snapshot_exempt}
             onChange={(e) => setV((x) => ({ ...x, snapshot_exempt: e.target.value }))}
+          />
+        </Field>
+        <Field
+          label={LABELS.clean_keep}
+          htmlFor="as-keep"
+          help={
+            <>
+              Dipakai skrip host (backup, dump) walau tidak ada container-nya — Pembersih tidak menawarkannya. Satu per baris:{' '}
+              <span className="font-mono">alpine</span>, <span className="font-mono">postgres:*</span>,{' '}
+              <span className="font-mono">restic/*</span>. Kosong = bawaan. {source('clean_keep')}
+            </>
+          }
+        >
+          <Textarea
+            id="as-keep"
+            rows={4}
+            spellCheck={false}
+            value={v.clean_keep}
+            onChange={(e) => setV((x) => ({ ...x, clean_keep: e.target.value }))}
           />
         </Field>
         <fieldset className="grid gap-1">

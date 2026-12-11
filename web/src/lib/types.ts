@@ -318,3 +318,40 @@ export interface Apps {
   error?: string
   apps: AppCard[]
 }
+
+// Pembersih: penggunaan ruang yang bisa dikembalikan (GET /api/v1/cleaner).
+export interface CleanImage {
+  id: string
+  tags?: string[]
+  size: number
+  created: number
+  used_by?: string[]
+  locked?: string
+  kind: 'used' | 'locked' | 'rollback' | 'dangling' | 'other'
+}
+export interface Cleaner {
+  host?: {
+    apt_cache_bytes: number
+    autoremove?: string[]
+    autoremove_bytes: number
+    residual?: string[]
+    journal_bytes: number
+    kernel: { running: string; installed?: string[]; reboot: boolean }
+    apt_running: boolean
+    apt_log?: string[]
+    errors?: string[]
+  }
+  host_error?: string
+  docker?: {
+    images?: CleanImage[]
+    volumes?: { name: string; size: number; refs: number; created?: string; anonymous: boolean }[]
+    stopped?: { name: string; image: string; status: string; size: number }[]
+    build_cache: number
+    build_reclaim: number
+  }
+  docker_error?: string
+  keep?: string[]
+  journal_min: number
+  journal_max: number
+  error?: string
+}

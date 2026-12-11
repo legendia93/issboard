@@ -132,7 +132,7 @@ export function Fold({
 
 /* Isi Fold dengan padding standar. */
 export function FoldBody({ children, className }: { children: React.ReactNode; className?: string }) {
-  return <div className={cn('grid gap-4 p-4 md:p-5', className)}>{children}</div>
+  return <div className={cn('grid grid-cols-[minmax(0,1fr)] gap-4 p-4 md:p-5', className)}>{children}</div>
 }
 
 /* Judul temuan di bawah nama (dipakai sebagai `sub` Fold atau baris daftar). */

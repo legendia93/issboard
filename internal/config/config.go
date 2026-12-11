@@ -89,6 +89,11 @@ type Config struct {
 	TelegramToken  string
 	TelegramChatID string
 
+	// CleanKeep: pola image Docker yang tidak pernah ditawarkan pembersih
+	// walau tidak dipakai container — image yang dijalankan skrip host
+	// (backup restic, rclone, dump postgres) hanya sesaat.
+	CleanKeep []string
+
 	// SettingsPath: berkas timpaan halaman kelola. Kosong = SettingsFile.
 	SettingsPath string
 
@@ -127,6 +132,7 @@ func Default() Config {
 		AlertRepeat:    24 * time.Hour,
 		NotifyMinLevel: "warn",
 		NtfyURL:        "https://ntfy.sh",
+		CleanKeep:      []string{"restic/*", "rclone/*", "alpine", "postgres:*"},
 	}
 }
 
@@ -239,6 +245,8 @@ func (c *Config) apply(key, val string) bool {
 		c.TelegramChatID = val
 	case "pools":
 		c.Pools = splitList(val)
+	case "clean_keep":
+		c.CleanKeep = splitList(val)
 	case "settings_file":
 		c.SettingsPath = val
 	default:

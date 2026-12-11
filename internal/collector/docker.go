@@ -82,7 +82,7 @@ func parseContainers(r io.Reader) ([]Container, error) {
 		Mounts []struct {
 			Source string `json:"Source"`
 		} `json:"Mounts"`
-		Ports  []struct {
+		Ports []struct {
 			IP          string `json:"IP"`
 			PrivatePort int    `json:"PrivatePort"`
 			PublicPort  int    `json:"PublicPort"`

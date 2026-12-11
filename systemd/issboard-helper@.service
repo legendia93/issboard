@@ -6,7 +6,10 @@
 # -u + zfs set/inherit untuk properti tertentu, dan systemctl start
 # issboard-smart.service / sanoid.service, menyunting kunci notifikasi di
 # agent.env dan menulis settings.conf, serta menjalankan tes kirim lewat
-# systemd-run sebagai user issboard. Tiap target dicocokkan dengan
+# systemd-run sebagai user issboard, dan pembersih: apt-get clean /
+# autoremove --purge, dpkg --purge paket berstatus rc (daftar dari dpkg
+# sendiri), journalctl --vacuum-size — semuanya lewat systemd-run karena
+# /var dan /usr hanya-baca di sini. Tiap target dicocokkan dengan
 # daftar dari sistem sebelum apa pun dijalankan.
 #
 # ⚠️ Unit ini punya mount namespace sendiri (ProtectSystem). Karena itu

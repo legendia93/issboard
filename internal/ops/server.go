@@ -170,6 +170,17 @@ func (e *Executor) handle(ctx context.Context, req Request) (string, error) {
 	case SettingsSet:
 		return e.settingsSet(req.Props)
 
+	case CleanStatus:
+		return e.cleanStatus(ctx)
+	case AptClean:
+		return e.aptJob(ctx, "apt-get clean", "apt-get", "clean")
+	case AptAutoremove:
+		return e.aptJob(ctx, "apt-get autoremove --purge", "apt-get", "-y", "autoremove", "--purge")
+	case AptPurge:
+		return e.aptPurgeResidual(ctx)
+	case JournalVacuum:
+		return e.journalVacuum(ctx, req.Value)
+
 	case SanoidRun:
 		// Lewat unit-nya, bukan memanggil sanoid langsung: unit itulah yang
 		// dijalankan timer, dengan config dan lingkungan yang sama. Kalau
