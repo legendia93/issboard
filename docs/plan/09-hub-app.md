@@ -99,7 +99,7 @@ Satu bentuk untuk semua app, supaya issboard tidak tahu detail tiap app.
 | Langkah | Isi | Status |
 |---|---|---|
 | **9A** | Revamp UI: Vite + React + Tailwind + shadcn di `web/`, hasil build di-embed. Fitur sama dengan sekarang (dashboard, kelola, login, pengaturan). Lolos 375px & 1280px. Mode demo tetap jalan. | ✅ terpasang 11 Des 2026 (`+33`), tata letak dirombak lagi hari yang sama (`+40`) — lihat "Hasil 9A" |
-| **9B** | Kontrak `/api/ops/summary` + token. Dipasang di app pertama dulu, lalu app lain. issboard: config daftar app (id, url loopback, token), kartu app + daftar yang perlu ditindak + tautan ke master. | 🟡 terpasang untuk app pertama (11 Des 2026, `+42`); app lain menyusul — lihat "Hasil 9B" |
+| **9B** | Kontrak `/api/ops/summary` + token. Dipasang di app pertama dulu, lalu app lain. issboard: config daftar app (id, url loopback, token), kartu app + daftar yang perlu ditindak + tautan ke master. | 🟡 terpasang untuk Panoto (`+42`) dan aksflow (11 Des 2026); ngiri menyusul, lookna tidak — lihat "Hasil 9B" |
 | **9C** | Backup & database **semua container Postgres** di issboard (lihat bagian "Database & backup semua container"): cache dari timer host, status backup dipindah ke folder netral, container tanpa backup = merah. Lalu hapus halaman backup/DB dari master app. | ⬜ |
 | **9D** | `issboard-agent` ikut memanggil `/api/ops/summary`: app tidak menjawab / `crit` / `todo` baru → notifikasi (Telegram), dengan aturan ulang yang sama dengan alert host. | ⬜ |
 | **9E** | Publikasi lewat Cloudflare Tunnel (tanpa Access): lihat terbuka, kelola & rincian app wajib login; `CF-Connecting-IP` untuk rate limit dari alamat tunnel saja; issboard bisa dijangkau `cloudflared` tanpa membuka loopback ke jaringan lain; Tailscale tetap. | ⬜ |
@@ -241,7 +241,17 @@ utama** (warna tetap).
   overflow; dengan satu app grid selesai di 807px (HP) dan 854px (1280).
   Tampilan setelah masuk (rincian + tautan master) belum dicek di host — butuh
   kata sandi operator.
-- App lain menyusul dengan kontrak yang sama.
+- **App kedua (aksflow, 11 Des 2026):** endpoint dari DB master app: cek WA master,
+  Telegram, tugas sistem yang sedang gagal; todo pembayaran diklaim, pembelian situs
+  lunas belum di-provision, request upgrade/add-on, langganan habis ≤ 7 hari (kuning
+  hanya bila ≤ 3 hari). Panel master app itu **tidak punya URL per halaman**, jadi
+  semua tautan menuju halaman depan master. Port app sudah terbuka di host, tidak
+  ada port baru. Terbukti di host: tanpa token 401, lewat tunnel 404, dengan token
+  200 (±10 ms); dashboard 375×667 & 1280×800 tanpa galat konsol/overflow, grid
+  selesai di 848px (HP) dan 854px (1280) — dua app di baris yang sama, tinggi tidak
+  bertambah di desktop.
+- **ngiri** menyusul dengan kontrak yang sama. **lookna tidak dapat kartu**
+  (pemilik, 11 Des 2026).
 
 ## Pertanyaan terbuka
 
