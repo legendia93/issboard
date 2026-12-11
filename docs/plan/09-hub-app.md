@@ -98,7 +98,7 @@ Satu bentuk untuk semua app, supaya issboard tidak tahu detail tiap app.
 
 | Langkah | Isi | Status |
 |---|---|---|
-| **9A** | Revamp UI: Vite + React + Tailwind + shadcn di `web/`, hasil build di-embed. Fitur sama dengan sekarang (dashboard, kelola, login, pengaturan). Lolos 375px & 1280px. Mode demo tetap jalan. | ✅ di kode 11 Des 2026, belum dipasang — lihat "Hasil 9A" |
+| **9A** | Revamp UI: Vite + React + Tailwind + shadcn di `web/`, hasil build di-embed. Fitur sama dengan sekarang (dashboard, kelola, login, pengaturan). Lolos 375px & 1280px. Mode demo tetap jalan. | ✅ terpasang 11 Des 2026 (`+33`) — lihat "Hasil 9A" |
 | **9B** | Kontrak `/api/ops/summary` + token. Dipasang di app pertama dulu, lalu app lain. issboard: config daftar app (id, url loopback, token), kartu app + daftar yang perlu ditindak + tautan ke master. | ⬜ |
 | **9C** | Backup & database **semua container Postgres** di issboard (lihat bagian "Database & backup semua container"): cache dari timer host, status backup dipindah ke folder netral, container tanpa backup = merah. Lalu hapus halaman backup/DB dari master app. | ⬜ |
 | **9D** | `issboard-agent` ikut memanggil `/api/ops/summary`: app tidak menjawab / `crit` / `todo` baru → notifikasi (Telegram), dengan aturan ulang yang sama dengan alert host. | ⬜ |
