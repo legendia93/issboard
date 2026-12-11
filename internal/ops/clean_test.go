@@ -76,3 +76,34 @@ func TestCleanStatusDanAksi(t *testing.T) {
 		t.Errorf("vacuum: %s %s", f.last(), r.Error)
 	}
 }
+
+func TestReboot(t *testing.T) {
+	f, e := newFake()
+	for _, m := range []int64{0, -5, RebootMaxMinutes + 1} {
+		if r := e.Handle(context.Background(), Request{Action: RebootSchedule, Value: m}); r.OK {
+			t.Errorf("menit %d tidak ditolak", m)
+		}
+	}
+	if r := e.Handle(context.Background(), Request{Action: RebootSchedule, Value: 90}); !r.OK ||
+		!strings.HasPrefix(f.last(), "shutdown -r +90 ") {
+		t.Errorf("jadwal: %s %s", f.last(), r.Error)
+	}
+	if r := e.Handle(context.Background(), Request{Action: RebootCancel}); !r.OK || !strings.HasPrefix(f.last(), "shutdown -c") {
+		t.Errorf("batal: %s", f.last())
+	}
+	// apt sedang jalan → tolak
+	run := e.Run
+	e.Run = func(ctx context.Context, name string, args ...string) (string, error) {
+		if name == "systemctl" && args[0] == "is-active" {
+			return "active\n", nil
+		}
+		return run(ctx, name, args...)
+	}
+	if r := e.Handle(context.Background(), Request{Action: RebootSchedule, Value: 5}); r.OK {
+		t.Error("reboot saat apt jalan tidak ditolak")
+	}
+	at, mode := parseScheduled("USEC=1765454400000000\nWARN_WALL=1\nMODE=reboot\n")
+	if at == nil || at.Unix() != 1765454400 || mode != "reboot" {
+		t.Errorf("scheduled: %v %s", at, mode)
+	}
+}

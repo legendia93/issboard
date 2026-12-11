@@ -355,3 +355,15 @@ export interface Cleaner {
   journal_max: number
   error?: string
 }
+
+export interface RebootInfo {
+  uptime: number
+  booted_at: string
+  kernel: string
+  newest: string
+  needed: boolean
+  at?: string
+  mode?: string
+  apt_busy: boolean
+  error?: string
+}

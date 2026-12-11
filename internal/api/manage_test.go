@@ -40,6 +40,8 @@ var mutasi = []struct{ path, body string }{
 	{"/api/v1/cleaner/prune/images", ""},
 	{"/api/v1/cleaner/prune/containers", ""},
 	{"/api/v1/cleaner/prune/build", ""},
+	{"/api/v1/reboot/schedule", `{"at":0}`},
+	{"/api/v1/reboot/cancel", ""},
 }
 
 // Kunci terpenting fase 7: tanpa sesi harus 401, bukan 200 yang diam-diam
@@ -128,7 +130,9 @@ func TestAksiDenganSesiDemo(t *testing.T) {
 		{"/api/v1/cleaner/images", `{"ids":[]}`},
 		{"/api/v1/cleaner/volume", `{"name":"toko_pgdata"}`}, // masih dirujuk
 		{"/api/v1/cleaner/volume", `{"name":"tak-ada"}`},
-		{"/api/v1/cleaner/prune/volumes", ""}, // prune volume massal sengaja tidak ada
+		{"/api/v1/cleaner/prune/volumes", ""},             // prune volume massal sengaja tidak ada
+		{"/api/v1/reboot/schedule", `{"at":1}`},           // masa lalu
+		{"/api/v1/reboot/schedule", `{"at":99999999999}`}, // > 7 hari
 	} {
 		if w := post(h, m.path, m.body, ok); w.Code != http.StatusBadRequest {
 			t.Errorf("%s %s: HTTP %d, harus 400", m.path, m.body, w.Code)

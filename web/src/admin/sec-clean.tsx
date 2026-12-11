@@ -131,8 +131,11 @@ function AptCard({ h, reload }: { h: NonNullable<Cleaner['host']>; reload: Reloa
               'Kernel',
               k.reboot ? (
                 <span>
-                  jalan <span className="font-mono">{k.running}</span>, terpasang <span className="font-mono">{newest}</span> — reboot untuk
-                  memakainya. Kernel lama baru bisa dibuang autoremove setelah reboot.
+                  jalan <span className="font-mono">{k.running}</span>, terpasang <span className="font-mono">{newest}</span> —{' '}
+                  <a href="#reboot" className="underline">
+                    reboot
+                  </a>{' '}
+                  untuk memakainya. Kernel lama baru bisa dibuang autoremove setelah reboot.
                 </span>
               ) : (
                 <span className="font-mono">{k.running}</span>

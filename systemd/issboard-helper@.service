@@ -9,7 +9,8 @@
 # systemd-run sebagai user issboard, dan pembersih: apt-get clean /
 # autoremove --purge, dpkg --purge paket berstatus rc (daftar dari dpkg
 # sendiri), journalctl --vacuum-size — semuanya lewat systemd-run karena
-# /var dan /usr hanya-baca di sini. Tiap target dicocokkan dengan
+# /var dan /usr hanya-baca di sini; serta shutdown -r +N / shutdown -c
+# (reboot terjadwal, selalu bisa dibatalkan). Tiap target dicocokkan dengan
 # daftar dari sistem sebelum apa pun dijalankan.
 #
 # ⚠️ Unit ini punya mount namespace sendiri (ProtectSystem). Karena itu

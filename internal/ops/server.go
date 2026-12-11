@@ -181,6 +181,11 @@ func (e *Executor) handle(ctx context.Context, req Request) (string, error) {
 	case JournalVacuum:
 		return e.journalVacuum(ctx, req.Value)
 
+	case RebootSchedule:
+		return e.rebootSchedule(ctx, req.Value)
+	case RebootCancel:
+		return e.rebootCancel(ctx)
+
 	case SanoidRun:
 		// Lewat unit-nya, bukan memanggil sanoid langsung: unit itulah yang
 		// dijalankan timer, dengan config dan lingkungan yang sama. Kalau
