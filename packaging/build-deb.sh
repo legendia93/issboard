@@ -68,6 +68,7 @@ chmod 0755 "$ROOT/usr/libexec/issboard-helper"
 chmod 0755 "$ROOT/usr/bin/issboard" "$ROOT/usr/bin/issboard-agent"
 
 install -m 0755 libexec/issboard-smart-collect "$ROOT/usr/libexec/issboard-smart-collect"
+install -m 0755 libexec/issboard-db-collect    "$ROOT/usr/libexec/issboard-db-collect"
 install -m 0644 issboard.example.yaml          "$ROOT/etc/issboard.yaml"
 install -m 0600 issboard-agent.env.example     "$ROOT/etc/issboard/agent.env"
 install -m 0644 README.md                      "$ROOT/usr/share/doc/issboard/README.md"
@@ -96,7 +97,7 @@ Priority: optional
 Architecture: $ARCH
 Maintainer: issboard <noreply@example.invalid>
 Depends: adduser
-Recommends: smartmontools
+Recommends: smartmontools, python3
 Suggests: zfsutils-linux, docker.io
 Installed-Size: $(du -sk "$ROOT" | cut -f1)
 Description: Dashboard kesehatan host untuk server ZFS + Docker
@@ -156,6 +157,9 @@ case "$1" in configure)
     # dihindari desain ini.
     systemctl enable --now issboard.socket || true
     systemctl enable --now issboard-smart.timer || true
+    # Postgres & backup (9C). Host tanpa container Postgres: cache berisi
+    # daftar kosong dan bagian Database tidak menampilkan temuan.
+    systemctl enable --now issboard-db.timer || true
     systemctl enable --now issboard-agent.timer || true
     # Socket helper root. Tanpa kredensial (/etc/issboard/auth) tidak ada
     # satu pun aksi yang bisa sampai ke sini: issboard menolaknya lebih dulu.
@@ -177,7 +181,7 @@ cat > "$ROOT/DEBIAN/prerm" <<'PRERM'
 set -e
 if [ "$1" = remove ] && [ -d /run/systemd/system ]; then
   for u in issboard.socket issboard.service issboard-agent.timer \
-           issboard-smart.timer issboard-helper.socket; do
+           issboard-smart.timer issboard-db.timer issboard-helper.socket; do
     systemctl disable --now "$u" || true
   done
 fi

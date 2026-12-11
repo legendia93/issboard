@@ -24,7 +24,9 @@ type Snapshot struct {
 	// cakupan snapshot diam — lihat SnapPolicySet.
 	SnapPolicy SnapPolicySet `json:"snap_policy"`
 	Smart      SmartReport   `json:"smart"`
-	Errors     []string      `json:"errors,omitempty"`
+	// DB: container Postgres & backup (9C), dari cache issboard-db.timer.
+	DB     DBReport `json:"db"`
+	Errors []string `json:"errors,omitempty"`
 }
 
 // Cache menyimpan hasil per-bagian dengan TTL masing-masing. Interval berbeda
@@ -38,6 +40,7 @@ type Cache struct {
 	containers cached[[]Container]
 	host       cached[Host]
 	smart      cached[SmartReport]
+	db         cached[DBReport]
 	system     cached[System]
 
 	// snapPolicy ikut umur cache datasets: keduanya diisi sekali jalan, dan
@@ -78,6 +81,7 @@ func NewCache() *Cache {
 	c.containers.ttl = 30 * time.Second
 	c.host.ttl = 15 * time.Second
 	c.smart.ttl = 5 * time.Minute // TTL pembacaan FILE cache, bukan smartctl
+	c.db.ttl = 20 * time.Second   // berkasnya diperbarui tiap menit
 	// Distro, kernel, dan model CPU tidak berubah selama proses hidup.
 	// Suhu berubah, tapi ikut menumpang siklus yang sama supaya tidak ada
 	// pembacaan /sys tambahan tiap 15 detik.
@@ -96,11 +100,13 @@ func (c *Cache) Invalidate() {
 	c.containers.at = time.Time{}
 	c.host.at = time.Time{}
 	c.smart.at = time.Time{}
+	c.db.at = time.Time{}
 }
 
 // Options yang dibutuhkan collector dari konfigurasi.
 type Options struct {
 	SmartCache   string
+	DBCache      string
 	DockerSocket string
 	Pools        []string
 	// SnapPolicyFile adalah berkas kebijakan snapshot (format sanoid).
@@ -165,6 +171,12 @@ func (c *Cache) Collect(ctx context.Context, o Options) Snapshot {
 	}
 	s.Smart = c.smart.val
 	note(c.smart.err)
+
+	if !c.db.fresh() {
+		c.db.set(ReadDBCache(o.DBCache))
+	}
+	s.DB = c.db.val
+	note(c.db.err)
 
 	s.Errors = errs
 	return s

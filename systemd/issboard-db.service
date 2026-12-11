@@ -1,0 +1,16 @@
+# Menulis cache container Postgres & status backup (fase 9C) sebagai root,
+# terpisah dari issboard — pola yang sama dengan issboard-smart.
+#
+# issboard tidak menjalankan perintah di container dan tidak memegang
+# password DB: yang menyentuh Postgres hanya unit ini, dengan satu kueri
+# baca-saja per container lewat `docker exec psql` (timeout 2 detik).
+[Unit]
+Description=Kumpulkan status Postgres & backup ke cache JSON untuk issboard
+After=docker.service
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/libexec/issboard-db-collect
+Nice=10
+# Satu putaran normalnya < 1 detik; lebih dari ini ada container yang macet.
+TimeoutStartSec=45

@@ -26,6 +26,9 @@ func TestEvaluateDataDemo(t *testing.T) {
 
 	wajib := []string{
 		"pool.stripe.pool-arsip", // stripe tanpa redundansi
+		"db.conn.app-db",         // 112/147 slot (9C)
+		"backup.missing.baru-db", // Postgres di luar PG_STACKS
+		"backup.orphan.lama",     // PG_STACKS menunjuk container hilang
 		"pool.full.pool-arsip",   // 92% terpakai
 		"pool.health.pool-uji",   // DEGRADED
 		"pool.errors.pool-uji",   // checksum error

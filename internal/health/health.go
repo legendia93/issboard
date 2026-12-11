@@ -81,6 +81,7 @@ func Evaluate(s collector.Snapshot) []Finding {
 	f = append(f, evalSmart(s.Smart)...)
 	f = append(f, evalContainers(s.Containers)...)
 	f = append(f, evalSnapshots(s)...)
+	f = append(f, evalDB(s.DB, time.Now())...)
 	return sortByLevel(f)
 }
 

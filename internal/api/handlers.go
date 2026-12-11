@@ -151,6 +151,7 @@ func (s *Server) handleStatus(w http.ResponseWriter, r *http.Request) {
 	} else {
 		snap = s.cache.Collect(r.Context(), collector.Options{
 			SmartCache:     s.conf().SmartCache,
+			DBCache:        s.conf().DBCache,
 			DockerSocket:   s.conf().DockerSocket,
 			Pools:          s.conf().Pools,
 			SnapPolicyFile: s.conf().SnapPolicyFile,

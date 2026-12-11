@@ -11,6 +11,7 @@ import { AppsRow } from './apps'
 import { KpiTiles, StatusFab, StatusTile, SystemInfo } from './host'
 import { SparkCtx } from './parts'
 import { collectLive } from './spark'
+import { BackupTile, DbTile } from './db'
 import { DiskTile, PoolTile } from './storage'
 
 const REFRESH_MS = 15000
@@ -24,6 +25,7 @@ const HISTORY_MS = 60000
      [ KPI ×6 (3 kolom × 2 baris)            ][ Status host ]
      [ App ][ App ][ App ][ App ]   ← hanya bila daftar app diatur (9B)
      [ Pool ZFS + rekap dataset ][ Disk SMART               ]
+     [ Database (Postgres)      ][ Backup                   ]  ← bila cache DB ada (9C)
    Container dan dataset hanya rekap; yang bermasalah tampil di ubin Status.
    HP: Status lebih dulu, lalu KPI 2 kolom, Pool, Disk.
 
@@ -71,18 +73,20 @@ export function Dashboard() {
   // Hitungan per bagian dari AWALAN KUNCI, bukan dari nama subjek: dataset
   // akar bernama sama dengan pool-nya, jadi temuan pool (mis. stripe) tidak
   // boleh ikut terhitung sebagai temuan dataset.
-  const { worst, hot, ctrIssues, dsIssues } = useMemo(() => {
+  const { worst, hot, ctrIssues, dsIssues, coverNotes } = useMemo(() => {
     const worst = new Map<string, Level>()
     const hot = new Set<string>()
     const ctr = new Set<string>()
     const ds = new Set<string>()
+    let cover = 0
     for (const f of d?.findings || []) {
       if (f.subject && RANK[f.level] > RANK[worst.get(f.subject) || 'ok']) worst.set(f.subject, f.level)
       if (f.subject && f.key.startsWith('smart.temp.')) hot.add(f.subject)
       if (f.key.startsWith('ctr.')) ctr.add(f.subject || f.key)
       if (f.key.startsWith('snap.')) ds.add(f.subject || f.key)
+      if (f.key.startsWith('backup.orphan.') || f.key === 'backup.list') cover++
     }
-    return { worst, hot, ctrIssues: ctr.size, dsIssues: ds.size }
+    return { worst, hot, ctrIssues: ctr.size, dsIssues: ds.size, coverNotes: cover }
   }, [d])
 
   const updated = err ? `Gagal memuat: ${err}` : d ? `Diperbarui ${relTime(d.collected_at)}` : 'Memuat…'
@@ -132,6 +136,12 @@ export function Dashboard() {
             <>
               <PoolTile pools={d.pools || []} ds={d.datasets || []} dsIssues={dsIssues} worst={worst} className="lg:col-span-2" />
               <DiskTile smart={d.smart} worst={worst} hot={hot} className="lg:col-span-2" />
+              {d.db?.present ? (
+                <>
+                  <DbTile db={d.db} worst={worst} className="lg:col-span-2" />
+                  <BackupTile db={d.db} findings={coverNotes} className="lg:col-span-2" />
+                </>
+              ) : null}
             </>
           ) : (
             <>

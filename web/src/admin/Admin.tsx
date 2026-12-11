@@ -1,4 +1,4 @@
-import { CalendarClock, Camera, Container, Database, HardDrive, History, Layers, LayoutDashboard, MemoryStick, Settings } from 'lucide-react'
+import { CalendarClock, Camera, Container, Database, DatabaseBackup, HardDrive, History, Layers, LayoutDashboard, MemoryStick, Settings } from 'lucide-react'
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { AppHeader } from '@/components/AppHeader'
 import { PageSkeleton } from '@/components/Skeleton'
@@ -12,6 +12,7 @@ import { countBySection } from '@/lib/sections'
 import type { Manage, Session, Status } from '@/lib/types'
 import { AdminCtx, type HistoryItem, makeAct, useConfirm, useToasts } from './ctx'
 import { SecDatasets } from './sec-dataset'
+import { SecDB } from './sec-db'
 import { AdminShell, type NavItem } from './Shell'
 import { SecContainers, SecDisks, SecPools } from './sec-host'
 import { SecSettings } from './sec-settings'
@@ -28,6 +29,7 @@ const SECTIONS = [
   { id: 'pool', title: 'Pool & scrub', short: 'Pool', icon: Database, group: 'Host', primary: true, Sec: SecPools },
   { id: 'dataset', title: 'Dataset & snapshot', short: 'Dataset', icon: Layers, group: 'Host', primary: true, Sec: SecDatasets },
   { id: 'disk', title: 'Disk SMART', short: 'Disk', icon: HardDrive, group: 'Host', primary: true, Sec: SecDisks },
+  { id: 'db', title: 'Database & backup', short: 'Database', icon: DatabaseBackup, group: 'Host', Sec: SecDB },
   { id: 'arc', title: 'Memori ARC', icon: MemoryStick, group: 'Host', Sec: SecArc },
   { id: 'sanoid', title: 'Sanoid', icon: Camera, group: 'Sistem', Sec: SecSanoid },
   { id: 'jadwal', title: 'Jadwal', icon: CalendarClock, group: 'Sistem', Sec: SecSchedule },

@@ -1,0 +1,188 @@
+#!/usr/bin/python3 -I
+# Menulis /var/cache/issboard/db.json untuk dibaca issboard (fase 9C).
+#
+# Dijalankan sebagai root oleh issboard-db.timer tiap menit, TIDAK PERNAH oleh
+# issboard sendiri (pola SMART: poll = baca cache). issboard tidak menjalankan
+# perintah di container dan tidak memegang password DB; RAM idle tetap 0.
+#
+# Isinya dua bagian:
+#   containers — semua container Postgres yang ditemukan lewat Docker (nama
+#                image mengandung "postgres", atau label issboard.postgres=true;
+#                label issboard.postgres=false mengecualikan). Per container satu
+#                kueri baca-saja lewat `docker exec psql`, timeout 2 detik.
+#   backup     — status backup yang ditulis skrip backup host (dibaca apa
+#                adanya) + daftar PG_STACKS dari backup-lib.sh, supaya issboard
+#                bisa menandai container Postgres yang tidak ikut dibackup.
+#
+#   issboard-db-collect [berkas-keluaran]
+#   env: ISSBOARD_BACKUP_STATUS, ISSBOARD_BACKUP_LIB (lihat bawaan di bawah)
+import datetime as dt
+import json
+import os
+import re
+import subprocess
+import sys
+import tempfile
+
+OUT = sys.argv[1] if len(sys.argv) > 1 else "/var/cache/issboard/db.json"
+BACKUP_STATUS = os.environ.get("ISSBOARD_BACKUP_STATUS", "/tank-main/prod/panoto/storage/platform/backup/status.json")
+BACKUP_LIB = os.environ.get("ISSBOARD_BACKUP_LIB", "/tank-main/prod/db/backup-lib.sh")
+TIMEOUT = 2
+
+# Satu kueri, satu baris JSON. Hanya baca: pengaturan, pg_stat_activity, ukuran database.
+# Koneksi kueri ini sendiri tidak dihitung (pid <> pg_backend_pid()).
+SQL = r"""
+select json_build_object(
+  'version', current_setting('server_version'),
+  'version_num', current_setting('server_version_num')::int,
+  'max_connections', current_setting('max_connections')::int,
+  'reserved', current_setting('superuser_reserved_connections')::int,
+  'connections', (select count(*) from pg_stat_activity
+                  where backend_type = 'client backend' and pid <> pg_backend_pid()),
+  'by_db', (select coalesce(json_agg(x order by x.n desc), '[]') from (
+              select coalesce(datname, '') as name, count(*) as n from pg_stat_activity
+              where backend_type = 'client backend' and pid <> pg_backend_pid() group by 1) x),
+  'by_role', (select coalesce(json_agg(x order by x.n desc), '[]') from (
+              select coalesce(usename, '') as name, count(*) as n from pg_stat_activity
+              where backend_type = 'client backend' and pid <> pg_backend_pid() group by 1) x),
+  'databases', (select coalesce(json_agg(x order by x.bytes desc), '[]') from (
+              select datname as name, pg_database_size(oid) as bytes from pg_database
+              where not datistemplate) x),
+  'longest_query_s', (select coalesce(max(extract(epoch from now() - query_start)), 0)::int
+                      from pg_stat_activity where state = 'active'
+                      and backend_type = 'client backend' and pid <> pg_backend_pid()),
+  'longest_idle_tx_s', (select coalesce(max(extract(epoch from now() - xact_start)), 0)::int
+                        from pg_stat_activity where state like 'idle in transaction%')
+)
+"""
+
+
+def now():
+    return dt.datetime.now().astimezone().isoformat(timespec="seconds")
+
+
+def run(args, timeout=10):
+    return subprocess.run(args, capture_output=True, text=True, timeout=timeout)
+
+
+def env_of(c):
+    out = {}
+    for kv in c.get("Config", {}).get("Env") or []:
+        k, _, v = kv.partition("=")
+        out[k] = v
+    return out
+
+
+def is_postgres(c):
+    labels = c.get("Config", {}).get("Labels") or {}
+    flag = labels.get("issboard.postgres", "").lower()
+    if flag in ("false", "0", "no"):
+        return False
+    if flag in ("true", "1", "yes"):
+        return True
+    return "postgres" in (c.get("Config", {}).get("Image") or "").lower()
+
+
+def query(name, user):
+    try:
+        r = run(["docker", "exec", "-e", "PGOPTIONS=-c statement_timeout=2000", name,
+                 "psql", "-X", "-A", "-t", "-q", "-v", "ON_ERROR_STOP=1",
+                 "-U", user, "-d", "postgres", "-c", SQL], timeout=TIMEOUT + 1)
+    except subprocess.TimeoutExpired:
+        return None, f"tidak menjawab dalam {TIMEOUT} detik"
+    if r.returncode != 0:
+        msg = (r.stderr or r.stdout).strip().splitlines()
+        return None, (msg[-1] if msg else f"psql keluar {r.returncode}")[:200]
+    try:
+        return json.loads(r.stdout.strip()), ""
+    except ValueError:
+        return None, "jawaban psql tidak terbaca"
+
+
+def containers():
+    ids = run(["docker", "ps", "-aq", "--no-trunc"]).stdout.split()
+    if not ids:
+        return [], ""
+    r = run(["docker", "inspect", *ids])
+    if r.returncode != 0:
+        return [], "docker inspect gagal: " + r.stderr.strip()[:200]
+    out = []
+    for c in json.loads(r.stdout):
+        if not is_postgres(c):
+            continue
+        name = c.get("Name", "").lstrip("/")
+        st = c.get("State", {})
+        e = {
+            "name": name,
+            "image": c.get("Config", {}).get("Image", ""),
+            "project": (c.get("Config", {}).get("Labels") or {}).get("com.docker.compose.project", ""),
+            "state": st.get("Status", ""),
+            "running": bool(st.get("Running")),
+            "error": "",
+        }
+        if e["running"]:
+            # superuser = POSTGRES_USER container (bawaan image: postgres); socket lokal di dalam container.
+            data, err = query(name, env_of(c).get("POSTGRES_USER") or "postgres")
+            if data:
+                e.update(data)
+            e["error"] = err
+        out.append(e)
+    out.sort(key=lambda x: x["name"])
+    return out, ""
+
+
+def pg_stacks():
+    """PG_STACKS=( "nama:container:superuser" ... ) dari backup-lib.sh, tanpa menjalankannya."""
+    try:
+        src = open(BACKUP_LIB, encoding="utf-8").read()
+    except OSError as e:
+        return None, f"{BACKUP_LIB}: {e.strerror}"
+    m = re.search(r"^PG_STACKS=\((.*?)^\)", src, re.S | re.M)
+    if not m:
+        return None, f"PG_STACKS tidak ditemukan di {BACKUP_LIB}"
+    body = "\n".join(l.split("#", 1)[0] for l in m.group(1).splitlines())
+    return [{"name": n, "container": c} for n, c, _ in re.findall(r'"([^":\s]+):([^":\s]+):([^":\s]+)"', body)], ""
+
+
+def backup():
+    b = {"source": BACKUP_STATUS, "error": "", "status": None, "pg_stacks": None, "lib_error": ""}
+    try:
+        with open(BACKUP_STATUS, encoding="utf-8") as f:
+            b["status"] = json.load(f)
+    except OSError as e:
+        b["error"] = f"{BACKUP_STATUS}: {e.strerror}"
+    except ValueError:
+        b["error"] = f"{BACKUP_STATUS} rusak (bukan JSON)"
+    b["pg_stacks"], b["lib_error"] = pg_stacks()
+    return b
+
+
+def main():
+    try:
+        cs, err = containers()
+    except (OSError, subprocess.SubprocessError, ValueError) as e:
+        cs, err = [], f"docker tidak terbaca: {e}"
+    body = {"written_at": now(), "error": err, "containers": cs, "backup": backup()}
+
+    d = os.path.dirname(OUT)
+    os.makedirs(d, mode=0o755, exist_ok=True)
+    # Tulis atomik: issboard tidak boleh pernah membaca file separuh jadi.
+    fd, tmp = tempfile.mkstemp(prefix=".db.", dir=d)
+    try:
+        with os.fdopen(fd, "w", encoding="utf-8") as f:
+            json.dump(body, f, ensure_ascii=False, indent=1)
+        # Ukuran DB & nama role tidak rahasia, tapi status backup aslinya 0640: grup issboard saja.
+        os.chmod(tmp, 0o640)
+        try:
+            import grp
+            os.chown(tmp, 0, grp.getgrnam("issboard").gr_gid)
+        except (KeyError, PermissionError):
+            os.chmod(tmp, 0o644)  # mesin uji tanpa user issboard
+        os.replace(tmp, OUT)
+    finally:
+        if os.path.exists(tmp):
+            os.unlink(tmp)
+
+
+if __name__ == "__main__":
+    main()

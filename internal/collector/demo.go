@@ -183,6 +183,10 @@ func DemoSnapshot() Snapshot {
 			},
 		},
 		Errors: []string{"mode demo aktif — seluruh data di halaman ini palsu"},
+		// Database & backup (9C): satu container hampir penuh, satu tanpa
+		// backup, satu entri daftar backup yang container-nya sudah hilang,
+		// satu container versi mayor tertinggal.
+		DB: demoDB(now),
 	}
 }
 
@@ -191,3 +195,56 @@ func DemoSnapshot() Snapshot {
 func ctime(t time.Time) string { return t.Format("Mon Jan _2 15:04:05 2006") }
 
 func round2(f float64) float64 { return math.Round(f*100) / 100 }
+
+func demoDB(now time.Time) DBReport {
+	const mib = int64(1) << 20
+	i := func(n int64) *int64 { return &n }
+	ok := func(name string, dbs int, b, rows int64) BackupStack {
+		return BackupStack{Name: name, OK: true, Databases: dbs, Bytes: b, Rows: rows}
+	}
+	finished := time.Date(now.Year(), now.Month(), now.Day(), 1, 2, 0, 0, now.Location())
+	if finished.After(now) {
+		finished = finished.Add(-24 * time.Hour)
+	}
+	return DBReport{
+		WrittenAt: now.Add(-20 * time.Second),
+		Present:   true,
+		Containers: []PGContainer{
+			{Name: "app-db", Image: "postgres:18-alpine", Project: "app", State: "running", Running: true,
+				Version: "18.4", VersionNum: 180004, MaxConnections: 150, Reserved: 3, Connections: 112,
+				ByDB: []NameCount{{"app", 70}, {"tenant_a", 30}, {"tenant_b", 12}}, ByRole: []NameCount{{"app", 112}},
+				Databases: []DBSize{{"app", 210 * mib}, {"tenant_a", 64 * mib}, {"tenant_b", 31 * mib}, {"postgres", 8 * mib}}},
+			{Name: "billing-db", Image: "postgres:15-alpine", Project: "billing", State: "running", Running: true,
+				Version: "15.20", VersionNum: 150020, MaxConnections: 150, Reserved: 3, Connections: 25,
+				ByDB: []NameCount{{"billing", 25}}, ByRole: []NameCount{{"billing", 25}},
+				Databases: []DBSize{{"billing", 52 * mib}, {"postgres", 8 * mib}}},
+			{Name: "foto-db", Image: "example/postgres:18-vector", Project: "foto", State: "running", Running: true,
+				Version: "18.2", VersionNum: 180002, MaxConnections: 100, Reserved: 3, Connections: 2,
+				ByDB: []NameCount{{"foto", 2}}, ByRole: []NameCount{{"foto", 2}},
+				Databases: []DBSize{{"foto", 240 * mib}, {"postgres", 8 * mib}}},
+			{Name: "baru-db", Image: "postgres:18-alpine", Project: "baru", State: "running", Running: true,
+				Version: "18.4", VersionNum: 180004, MaxConnections: 50, Reserved: 3,
+				Databases: []DBSize{{"baru", 12 * mib}, {"postgres", 8 * mib}}},
+		},
+		Backup: BackupInfo{
+			Source:   "/srv/backup/status.json",
+			PGStacks: []PGStack{{"app", "app-db"}, {"billing", "billing-db"}, {"foto", "foto-db"}, {"lama", "lama-db"}},
+			Status: &BackupStatus{
+				UpdatedAt: finished,
+				LastRun: &BackupRun{
+					Date: finished.Format("2006-01-02"), StartedAt: finished.Add(-2 * time.Minute), FinishedAt: finished, OK: true,
+					Stacks: []BackupStack{ok("app", 4, 90*mib, 120000), ok("billing", 1, 20*mib, 48000), ok("foto", 1, 50*mib, 290000),
+						{Name: "berkas", OK: true, Bytes: 40 * mib, Message: "3400 file"}},
+					Targets: []BackupTarget{{Name: "R2", State: "ok", Snapshot: "a1b2c3d4", RepoBytes: i(220 * mib)},
+						{Name: "B2", State: "ok", Snapshot: "e5f6a7b8", RepoBytes: i(215 * mib)}},
+				},
+				History: []BackupDay{{Date: finished.Format("2006-01-02"), OK: true, FinishedAt: finished, StacksOK: 4, StacksTotal: 4,
+					Bytes: 200 * mib, Targets: map[string]string{"R2": "ok", "B2": "ok"}}},
+				Repos: []BackupRepo{{Name: "R2", Bytes: i(220 * mib), QuotaBytes: 10_000_000_000},
+					{Name: "B2", Bytes: i(215 * mib), QuotaBytes: 10_000_000_000}},
+				RestoreTest: &RestoreTest{At: now.Add(-10 * 24 * time.Hour), Source: "B2", Snapshot: "c0ffee12", OK: true,
+					Items: []RestoreItem{{"app", true, "4 database · 120000 baris cocok"}, {"foto", true, "1 database · 290000 baris cocok"}}},
+			},
+		},
+	}
+}

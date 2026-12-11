@@ -1,16 +1,18 @@
 import type { Finding, Level } from './types'
 
 /* Temuan → bagian kelola yang menanganinya. Dibaca dari awalan kunci temuan
-   (internal/health): pool.*, smart.*, snap.*, ctr.*. Temuan host (memori,
+   (internal/health): pool.*, smart.*, snap.*, ctr.*, db.* & backup.* (9C). Temuan host (memori,
    swap, dll.) tidak punya bagian kelola sendiri. Dipakai dashboard untuk
    tautan "urus" dan sidebar kelola untuk lencana jumlah temuan. */
-export type FindingSection = 'pool' | 'disk' | 'dataset' | 'container'
+export type FindingSection = 'pool' | 'disk' | 'dataset' | 'container' | 'db'
 
 const PREFIX: [string, FindingSection][] = [
   ['pool.', 'pool'],
   ['smart.', 'disk'],
   ['snap.', 'dataset'],
   ['ctr.', 'container'],
+  ['db.', 'db'],
+  ['backup.', 'db'],
 ]
 
 export function sectionOf(f: Finding): FindingSection | null {

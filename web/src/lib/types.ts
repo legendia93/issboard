@@ -104,6 +104,79 @@ export interface SnapPolicySet {
   templates?: string[]
 }
 
+/* Database & backup semua container Postgres (9C), dari cache issboard-db.timer. */
+export interface NameCount {
+  name: string
+  n: number
+}
+
+export interface PGContainer {
+  name: string
+  image: string
+  project: string
+  state: string
+  running: boolean
+  error?: string
+  version?: string
+  version_num?: number
+  max_connections?: number
+  reserved?: number
+  connections: number
+  by_db?: NameCount[]
+  by_role?: NameCount[]
+  databases?: { name: string; bytes: number }[]
+  longest_query_s: number
+  longest_idle_tx_s: number
+}
+
+export interface BackupStack {
+  name: string
+  ok: boolean
+  databases: number
+  bytes: number
+  rows: number
+  message: string
+}
+
+export interface BackupTarget {
+  name: string
+  state: string
+  snapshot: string
+  repoBytes: number | null
+  message: string
+}
+
+export interface BackupStatus {
+  updatedAt: string
+  lastRun: {
+    date: string
+    startedAt: string
+    finishedAt: string
+    ok: boolean
+    stacks: BackupStack[]
+    targets: BackupTarget[]
+    info?: string[]
+  } | null
+  history?: { date: string; ok: boolean; finishedAt: string; stacksOk: number; stacksTotal: number; bytes: number; targets: Record<string, string> }[]
+  repos?: { name: string; bytes: number | null; quotaBytes: number }[]
+  restoreTest?: { at: string; source: string; snapshot: string; ok: boolean; items: { name: string; ok: boolean; detail: string }[] } | null
+}
+
+export interface DBReport {
+  written_at: string
+  stale: boolean
+  present: boolean
+  error?: string
+  containers: PGContainer[] | null
+  backup: {
+    source: string
+    error?: string
+    status: BackupStatus | null
+    pg_stacks: { name: string; container: string }[] | null
+    lib_error?: string
+  }
+}
+
 export interface Status {
   collected_at: string
   demo?: boolean
@@ -114,6 +187,7 @@ export interface Status {
   containers?: Container[]
   snap_policy?: SnapPolicySet
   smart?: SmartReport
+  db?: DBReport
   errors?: string[]
   findings?: Finding[]
   verdict?: { level: Level; warn: number; crit: number }

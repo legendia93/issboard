@@ -14,6 +14,11 @@ idle_timeout: 5m
 # Ditulis oleh issboard-smart.timer sebagai root. issboard hanya membacanya.
 smart_cache: /var/cache/issboard/smart.json
 
+# Container Postgres & status backup (fase 9C). Ditulis issboard-db.timer
+# sebagai root tiap menit; issboard hanya membacanya. Tidak ada = bagian
+# Database tidak tampil.
+# db_cache: /var/cache/issboard/db.json
+
 # Dibaca read-only untuk daftar container.
 # Podman: /run/podman/podman.sock — API-nya kompatibel, tapi BELUM DIUJI.
 docker_socket: /var/run/docker.sock

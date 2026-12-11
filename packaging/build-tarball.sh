@@ -39,9 +39,9 @@ CGO_ENABLED=0 GOARCH="$GOARCH" go build -trimpath -ldflags "-s -w" -o "$ROOT/iss
 chmod 0755 "$ROOT/issboard" "$ROOT/issboard-agent" "$ROOT/issboard-helper"
 
 cp systemd/*.socket systemd/*.service systemd/*.timer "$ROOT/systemd/"
-cp libexec/issboard-smart-collect "$ROOT/libexec/"
+cp libexec/issboard-smart-collect libexec/issboard-db-collect "$ROOT/libexec/"
 cp install.sh issboard.example.yaml issboard-agent.env.example README.md LICENSE "$ROOT/"
-chmod 0755 "$ROOT/install.sh" "$ROOT/libexec/issboard-smart-collect"
+chmod 0755 "$ROOT/install.sh" "$ROOT/libexec/issboard-smart-collect" "$ROOT/libexec/issboard-db-collect"
 
 # Tar dibuat tanpa kepemilikan mesin yang mem-build: isi arsip tidak boleh
 # bergantung pada siapa yang kebetulan menjalankannya.

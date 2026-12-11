@@ -100,7 +100,7 @@ Satu bentuk untuk semua app, supaya issboard tidak tahu detail tiap app.
 |---|---|---|
 | **9A** | Revamp UI: Vite + React + Tailwind + shadcn di `web/`, hasil build di-embed. Fitur sama dengan sekarang (dashboard, kelola, login, pengaturan). Lolos 375px & 1280px. Mode demo tetap jalan. | ✅ terpasang 11 Des 2026 (`+33`), tata letak dirombak lagi hari yang sama (`+40`) — lihat "Hasil 9A" |
 | **9B** | Kontrak `/api/ops/summary` + token. Dipasang di app pertama dulu, lalu app lain. issboard: config daftar app (id, url loopback, token), kartu app + daftar yang perlu ditindak + tautan ke master. | ✅ terpasang 11 Des 2026: Panoto (`+42`), aksflow, ngiri; lookna tanpa kartu — lihat "Hasil 9B" |
-| **9C** | Backup & database **semua container Postgres** di issboard (lihat bagian "Database & backup semua container"): cache dari timer host, status backup dipindah ke folder netral, container tanpa backup = merah. Lalu hapus halaman backup/DB dari master app. | ⬜ |
+| **9C** | Backup & database **semua container Postgres** di issboard (lihat bagian "Database & backup semua container"): cache dari timer host, status backup dipindah ke folder netral, container tanpa backup = merah. Lalu hapus halaman backup/DB dari master app. || 🟡 bagian issboard di kode (11 Des 2026): timer, aturan, dashboard & kelola — lihat "Hasil 9C". Sisa: pasang di host, pindah lokasi status, hapus halaman master |
 | **9D** | `issboard-agent` ikut memanggil `/api/ops/summary`: app tidak menjawab / `crit` / `todo` baru → notifikasi (Telegram), dengan aturan ulang yang sama dengan alert host. | ⬜ |
 | **9E** | Publikasi lewat Cloudflare Tunnel (tanpa Access): lihat terbuka, kelola & rincian app wajib login; `CF-Connecting-IP` untuk rate limit dari alamat tunnel saja; issboard bisa dijangkau `cloudflared` tanpa membuka loopback ke jaringan lain; Tailscale tetap. | ⬜ |
 
@@ -263,6 +263,38 @@ utama** (warna tetap).
 - **Terbukti dengan tiga app:** `/api/v1/apps` Panoto 32 ms, aksflow 7 ms, ngiri 19 ms.
   1280×800: tiga kartu satu baris, grid tetap selesai di 854px; 375×667: 889px. Tanpa
   galat konsol/overflow. Tampilan setelah masuk belum dicek (butuh sandi operator).
+
+## Hasil 9C (11 Desember 2026, bagian issboard — belum terpasang)
+
+- **`issboard-db.timer`** (root, tiap menit) menjalankan `libexec/issboard-db-collect`
+  (Python, `-I`): container Postgres dari `docker inspect` (image mengandung
+  `postgres`, atau label `issboard.postgres=true`; `=false` mengecualikan), satu
+  kueri baca-saja per container lewat `docker exec psql -U $POSTGRES_USER` dengan
+  `statement_timeout` 2 detik → versi, koneksi vs `max_connections` (dikurangi slot
+  superuser), koneksi per DB & role, ukuran tiap DB, query aktif & transaksi idle
+  terlama. Ditulis atomik ke `/var/cache/issboard/db.json` (`0640 root:issboard`).
+- **Backup tanpa mengubah skrip host dulu:** timer yang sama menyalin `status.json`
+  backup (lokasi lama, dapat diubah lewat `ISSBOARD_BACKUP_STATUS`) dan membaca
+  `PG_STACKS` dari `backup-lib.sh` **tanpa menjalankannya**. Pindah lokasi status
+  cukup mengganti satu env saat halaman Backup master app dihapus.
+- **Aturan (`internal/health/db.go`, dipakai agent juga):** `db.down`/`db.query`
+  (merah), `db.conn` 70/90 %, `db.longquery` ≥ 5 mnt, `db.idletx` ≥ 10 mnt,
+  `db.stale` (cache > 5 mnt); `backup.missing.<ctr>` merah (Postgres di luar
+  PG_STACKS), `backup.orphan.<stack>` kuning (PG_STACKS menunjuk container yang
+  hilang), `backup.stale` > 26 jam, `backup.failed`, `backup.target.<R2|B2>`,
+  `backup.quota` 80/95 %, `backup.restore` (gagal merah; belum pernah / > 40 hari
+  kuning). Cache tidak ada = diam (host tanpa Postgres). Versi mayor tertinggal =
+  **catatan** di UI, bukan temuan.
+- **UI:** dashboard baris baru di bawah Pool/Disk — ubin Database (satu baris per
+  container: versi, bar koneksi, ukuran, lencana "tanpa backup") dan ubin Backup
+  (malam terakhir, R2/B2, uji pulih, cakupan). Kelola → **Database & backup**
+  (`admin.html#db`, grup Host, lencana dari awalan `db.`/`backup.`): tabel stack
+  malam terakhir, tujuan + kuota, uji pulih, riwayat 14 malam, kartu per container.
+- **Diuji:** `go test ./...`; kolektor dijalankan di host sebagai `deploy` (bukan
+  timer): 4 container, 0,84 detik; aturan atas data host nyata → tepat satu temuan:
+  `backup.orphan.nextcloud` (container Nextcloud sudah tidak ada, PG_STACKS masih
+  memuatnya). Demo 375 & 1280 (dashboard + kelola): tanpa galat/overflow. Grid
+  1280×800 demo selesai di 1222px (sebelumnya ±984 dengan 4 app).
 
 ## Pertanyaan terbuka
 

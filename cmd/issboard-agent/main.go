@@ -173,6 +173,7 @@ func collect(ctx context.Context, cfg config.Config) collector.Snapshot {
 	// persis sama dengan yang dilihat dashboard.
 	return collector.NewCache().Collect(ctx, collector.Options{
 		SmartCache:     cfg.SmartCache,
+		DBCache:        cfg.DBCache,
 		DockerSocket:   cfg.DockerSocket,
 		Pools:          cfg.Pools,
 		SnapPolicyFile: cfg.SnapPolicyFile,

@@ -23,6 +23,9 @@ type Config struct {
 	// SmartCache adalah file JSON yang ditulis unit root terpisah.
 	// issboard TIDAK PERNAH memanggil smartctl sendiri — lihat plan 5.
 	SmartCache string
+	// DBCache: container Postgres & status backup (9C), ditulis
+	// issboard-db.timer sebagai root. Tidak ada = bagian Database diam.
+	DBCache string
 
 	// DockerSocket dibaca read-only untuk daftar container.
 	DockerSocket string
@@ -108,6 +111,7 @@ func Default() Config {
 		Listen:       "127.0.0.1:9955",
 		IdleTimeout:  5 * time.Minute,
 		SmartCache:   "/var/cache/issboard/smart.json",
+		DBCache:      "/var/cache/issboard/db.json",
 		DockerSocket: "/var/run/docker.sock",
 
 		SnapPolicyFile: "/etc/sanoid/sanoid.conf",
@@ -197,6 +201,8 @@ func (c *Config) apply(key, val string) bool {
 		}
 	case "smart_cache":
 		c.SmartCache = val
+	case "db_cache":
+		c.DBCache = val
 	case "docker_socket":
 		c.DockerSocket = val
 	case "snapshot_policy":
