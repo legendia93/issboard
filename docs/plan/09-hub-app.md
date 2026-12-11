@@ -99,7 +99,7 @@ Satu bentuk untuk semua app, supaya issboard tidak tahu detail tiap app.
 | Langkah | Isi | Status |
 |---|---|---|
 | **9A** | Revamp UI: Vite + React + Tailwind + shadcn di `web/`, hasil build di-embed. Fitur sama dengan sekarang (dashboard, kelola, login, pengaturan). Lolos 375px & 1280px. Mode demo tetap jalan. | ✅ terpasang 11 Des 2026 (`+33`), tata letak dirombak lagi hari yang sama (`+40`) — lihat "Hasil 9A" |
-| **9B** | Kontrak `/api/ops/summary` + token. Dipasang di app pertama dulu, lalu app lain. issboard: config daftar app (id, url loopback, token), kartu app + daftar yang perlu ditindak + tautan ke master. | 🟡 di kode (issboard + app pertama), belum dipasang — lihat "Hasil 9B" |
+| **9B** | Kontrak `/api/ops/summary` + token. Dipasang di app pertama dulu, lalu app lain. issboard: config daftar app (id, url loopback, token), kartu app + daftar yang perlu ditindak + tautan ke master. | 🟡 terpasang untuk app pertama (11 Des 2026, `+42`); app lain menyusul — lihat "Hasil 9B" |
 | **9C** | Backup & database **semua container Postgres** di issboard (lihat bagian "Database & backup semua container"): cache dari timer host, status backup dipindah ke folder netral, container tanpa backup = merah. Lalu hapus halaman backup/DB dari master app. | ⬜ |
 | **9D** | `issboard-agent` ikut memanggil `/api/ops/summary`: app tidak menjawab / `crit` / `todo` baru → notifikasi (Telegram), dengan aturan ulang yang sama dengan alert host. | ⬜ |
 | **9E** | Publikasi lewat Cloudflare Tunnel (tanpa Access): lihat terbuka, kelola & rincian app wajib login; `CF-Connecting-IP` untuk rate limit dari alamat tunnel saja; issboard bisa dijangkau `cloudflared` tanpa membuka loopback ke jaringan lain; Tailscale tetap. | ⬜ |
@@ -198,7 +198,7 @@ utama** (warna tetap).
   "19 · 1 bermasalah" (benar, hanya satu dataset tanpa kebijakan); 0 temuan container,
   jadi daftar container tetap abu-abu semua — memang begitu seharusnya.
 
-## Hasil 9B (11 Desember 2026, di kode, belum dipasang)
+## Hasil 9B (11 Desember 2026, terpasang untuk app pertama `+42`)
 
 - **Daftar app:** `apps_file` (bawaan `/etc/issboard/apps.conf`), satu app per
   baris `id url token`. Berkas terpisah karena memuat token: `0640
@@ -230,8 +230,18 @@ utama** (warna tetap).
   Backup & DB instance **tidak** dikirim app (9C, dibaca dari host). Endpoint
   404 tanpa token di env app **dan** bila ada `CF-Connecting-IP` (hanya
   loopback). Port app dibuka `127.0.0.1` saja.
-- **Pasang:** token acak di `.env` app + baris di `apps.conf`, deploy app, pasang
-  binary issboard. App lain menyusul dengan kontrak yang sama.
+- **Pasang:** token acak dibuat di host (tidak pernah keluar dari host) → `.env`
+  app; compose app di host disunting manual (skrip deploy app tidak menyalin
+  compose); deploy app; `apps.conf` ditulis skrip root yang membaca token dari
+  `.env` app; paket issboard dipasang pemilik.
+- **Terbukti di host (`+42`):** ringkasan dari loopback: tanpa token 401,
+  dengan `CF-Connecting-IP` 404, dengan token 200 (±65 ms; issboard mencatat
+  33 ms). Tanpa login, `/api/v1/apps` tidak membawa `masterUrl`/rincian.
+  Dashboard 375×667 & 1280×800 lewat tailnet: tanpa galat konsol, tanpa
+  overflow; dengan satu app grid selesai di 807px (HP) dan 854px (1280).
+  Tampilan setelah masuk (rincian + tautan master) belum dicek di host — butuh
+  kata sandi operator.
+- App lain menyusul dengan kontrak yang sama.
 
 ## Pertanyaan terbuka
 
