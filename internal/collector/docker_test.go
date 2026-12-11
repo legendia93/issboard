@@ -9,6 +9,7 @@ import "testing"
 // yang hasilnya cuma menempel di teks Status.
 const jawabanDocker = `[
  {"Names":["/web"],"Image":"demo/web:1.4","State":"running","Status":"Up 6 days",
+  "Labels":{"com.docker.compose.project":"toko"},
   "Ports":[{"IP":"127.0.0.1","PrivatePort":80,"PublicPort":8080,"Type":"tcp"}],
   "NetworkSettings":{"Networks":{"proxy":{},"bridge":{}}}},
 
@@ -44,6 +45,11 @@ func TestParseContainers(t *testing.T) {
 	// Nama Docker berawalan "/" dan itu bukan bagian namanya.
 	if _, ok := by["web"]; !ok {
 		t.Fatalf("awalan / tidak dibuang: %v", cs[0].Name)
+	}
+
+	// Stack compose dari label; container tanpa compose = kosong.
+	if by["web"].Project != "toko" || by["pekerja"].Project != "" {
+		t.Errorf("project salah: web=%q pekerja=%q", by["web"].Project, by["pekerja"].Project)
 	}
 
 	// Port yang cuma terikat ke loopback TIDAK terjangkau jaringan, jadi

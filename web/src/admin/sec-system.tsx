@@ -22,7 +22,7 @@ export function SecArc() {
     return (
       <>
         <SectionHead title="Memori ARC" />
-        <Card className="p-5">
+        <Card className="p-4 md:p-5">
           <Note>{manage ? 'ZFS tidak termuat di host ini.' : 'Memuat…'}</Note>
         </Card>
       </>
@@ -59,7 +59,7 @@ export function SecArc() {
         Cache baca ZFS di RAM. Batas yang lebih kecil memberi ruang ke container; bacaan dari disk bertambah.
       </SectionHead>
       <div className="grid gap-4 lg:grid-cols-2 lg:items-start">
-        <Card className="grid gap-4 p-5">
+        <Card className="grid gap-4 p-4 md:p-5">
           <div className="flex items-baseline gap-2">
             <span className="text-4xl font-semibold leading-none tabular-nums">{bytes(a.size_bytes)}</span>
             <span className="text-sm text-muted-foreground">terpakai dari batas {bytes(a.c_max)}</span>
@@ -89,7 +89,7 @@ export function SecArc() {
           ) : null}
         </Card>
 
-        <Card className="p-5">
+        <Card className="p-4 md:p-5">
           <form
             className="grid gap-4"
             onSubmit={(e) => {
@@ -151,7 +151,7 @@ export function SecSanoid() {
     <>
       <SectionHead title="Sanoid">issboard membaca sanoid.conf tapi tidak pernah menulisnya — berkas itu milik sanoid.</SectionHead>
       <div className="grid gap-4">
-        <Card className="grid gap-4 p-5">
+        <Card className="grid gap-4 p-4 md:p-5">
           <KV
             rows={[
               ['Berkas', pol.present ? pol.source : 'tidak ada — perbandingan cakupan mati'],
@@ -180,7 +180,7 @@ export function SecSanoid() {
           </div>
         </Card>
         {pol.present && uncovered.length ? (
-          <Card className="grid gap-3 p-5">
+          <Card className="grid gap-3 p-4 md:p-5">
             <h2 className="text-base font-semibold">Tidak tercakup ({uncovered.length})</h2>
             <Note>
               Tempel ke {pol.source}, ganti template kalau perlu, lalu jalankan sanoid. Kalau memang tidak perlu snapshot, daftarkan
@@ -245,7 +245,7 @@ export function SecSchedule() {
     return (
       <>
         {head}
-        <Card className="p-5">
+        <Card className="p-4 md:p-5">
           <Note>{manage ? `Gagal memuat: ${manage.error}` : 'Memuat…'}</Note>
         </Card>
       </>
@@ -266,7 +266,7 @@ export function SecSchedule() {
         {(s.errors || []).map((e) => (
           <Note key={e}>{e}</Note>
         ))}
-        <Card className="p-5">
+        <Card className="p-4 md:p-5">
           <h2 className="mb-3 text-base font-semibold">Timer systemd</h2>
           {!timers.length ? (
             <Note>Tidak ada timer terkait penyimpanan.</Note>
@@ -283,7 +283,7 @@ export function SecSchedule() {
           )}
           {s.other_timers ? <p className="mt-3 text-sm text-muted-foreground">+ {s.other_timers} timer lain yang tidak menyangkut penyimpanan.</p> : null}
         </Card>
-        <Card className="p-5">
+        <Card className="p-4 md:p-5">
           <h2 className="mb-3 text-base font-semibold">Cron</h2>
           {!cron.length ? (
             <Note>Tidak ada baris cron terkait ZFS/SMART.</Note>
@@ -306,7 +306,7 @@ export function SecSchedule() {
             </ul>
           )}
         </Card>
-        <Card className="p-5">
+        <Card className="p-4 md:p-5">
           <h2 className="mb-3 text-base font-semibold">smartd</h2>
           {!s.smartd ? (
             <Note>smartd.conf tidak ditemukan.</Note>
@@ -339,11 +339,11 @@ export function SecHistory() {
       </SectionHead>
       <Card>
         {!history.length ? (
-          <p className="p-5 text-sm text-muted-foreground">Belum ada aksi di sesi ini.</p>
+          <p className="p-4 md:p-5 text-sm text-muted-foreground">Belum ada aksi di sesi ini.</p>
         ) : (
           <ul className="divide-y">
             {history.map((h, i) => (
-              <li key={i} className="grid gap-1 px-5 py-3 sm:grid-cols-[minmax(0,14rem)_minmax(0,1fr)_auto] sm:items-center sm:gap-4">
+              <li key={i} className="grid gap-1 px-4 md:px-5 py-3 sm:grid-cols-[minmax(0,14rem)_minmax(0,1fr)_auto] sm:items-center sm:gap-4">
                 <span className="flex items-center gap-2 font-mono text-sm font-medium">
                   <StatusDot level={h.ok ? 'ok' : 'crit'} />
                   <span className="truncate">{h.key}</span>

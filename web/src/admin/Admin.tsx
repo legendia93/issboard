@@ -25,11 +25,11 @@ const REFRESH_MS = 15000
    di-bookmark, tombol kembali bekerja). Halaman sendiri, bukan laci di atas
    dashboard: aksi butuh ruang untuk menjelaskan akibatnya. */
 const SECTIONS = [
-  { id: 'container', title: 'Container', icon: Container, group: 'Host', primary: true, Sec: SecContainers },
-  { id: 'pool', title: 'Pool & scrub', short: 'Pool', icon: Database, group: 'Host', primary: true, Sec: SecPools },
-  { id: 'dataset', title: 'Dataset & snapshot', short: 'Dataset', icon: Layers, group: 'Host', primary: true, Sec: SecDatasets },
-  { id: 'disk', title: 'Disk SMART', short: 'Disk', icon: HardDrive, group: 'Host', primary: true, Sec: SecDisks },
-  { id: 'db', title: 'Database & backup', short: 'Database', icon: DatabaseBackup, group: 'Host', Sec: SecDB },
+  { id: 'container', title: 'Container', icon: Container, group: 'Host', Sec: SecContainers },
+  { id: 'pool', title: 'Pool & scrub', icon: Database, group: 'Host', Sec: SecPools },
+  { id: 'dataset', title: 'Dataset & snapshot', icon: Layers, group: 'Host', Sec: SecDatasets },
+  { id: 'disk', title: 'Disk SMART', icon: HardDrive, group: 'Host', Sec: SecDisks },
+  { id: 'db', title: 'Database & backup', icon: DatabaseBackup, group: 'Host', Sec: SecDB },
   { id: 'arc', title: 'Memori ARC', icon: MemoryStick, group: 'Host', Sec: SecArc },
   { id: 'sanoid', title: 'Sanoid', icon: Camera, group: 'Sistem', Sec: SecSanoid },
   { id: 'jadwal', title: 'Jadwal', icon: CalendarClock, group: 'Sistem', Sec: SecSchedule },

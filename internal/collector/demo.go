@@ -142,20 +142,20 @@ func DemoSnapshot() Snapshot {
 				SnapPolicy: &SnapPolicy{Section: "pool-uji", Template: "arsip", Autosnap: true, Daily: 14, Monthly: 12}},
 		},
 		Containers: []Container{
-			{Name: "web", Image: "demo/web:1.4.2", State: "running", Status: "Up 6 days",
+			{Name: "web", Project: "toko", Image: "demo/web:1.4.2", State: "running", Status: "Up 6 days",
 				Health: "healthy", Networks: []string{"jaring-depan"},
 				PublishedPorts: []string{"127.0.0.1:8080->8080/tcp"}},
-			{Name: "basis-data", Image: "demo/postgres:16", State: "running", Status: "Up 6 days",
+			{Name: "basis-data", Project: "toko", Image: "demo/postgres:16", State: "running", Status: "Up 6 days",
 				Networks: []string{"jaring-belakang"},
 				// Port database terbuka ke seluruh jaringan — nyaris selalu
 				// tidak disengaja, dan tidak pernah muncul sendiri di layar.
 				PublishedPorts: []string{"*:5432->5432/tcp"}},
-			{Name: "pekerja", Image: "demo/worker:0.9", State: "running", Status: "Up 2 hours",
+			{Name: "pekerja", Project: "toko", Image: "demo/worker:0.9", State: "running", Status: "Up 2 hours",
 				// Jebakan mahal: statusnya Up, jadi semuanya terlihat normal.
 				Networks: nil},
-			{Name: "cache", Image: "demo/redis:7", State: "running", Status: "Up 6 days",
+			{Name: "cache", Project: "toko", Image: "demo/redis:7", State: "running", Status: "Up 6 days",
 				Health: "unhealthy", Networks: []string{"jaring-belakang"}},
-			{Name: "pencadang", Image: "demo/backup:2.1", State: "exited", Status: "Exited (1) 3 hours ago",
+			{Name: "pencadang", Project: "cadangan", Image: "demo/backup:2.1", State: "exited", Status: "Exited (1) 3 hours ago",
 				Networks: []string{"jaring-belakang"}},
 		},
 		Smart: SmartReport{

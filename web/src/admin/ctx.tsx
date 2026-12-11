@@ -90,7 +90,7 @@ function ConfirmDialog({ opts, onClose }: { opts: ConfirmOpts | null; onClose: (
       {opts ? (
         <form
           method="dialog"
-          className="grid gap-4 p-5"
+          className="grid gap-4 p-4 md:p-5"
           onSubmit={(e) => {
             e.preventDefault()
             if (blocked) setMiss(true)

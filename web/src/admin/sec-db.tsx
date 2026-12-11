@@ -5,7 +5,7 @@ import { connPct, major, newestMajor, totalBytes, usable } from '@/dashboard/db'
 import { bytes, cn, relTime } from '@/lib/format'
 import type { DBReport, NameCount, PGContainer } from '@/lib/types'
 import { useAdmin } from './ctx'
-import { KV, Note, SectionHead } from './ui'
+import { Fold, FoldBody, InlineFold, KV, Note, SectionHead } from './ui'
 
 /* Kelola → Database & backup (9C). Hanya baca: tidak ada tombol yang
    menyentuh Postgres atau skrip backup. Rincian di sini menggantikan halaman
@@ -14,7 +14,12 @@ import { KV, Note, SectionHead } from './ui'
 const DB_SHOWN = 8
 
 const at = (iso: string) =>
-  new Date(iso).toLocaleString('id-ID', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })
+  new Date(iso).toLocaleString('id-ID', {
+    day: 'numeric',
+    month: 'short',
+    hour: '2-digit',
+    minute: '2-digit',
+  })
 
 function counts(xs: NameCount[] | undefined, empty = 'tidak ada koneksi') {
   if (!xs?.length) return <span className="text-muted-foreground">{empty}</span>
@@ -33,69 +38,98 @@ function ContainerCard({ c, newest, listed, hasList }: { c: PGContainer; newest:
   const p = connPct(c)
   const dbs = c.databases || []
   const behind = major(c) > 0 && major(c) < newest
+  const level = down || p >= 90 || (hasList && !listed) ? 'crit' : p >= 70 || behind ? 'warn' : 'ok'
   return (
-    <Card className="grid content-start gap-4 p-5">
-      <div className="flex flex-wrap items-center gap-2">
-        <StatusDot level={down ? 'crit' : p >= 90 ? 'crit' : p >= 70 ? 'warn' : 'ok'} />
-        <h2 className="min-w-0 truncate font-mono text-base font-semibold">{c.name}</h2>
-        {!down ? <Badge variant={behind ? 'warn' : 'outline'}>PG {c.version?.split(' ')[0] || '?'}</Badge> : null}
-        {hasList && !listed ? <Badge variant="crit">tanpa backup</Badge> : null}
-      </div>
-      {down ? (
-        <p className="text-sm text-crit">{c.running ? c.error : `container berstatus "${c.state}"`}</p>
-      ) : (
-        <>
-          <KV
-            rows={[
-              ['Image', <span className="break-all font-mono text-xs">{c.image}</span>],
-              ['Compose', c.project || '—'],
-              [
-                'Koneksi',
-                <span>
-                  <span className={cn('font-medium tabular-nums', p >= 90 ? 'text-crit' : p >= 70 && 'text-warn')}>
-                    {c.connections}/{usable(c)}
-                  </span>{' '}
-                  <span className="text-muted-foreground">
-                    ({p}% · max_connections {c.max_connections}, {c.reserved} cadangan superuser)
-                  </span>
-                </span>,
-              ],
-              ['Per database', counts(c.by_db)],
-              ['Per role', counts(c.by_role)],
-              ['Query terlama', dur(c.longest_query_s)],
-              ['Transaksi idle', dur(c.longest_idle_tx_s)],
-              ...(behind ? ([['Catatan', <span className="text-warn">versi mayor tertinggal dari PG {newest} di container lain</span>]] as [string, React.ReactNode][]) : []),
-            ]}
-          />
-          <div>
-            <h3 className="mb-1.5 text-sm font-medium">
-              {dbs.length} database · {bytes(totalBytes(c))}
-            </h3>
-            <ul className="divide-y rounded-lg border text-sm">
-              {dbs.slice(0, DB_SHOWN).map((d) => (
-                <li key={d.name} className="flex justify-between gap-3 px-3 py-1.5">
-                  <span className="min-w-0 truncate font-mono text-xs">{d.name}</span>
-                  <span className="tabular-nums text-muted-foreground">{bytes(d.bytes)}</span>
-                </li>
-              ))}
-            </ul>
-            {dbs.length > DB_SHOWN ? (
-              <details className="mt-1 text-sm">
-                <summary className="cursor-pointer py-1 text-muted-foreground">{dbs.length - DB_SHOWN} database lainnya</summary>
-                <ul className="divide-y rounded-lg border">
-                  {dbs.slice(DB_SHOWN).map((d) => (
-                    <li key={d.name} className="flex justify-between gap-3 px-3 py-1.5">
-                      <span className="min-w-0 truncate font-mono text-xs">{d.name}</span>
-                      <span className="tabular-nums text-muted-foreground">{bytes(d.bytes)}</span>
-                    </li>
-                  ))}
-                </ul>
-              </details>
-            ) : null}
-          </div>
-        </>
-      )}
-    </Card>
+    <Fold
+      level={level}
+      title={c.name}
+      mono
+      // Versi tertinggal saja tidak membuka kartu: itu catatan, bukan yang perlu ditindak.
+      open={down || p >= 70 || (hasList && !listed)}
+      sub={
+        down ? (
+          <span className="text-sm font-medium text-crit">tidak jalan</span>
+        ) : hasList && !listed ? (
+          <span className="text-sm font-medium text-crit">tanpa backup</span>
+        ) : null
+      }
+      aside={
+        down ? null : (
+          <>
+            <span
+              className={cn('text-sm tabular-nums text-muted-foreground', p >= 90 ? 'font-medium text-crit' : p >= 70 && 'font-medium text-warn')}
+            >
+              {c.connections}/{usable(c)}
+            </span>
+            <Badge variant={behind ? 'warn' : 'outline'}>PG {major(c) || '?'}</Badge>
+          </>
+        )
+      }
+    >
+      <FoldBody>
+        {down ? (
+          <p className="text-sm text-crit">{c.running ? c.error : `container berstatus "${c.state}"`}</p>
+        ) : (
+          <>
+            <KV
+              rows={[
+                ['Image', <span className="break-all font-mono text-xs">{c.image}</span>],
+                ['Compose', c.project || '—'],
+                [
+                  'Koneksi',
+                  <span>
+                    <span className={cn('font-medium tabular-nums', p >= 90 ? 'text-crit' : p >= 70 && 'text-warn')}>
+                      {c.connections}/{usable(c)}
+                    </span>{' '}
+                    <span className="text-muted-foreground">
+                      ({p}% · max_connections {c.max_connections}, {c.reserved} cadangan superuser)
+                    </span>
+                  </span>,
+                ],
+                ['Per database', counts(c.by_db)],
+                ['Per role', counts(c.by_role)],
+                ['Query terlama', dur(c.longest_query_s)],
+                ['Transaksi idle', dur(c.longest_idle_tx_s)],
+                ...(behind
+                  ? ([['Catatan', <span className="text-warn">versi mayor tertinggal dari PG {newest} di container lain</span>]] as [
+                      string,
+                      React.ReactNode,
+                    ][])
+                  : []),
+              ]}
+            />
+            <div>
+              <h3 className="mb-1.5 text-sm font-medium">
+                {dbs.length} database · {bytes(totalBytes(c))}
+              </h3>
+              <ul className="divide-y rounded-lg border text-sm">
+                {dbs.slice(0, DB_SHOWN).map((d) => (
+                  <li key={d.name} className="flex justify-between gap-3 px-3 py-1.5">
+                    <span className="min-w-0 truncate font-mono text-xs">{d.name}</span>
+                    <span className="tabular-nums text-muted-foreground">{bytes(d.bytes)}</span>
+                  </li>
+                ))}
+              </ul>
+              {dbs.length > DB_SHOWN ? (
+                <InlineFold
+                  className="mt-1"
+                  label={<span className="font-normal text-muted-foreground">{dbs.length - DB_SHOWN} database lainnya</span>}
+                >
+                  <ul className="divide-y rounded-lg border text-sm">
+                    {dbs.slice(DB_SHOWN).map((d) => (
+                      <li key={d.name} className="flex justify-between gap-3 px-3 py-1.5">
+                        <span className="min-w-0 truncate font-mono text-xs">{d.name}</span>
+                        <span className="tabular-nums text-muted-foreground">{bytes(d.bytes)}</span>
+                      </li>
+                    ))}
+                  </ul>
+                </InlineFold>
+              ) : null}
+            </div>
+          </>
+        )}
+      </FoldBody>
+    </Fold>
   )
 }
 
@@ -106,14 +140,14 @@ function BackupCard({ db }: { db: DBReport }) {
   const rt = st?.restoreTest
   if (b.error || !run) {
     return (
-      <Card className="p-5">
+      <Card className="p-4 md:p-5">
         <p className="text-sm text-crit">{b.error || 'Backup belum pernah tercatat.'}</p>
         <Note>Sumber: {b.source}</Note>
       </Card>
     )
   }
   return (
-    <Card className="grid gap-5 p-5">
+    <Card className="grid gap-5 p-4 md:p-5">
       <div className="flex flex-wrap items-center gap-2">
         <StatusDot level={run.ok ? 'ok' : 'crit'} />
         <h2 className="text-base font-semibold">Malam {run.date}</h2>
@@ -161,7 +195,12 @@ function BackupCard({ db }: { db: DBReport }) {
               {run.targets.map((t) => {
                 const repo = st?.repos?.find((r) => r.name === t.name)
                 return (
-                  <Badge key={t.name} variant={t.state === 'ok' ? 'outline' : 'crit'} title={t.message} className="h-auto max-w-full whitespace-normal py-0.5 text-left">
+                  <Badge
+                    key={t.name}
+                    variant={t.state === 'ok' ? 'outline' : 'crit'}
+                    title={t.message}
+                    className="h-auto max-w-full whitespace-normal py-0.5 text-left"
+                  >
                     {t.name} {t.state}
                     {t.snapshot ? ` · ${t.snapshot}` : ''}
                     {repo?.bytes ? ` · ${bytes(repo.bytes)} / ${bytes(repo.quotaBytes)}` : ''}
@@ -177,7 +216,8 @@ function BackupCard({ db }: { db: DBReport }) {
             ) : (
               <div className="grid gap-1">
                 <span>
-                  <span className={rt.ok ? '' : 'font-medium text-crit'}>{rt.ok ? 'lolos' : 'GAGAL'}</span> · {at(rt.at)} ({relTime(rt.at)}) · dari {rt.source}
+                  <span className={rt.ok ? '' : 'font-medium text-crit'}>{rt.ok ? 'lolos' : 'GAGAL'}</span> · {at(rt.at)} ({relTime(rt.at)}) · dari{' '}
+                  {rt.source}
                 </span>
                 <ul className="text-xs text-muted-foreground">
                   {rt.items.map((it) => (
@@ -194,9 +234,8 @@ function BackupCard({ db }: { db: DBReport }) {
       />
 
       {st?.history?.length ? (
-        <details>
-          <summary className="cursor-pointer text-sm font-medium">Riwayat {st.history.length} malam</summary>
-          <ul className="mt-2 divide-y rounded-lg border text-sm">
+        <InlineFold label={`Riwayat ${st.history.length} malam`}>
+          <ul className="divide-y rounded-lg border text-sm">
             {st.history.map((h) => (
               <li key={h.date} className="flex flex-wrap items-center gap-x-3 gap-y-0.5 px-3 py-1.5">
                 <StatusDot level={h.ok ? 'ok' : 'crit'} />
@@ -212,7 +251,7 @@ function BackupCard({ db }: { db: DBReport }) {
               </li>
             ))}
           </ul>
-        </details>
+        </InlineFold>
       ) : null}
     </Card>
   )
@@ -225,10 +264,10 @@ export function SecDB() {
     return (
       <>
         <SectionHead title="Database & backup" />
-        <Card className="p-5">
+        <Card className="p-4 md:p-5">
           <Note>
-            Belum ada cache database. Datanya ditulis issboard-db.timer (root, tiap menit) ke /var/cache/issboard/db.json; issboard
-            sendiri tidak pernah menjalankan perintah di container.
+            Belum ada cache database. Datanya ditulis issboard-db.timer (root, tiap menit) ke /var/cache/issboard/db.json; issboard sendiri tidak
+            pernah menjalankan perintah di container.
           </Note>
         </Card>
       </>
@@ -241,8 +280,8 @@ export function SecDB() {
   return (
     <>
       <SectionHead title="Database & backup">
-        Semua container Postgres yang ditemukan lewat Docker, dan backup malam yang ditulis skrip host. Data dari cache yang
-        diperbarui tiap menit ({db.stale ? <span className="font-medium text-warn">basi, {relTime(db.written_at)}</span> : relTime(db.written_at)}
+        Semua container Postgres yang ditemukan lewat Docker, dan backup malam yang ditulis skrip host. Data dari cache yang diperbarui tiap menit (
+        {db.stale ? <span className="font-medium text-warn">basi, {relTime(db.written_at)}</span> : relTime(db.written_at)}
         ); hanya baca.
       </SectionHead>
 
@@ -251,19 +290,19 @@ export function SecDB() {
       {db.backup.lib_error ? <p className="mt-2 text-sm text-warn">{db.backup.lib_error}</p> : null}
       {orphans.length ? (
         <p className="mt-2 text-sm text-warn">
-          Daftar backup (PG_STACKS) masih memuat {orphans.map((o) => `${o.name} → ${o.container}`).join(', ')}, padahal container-nya
-          tidak ada. Hapus dari backup-lib.sh di host supaya backup malam tidak gagal.
+          Daftar backup (PG_STACKS) masih memuat {orphans.map((o) => `${o.name} → ${o.container}`).join(', ')}, padahal container-nya tidak ada. Hapus
+          dari backup-lib.sh di host supaya backup malam tidak gagal.
         </p>
       ) : null}
 
       <h2 className="mb-3 mt-8 text-lg font-semibold tracking-tight">Container Postgres</h2>
       {db.error ? <p className="mb-3 text-sm text-warn">{db.error}</p> : null}
       {!cs.length ? (
-        <Card className="p-5">
+        <Card className="p-4 md:p-5">
           <Note>Tidak ada container Postgres ditemukan.</Note>
         </Card>
       ) : (
-        <div className="grid gap-4 lg:grid-cols-2">
+        <div className="grid items-start gap-2 lg:grid-cols-2 lg:gap-4">
           {cs.map((c) => (
             <ContainerCard key={c.name} c={c} newest={newest} listed={listed.has(c.name)} hasList={!!db.backup.pg_stacks} />
           ))}

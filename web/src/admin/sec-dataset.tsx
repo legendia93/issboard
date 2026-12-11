@@ -6,7 +6,7 @@ import { getJSON } from '@/lib/api'
 import { bytes, cn, relTime } from '@/lib/format'
 import type { DatasetDetail } from '@/lib/types'
 import { useAdmin } from './ctx'
-import { ActBtn, Note, SectionHead, SubmitBtn } from './ui'
+import { ActBtn, Fold, InlineFold, Note, SectionHead, SubmitBtn } from './ui'
 
 const SNAP_MAX = 50
 
@@ -49,7 +49,7 @@ export function SecDatasets() {
         Pilih dataset untuk melihat properti dan snapshot-nya, membuat snapshot, mengubah properti, atau membuat dataset anak.
       </SectionHead>
       {!ds.length ? (
-        <Card className="p-5">
+        <Card className="p-4 md:p-5">
           <Note>Tidak ada dataset.</Note>
         </Card>
       ) : (
@@ -74,10 +74,7 @@ export function SecDatasets() {
                   type="button"
                   aria-current={d.name === cur ? 'true' : undefined}
                   onClick={() => setSel(d.name)}
-                  className={cn(
-                    'grid w-full gap-0.5 rounded-md px-3 py-2 text-left hover:bg-accent',
-                    d.name === cur && 'bg-accent',
-                  )}
+                  className={cn('grid w-full gap-0.5 rounded-md px-3 py-2 text-left hover:bg-accent', d.name === cur && 'bg-accent')}
                 >
                   <span className="truncate font-mono text-sm font-medium">{d.name}</span>
                   <span className="truncate text-xs text-muted-foreground">
@@ -90,11 +87,11 @@ export function SecDatasets() {
           </Card>
 
           <div className="grid min-w-0 gap-4">
-            <Card className="p-5">
+            <Card className="p-4 md:p-5">
               <h2 className="break-all font-mono text-base font-semibold">{cur}</h2>
               <Detail det={det} cur={cur} run={run} />
             </Card>
-            <div className="grid gap-4 xl:grid-cols-2">
+            <div className="grid items-start gap-2 xl:grid-cols-2 xl:gap-4">
               <SnapForm ds={cur} run={run} />
               <PropForm ds={cur} det={det} run={run} />
               <ChildForm ds={cur} det={det} run={run} />
@@ -117,19 +114,21 @@ function Detail({ det, cur, run }: { det: DatasetDetail | null; cur: string; run
       {(det.errors || []).map((e) => (
         <Note key={e}>{e}</Note>
       ))}
-      <dl className="grid grid-cols-[minmax(0,9rem)_1fr] gap-x-4 gap-y-1.5 text-sm">
-        {(det.props || []).map((p) => (
-          <div key={p.name} className="contents">
-            <dt className="font-mono text-sm text-muted-foreground">{p.name}</dt>
-            <dd className="min-w-0 break-words">
-              {p.value}
-              {p.source && p.source !== 'local' ? (
-                <span className="text-muted-foreground"> · {p.source.replace('inherited from', 'warisan')}</span>
-              ) : null}
-            </dd>
-          </div>
-        ))}
-      </dl>
+      <InlineFold label={`Properti (${(det.props || []).length})`}>
+        <dl className="grid grid-cols-[minmax(0,7rem)_1fr] gap-x-3 gap-y-1.5 text-sm sm:grid-cols-[minmax(0,9rem)_1fr] sm:gap-x-4">
+          {(det.props || []).map((p) => (
+            <div key={p.name} className="contents">
+              <dt className="font-mono text-sm text-muted-foreground">{p.name}</dt>
+              <dd className="min-w-0 break-words">
+                {p.value}
+                {p.source && p.source !== 'local' ? (
+                  <span className="text-muted-foreground"> · {p.source.replace('inherited from', 'warisan')}</span>
+                ) : null}
+              </dd>
+            </div>
+          ))}
+        </dl>
+      </InlineFold>
 
       <div>
         <h3 className="mb-2 text-sm font-semibold">Snapshot ({snaps.length})</h3>
@@ -143,10 +142,10 @@ function Detail({ det, cur, run }: { det: DatasetDetail | null; cur: string; run
               const manual = label.startsWith('issboard_')
               const k = 'snapshot.destroy ' + sn.name
               return (
-                <li key={sn.name} className="grid gap-2 px-4 py-3 sm:grid-cols-[minmax(0,1fr)_auto] sm:items-center">
+                <li key={sn.name} className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-3 px-3 py-2.5 sm:px-4">
                   <div className="min-w-0">
-                    <p className="flex flex-wrap items-center gap-2">
-                      <span className="break-all font-mono text-sm">{label}</span>
+                    <p className="flex flex-wrap items-center gap-x-2 gap-y-1" title={label}>
+                      <span className="text-sm font-medium tabular-nums">{snapLabel(label)}</span>
                       <Badge>{sanoid ? 'sanoid' : manual ? 'manual' : 'lain'}</Badge>
                     </p>
                     <p className="text-xs text-muted-foreground">
@@ -154,25 +153,30 @@ function Detail({ det, cur, run }: { det: DatasetDetail | null; cur: string; run
                     </p>
                   </div>
                   <div>
-                  <ActBtn
-                    root
-                    danger
-                    label="Hapus"
-                    k={k}
-                    onClick={() =>
-                      run(k, 'api/v1/snapshots/destroy', { snapshot: sn.name }, {
-                        title: 'Hapus snapshot?',
-                        text:
-                          `${sn.name} dihapus, membebaskan sekitar ${bytes(sn.used_bytes)}. Titik pulih ini hilang dan tidak ada undo. ` +
-                          (sanoid
-                            ? 'Ini buatan sanoid — sanoid membuat yang baru sesuai jadwal, tapi yang ini tidak kembali.'
-                            : 'Snapshot yang bukan buatan sanoid TIDAK dipangkas otomatis; menghapusnya memang harus manual.'),
-                        typeName: label,
-                        okLabel: 'Hapus snapshot',
-                        danger: true,
-                      })
-                    }
-                  />
+                    <ActBtn
+                      root
+                      danger
+                      label="Hapus"
+                      k={k}
+                      onClick={() =>
+                        run(
+                          k,
+                          'api/v1/snapshots/destroy',
+                          { snapshot: sn.name },
+                          {
+                            title: 'Hapus snapshot?',
+                            text:
+                              `${sn.name} dihapus, membebaskan sekitar ${bytes(sn.used_bytes)}. Titik pulih ini hilang dan tidak ada undo. ` +
+                              (sanoid
+                                ? 'Ini buatan sanoid — sanoid membuat yang baru sesuai jadwal, tapi yang ini tidak kembali.'
+                                : 'Snapshot yang bukan buatan sanoid TIDAK dipangkas otomatis; menghapusnya memang harus manual.'),
+                            typeName: label,
+                            okLabel: 'Hapus snapshot',
+                            danger: true,
+                          },
+                        )
+                      }
+                    />
                   </div>
                 </li>
               )
@@ -193,20 +197,21 @@ interface FormProps {
 }
 
 function FormCard({ title, onSubmit, children }: { title: string; onSubmit: () => void; children: React.ReactNode }) {
+  // Dilipat: dipakai sesekali, dan tiga form terbuka membuat halaman ini
+  // tiga layar panjangnya di HP.
   return (
-    <Card className="p-5">
+    <Fold title={title}>
       <form
         noValidate
-        className="grid gap-4"
+        className="grid gap-4 p-4 md:p-5"
         onSubmit={(e) => {
           e.preventDefault()
           onSubmit()
         }}
       >
-        <h3 className="text-base font-semibold">{title}</h3>
         {children}
       </form>
-    </Card>
+    </Fold>
   )
 }
 
@@ -217,13 +222,18 @@ function SnapForm({ ds, run }: FormProps) {
     <FormCard
       title="Buat snapshot"
       onSubmit={async () => {
-        const ok = await run('snap-form', 'api/v1/snapshots', { dataset: ds, tag: tag.trim(), recursive: rec }, {
-          title: `Buat snapshot ${ds}?`,
-          text:
-            `Membuat snapshot ${ds}${rec ? ' beserta semua anaknya' : ''}. Awalnya tidak memakan ruang; ruangnya tumbuh seiring data berubah. ` +
-            'Snapshot manual TIDAK dipangkas sanoid — hapus sendiri kalau sudah tidak perlu.',
-          okLabel: 'Buat snapshot',
-        })
+        const ok = await run(
+          'snap-form',
+          'api/v1/snapshots',
+          { dataset: ds, tag: tag.trim(), recursive: rec },
+          {
+            title: `Buat snapshot ${ds}?`,
+            text:
+              `Membuat snapshot ${ds}${rec ? ' beserta semua anaknya' : ''}. Awalnya tidak memakan ruang; ruangnya tumbuh seiring data berubah. ` +
+              'Snapshot manual TIDAK dipangkas sanoid — hapus sendiri kalau sudah tidak perlu.',
+            okLabel: 'Buat snapshot',
+          },
+        )
         if (ok) setTag('')
       }}
     >
@@ -253,14 +263,19 @@ function PropForm({ ds, det, run }: FormProps & { det: DatasetDetail | null }) {
       title="Ubah properti"
       onSubmit={() => {
         const v = value.trim()
-        void run('prop-form', 'api/v1/datasets/props', { dataset: ds, prop: sp.name, value: v }, {
-          title: `Ubah ${sp.name}?`,
-          text:
-            `${ds}: ${sp.name} = ${v}. ${sp.help}.` +
-            (sp.name.includes('quota') && v !== 'none' ? ' Kalau batasnya di bawah pemakaian sekarang, tulisan baru akan GAGAL.' : '') +
-            (sp.name === 'readonly' && v === 'on' ? ' Container yang menulis ke dataset ini akan mulai error.' : ''),
-          okLabel: 'Terapkan properti',
-        })
+        void run(
+          'prop-form',
+          'api/v1/datasets/props',
+          { dataset: ds, prop: sp.name, value: v },
+          {
+            title: `Ubah ${sp.name}?`,
+            text:
+              `${ds}: ${sp.name} = ${v}. ${sp.help}.` +
+              (sp.name.includes('quota') && v !== 'none' ? ' Kalau batasnya di bawah pemakaian sekarang, tulisan baru akan GAGAL.' : '') +
+              (sp.name === 'readonly' && v === 'on' ? ' Container yang menulis ke dataset ini akan mulai error.' : ''),
+            okLabel: 'Terapkan properti',
+          },
+        )
       }}
     >
       <Field label="Properti" htmlFor="prop-name">
@@ -318,14 +333,23 @@ function ChildForm({ ds, det, run }: FormProps & { det: DatasetDetail | null }) 
         const props: Record<string, string> = {}
         if (comp) props.compression = comp
         if (quota.trim()) props.quota = quota.trim()
-        const ok = await run('child-form', 'api/v1/datasets', { parent: ds, name: name.trim(), props }, {
-          title: 'Buat dataset?',
-          text:
-            `Membuat ${ds}/${name.trim()}` +
-            (Object.keys(props).length ? ` (${Object.entries(props).map(([k, v]) => k + '=' + v).join(', ')})` : '') +
-            '. Dataset baru TIDAK otomatis masuk kebijakan snapshot — lihat bagian Sanoid sesudahnya.',
-          okLabel: 'Buat dataset',
-        })
+        const ok = await run(
+          'child-form',
+          'api/v1/datasets',
+          { parent: ds, name: name.trim(), props },
+          {
+            title: 'Buat dataset?',
+            text:
+              `Membuat ${ds}/${name.trim()}` +
+              (Object.keys(props).length
+                ? ` (${Object.entries(props)
+                    .map(([k, v]) => k + '=' + v)
+                    .join(', ')})`
+                : '') +
+              '. Dataset baru TIDAK otomatis masuk kebijakan snapshot — lihat bagian Sanoid sesudahnya.',
+            okLabel: 'Buat dataset',
+          },
+        )
         if (ok) {
           setName('')
           setQuota('')
@@ -369,4 +393,12 @@ function ChildForm({ ds, det, run }: FormProps & { det: DatasetDetail | null }) 
       <SubmitBtn label="Buat dataset" k="child-form" />
     </FormCard>
   )
+}
+
+/* autosnap_2026-12-11_18:34:00_hourly → "2026-12-11 18:34 · hourly";
+   issboard_2026-08-14_10:00:00_migrasi → "2026-08-14 10:00 · migrasi".
+   Nama lengkapnya tetap di title dan di dialog hapus. */
+function snapLabel(label: string) {
+  const m = /^(?:autosnap|issboard)_(\d{4}-\d\d-\d\d)_(\d\d:\d\d):\d\d_?(.*)$/.exec(label)
+  return m ? `${m[1]} ${m[2]}${m[3] ? ' · ' + m[3] : ''}` : label
 }

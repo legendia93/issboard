@@ -22,6 +22,10 @@ type Container struct {
 	State  string `json:"state"`
 	Status string `json:"status"`
 	Health string `json:"health,omitempty"`
+	// Project: stack compose (label com.docker.compose.project); kosong untuk
+	// container yang dibuat tanpa compose. Halaman kelola mengelompokkan per
+	// stack — 20 container dalam satu daftar datar terlalu panjang di HP.
+	Project string `json:"project,omitempty"`
 	// Networks kosong pada container yang jalan adalah jebakan yang pernah
 	// menyebabkan monitoring buta 5 jam: container hidup tapi tak terjangkau.
 	Networks []string `json:"networks"`
@@ -65,11 +69,12 @@ func CollectContainers(ctx context.Context, socket string) ([]Container, error) 
 // sering mengejutkan — network kosong, port 0.0.0.0, status ber-embel-embel.
 func parseContainers(r io.Reader) ([]Container, error) {
 	var raw []struct {
-		ID     string   `json:"Id"`
-		Names  []string `json:"Names"`
-		Image  string   `json:"Image"`
-		State  string   `json:"State"`
-		Status string   `json:"Status"`
+		ID     string            `json:"Id"`
+		Names  []string          `json:"Names"`
+		Image  string            `json:"Image"`
+		State  string            `json:"State"`
+		Status string            `json:"Status"`
+		Labels map[string]string `json:"Labels"`
 		Ports  []struct {
 			IP          string `json:"IP"`
 			PrivatePort int    `json:"PrivatePort"`
@@ -86,7 +91,8 @@ func parseContainers(r io.Reader) ([]Container, error) {
 
 	out := make([]Container, 0, len(raw))
 	for _, r := range raw {
-		c := Container{ID: r.ID, Image: r.Image, State: r.State, Status: r.Status}
+		c := Container{ID: r.ID, Image: r.Image, State: r.State, Status: r.Status,
+			Project: r.Labels["com.docker.compose.project"]}
 		c.Health = healthFromStatus(r.Status)
 		if len(r.Names) > 0 {
 			c.Name = strings.TrimPrefix(r.Names[0], "/")

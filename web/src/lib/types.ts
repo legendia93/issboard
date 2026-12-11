@@ -75,6 +75,8 @@ export interface Container {
   state: string
   status: string
   health?: string
+  /** stack compose; kosong = dibuat tanpa compose */
+  project?: string
   networks?: string[]
   published_ports?: string[]
 }

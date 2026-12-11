@@ -132,7 +132,7 @@ function NotifyForm({ s, reload }: { s: Settings; reload: () => Promise<void> })
   }
 
   return (
-    <Card className="p-5">
+    <Card className="p-4 md:p-5">
       <form
         className="grid gap-5"
         autoComplete="off"
@@ -262,7 +262,7 @@ function AppForm({ s, reload }: { s: Settings; reload: () => Promise<void> }) {
   }
 
   return (
-    <Card className="p-5">
+    <Card className="p-4 md:p-5">
       <form
         className="grid gap-5"
         onSubmit={(e) => {
