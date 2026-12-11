@@ -26,6 +26,7 @@ var mutasi = []struct{ path, body string }{
 	{"/api/v1/snapshots/destroy", `{"snapshot":"pool-cepat/app@issboard_x"}`},
 	{"/api/v1/datasets", `{"parent":"pool-cepat","name":"baru","props":{"compression":"zstd"}}`},
 	{"/api/v1/datasets/props", `{"dataset":"pool-cepat/app","prop":"atime","value":"off"}`},
+	{"/api/v1/datasets/destroy", `{"dataset":"pool-cepat/media"}`},
 	{"/api/v1/sanoid/run", ""},
 	{"/api/v1/settings/notify", `{"values":{"ISSBOARD_TELEGRAM_CHAT_ID":"-100123"}}`},
 	{"/api/v1/settings/notify/test", ""},
@@ -102,6 +103,9 @@ func TestAksiDenganSesiDemo(t *testing.T) {
 		{"/api/v1/datasets", `{"parent":"pool-cepat","name":"../x"}`},
 		{"/api/v1/datasets", `{"parent":"pool-cepat","name":"x","props":{"mountpoint":"/"}}`},
 		{"/api/v1/datasets/props", `{"dataset":"pool-cepat/app","prop":"mountpoint","value":"/"}`},
+		{"/api/v1/datasets/destroy", `{"dataset":"pool-cepat"}`},         // akar pool
+		{"/api/v1/datasets/destroy", `{"dataset":"pool-cepat/app"}`},     // punya anak (unggahan)
+		{"/api/v1/datasets/destroy", `{"dataset":"pool-cepat/tak-ada"}`}, // tidak ada
 		{"/api/v1/settings/notify", `{"values":{"ISSBOARD_TELEGRAM_CHAT_ID":"-1\nLD_PRELOAD=x"}}`},
 		{"/api/v1/settings/notify", `{"values":{"PATH":"/tmp"}}`},
 		{"/api/v1/settings/app", `{"values":{"history_file":"/tmp/x"}}`},

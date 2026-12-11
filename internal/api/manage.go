@@ -348,6 +348,61 @@ func (s *Server) actDSSet(r *http.Request, actor string) (string, error) {
 	return s.helper(r, ops.Request{Action: ops.DSSet, Target: b.Dataset, Prop: b.Prop, PropValue: b.Value, Actor: actor})
 }
 
+// actDSDestroy: hapus satu dataset daun. issboard menyaring yang bisa ia lihat
+// sendiri (anak, akar pool, dipakai container); helper memeriksa ulang anak &
+// akar dengan daftarnya sendiri, karena helper tidak mempercayai issboard.
+func (s *Server) actDSDestroy(r *http.Request, actor string) (string, error) {
+	var b struct {
+		Dataset string `json:"dataset"`
+	}
+	if err := decode(r, &b); err != nil {
+		return "", err
+	}
+	if err := s.knownDataset(r, b.Dataset); err != nil {
+		return "", err
+	}
+	if !strings.Contains(b.Dataset, "/") {
+		return "", bad("%s adalah akar pool — tidak bisa dihapus dari dashboard", b.Dataset)
+	}
+	if s.conf().Demo {
+		for _, d := range collector.DemoSnapshot().Datasets {
+			if strings.HasPrefix(d.Name, b.Dataset+"/") {
+				return "", bad("%s punya dataset anak — hapus anaknya dulu", b.Dataset)
+			}
+		}
+		return demoOut(ops.DSDestroy, b.Dataset), nil
+	}
+	names, err := ops.DatasetNames(r.Context())
+	if err != nil {
+		return "", err
+	}
+	var kids []string
+	for _, n := range names {
+		if strings.HasPrefix(n, b.Dataset+"/") {
+			kids = append(kids, n)
+		}
+	}
+	if len(kids) > 0 {
+		return "", bad("%s punya %d dataset anak (%s) — hapus anaknya dulu", b.Dataset, len(kids), strings.Join(kids, ", "))
+	}
+	// Dipakai container (bind mount di bawah mountpoint-nya) = tolak. Docker
+	// yang tidak terjangkau juga tolak: tidak bisa memastikan berarti tidak aman.
+	if mp, err := ops.Mountpoint(r.Context(), b.Dataset); err == nil && strings.HasPrefix(mp, "/") {
+		cs, err := collector.CollectContainers(r.Context(), s.conf().DockerSocket)
+		if err != nil {
+			return "", fmt.Errorf("tidak bisa memeriksa container yang memakai dataset ini: %w", err)
+		}
+		for _, c := range cs {
+			for _, m := range c.Mounts {
+				if m == mp || strings.HasPrefix(m, strings.TrimSuffix(mp, "/")+"/") {
+					return "", bad("masih dipakai container %s (%s) — hentikan & hapus container itu dulu", c.Name, m)
+				}
+			}
+		}
+	}
+	return s.helper(r, ops.Request{Action: ops.DSDestroy, Target: b.Dataset, Actor: actor})
+}
+
 func (s *Server) actSanoid(r *http.Request, actor string) (string, error) {
 	if s.conf().Demo {
 		return demoOut(ops.SanoidRun, ""), nil

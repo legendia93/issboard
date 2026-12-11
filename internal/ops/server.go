@@ -139,6 +139,9 @@ func (e *Executor) handle(ctx context.Context, req Request) (string, error) {
 	case DSCreate:
 		return e.createDataset(ctx, req)
 
+	case DSDestroy:
+		return e.destroyDataset(ctx, req.Target)
+
 	case DSSet:
 		ds, err := e.dataset(ctx, req.Target)
 		if err != nil {
@@ -269,6 +272,57 @@ func (e *Executor) createDataset(ctx context.Context, req Request) (string, erro
 		msg += " dan ter-mount"
 	}
 	return msg, nil
+}
+
+// destroyDataset menghapus SATU dataset beserta snapshot-nya.
+//
+// Pagar yang diperiksa helper sendiri (tidak mempercayai issboard):
+//   - nama persis ada di `zfs list` (daftar-putih, seperti aksi lain);
+//   - bukan akar pool — itu urusan `zpool destroy`, bukan dashboard;
+//   - tidak punya dataset anak. Tanpa ini `-r` akan menghapus seluruh cabang
+//     diam-diam; orang harus menghapus anaknya satu per satu, dengan sadar.
+//   - `-r` (bukan `-R`): hanya snapshot milik dataset ini. Snapshot yang punya
+//     clone di tempat lain membuat ZFS menolak, dan itu memang diinginkan.
+//
+// Dijalankan lewat systemd-run, sama seperti mount di createDataset: helper
+// punya namespace mount sendiri, dan unmount di sana tidak melepas mount di
+// host. Urutannya unmount dulu — kalau dataset sedang dipakai, gagal di
+// langkah itu dan belum ada yang hilang — baru destroy.
+func (e *Executor) destroyDataset(ctx context.Context, target string) (string, error) {
+	ds, err := e.dataset(ctx, target)
+	if err != nil {
+		return "", err
+	}
+	if !strings.Contains(ds, "/") {
+		return "", fmt.Errorf("%q adalah akar pool — tidak bisa dihapus dari dashboard", ds)
+	}
+	out, err := e.Run(ctx, "zfs", "list", "-H", "-o", "name", "-r", "-t", "filesystem,volume", ds)
+	if err != nil {
+		return "", err
+	}
+	if kids := len(strings.Fields(out)) - 1; kids > 0 {
+		return "", fmt.Errorf("%s punya %d dataset anak — hapus anaknya dulu", ds, kids)
+	}
+	host := func(args ...string) error {
+		_, err := e.Run(ctx, "systemd-run", append([]string{"--pipe", "--wait", "--collect", "--quiet",
+			"--unit=issboard-zfs-" + args[0] + "-" + strconv.FormatInt(e.Now().UnixNano(), 36), "zfs"}, args...)...)
+		return err
+	}
+	mounted, _ := e.Run(ctx, "zfs", "get", "-H", "-o", "value", "mounted", ds)
+	if strings.TrimSpace(mounted) == "yes" {
+		if err := host("unmount", ds); err != nil {
+			return "", fmt.Errorf("tidak bisa dilepas (masih dipakai?) — tidak ada yang dihapus: %w", err)
+		}
+	}
+	if err := host("destroy", "-r", ds); err != nil {
+		// Sudah terlepas tapi gagal dihapus: pasang lagi supaya keadaannya
+		// tidak setengah jalan.
+		if strings.TrimSpace(mounted) == "yes" {
+			_ = host("mount", ds)
+		}
+		return "", fmt.Errorf("gagal menghapus %s: %w", ds, err)
+	}
+	return "dihapus " + ds + " beserta snapshot-nya", nil
 }
 
 // device mengembalikan argumen smartctl untuk perangkat yang persis ada di

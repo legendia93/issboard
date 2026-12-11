@@ -32,6 +32,10 @@ type Container struct {
 	// PublishedPorts hanya berisi yang terikat ke alamat non-loopback, karena
 	// itulah yang menjangkau LAN dan seluruh tailnet.
 	PublishedPorts []string `json:"published_ports"`
+	// Mounts: path di host yang di-mount ke container (bind & volume). Hanya
+	// dipakai server — mis. menolak hapus dataset yang masih dipakai — dan
+	// tidak dikirim ke halaman.
+	Mounts []string `json:"-"`
 }
 
 func dockerClient(socket string, timeout time.Duration) *http.Client {
@@ -75,6 +79,9 @@ func parseContainers(r io.Reader) ([]Container, error) {
 		State  string            `json:"State"`
 		Status string            `json:"Status"`
 		Labels map[string]string `json:"Labels"`
+		Mounts []struct {
+			Source string `json:"Source"`
+		} `json:"Mounts"`
 		Ports  []struct {
 			IP          string `json:"IP"`
 			PrivatePort int    `json:"PrivatePort"`
@@ -94,6 +101,11 @@ func parseContainers(r io.Reader) ([]Container, error) {
 		c := Container{ID: r.ID, Image: r.Image, State: r.State, Status: r.Status,
 			Project: r.Labels["com.docker.compose.project"]}
 		c.Health = healthFromStatus(r.Status)
+		for _, m := range r.Mounts {
+			if m.Source != "" {
+				c.Mounts = append(c.Mounts, m.Source)
+			}
+		}
 		if len(r.Names) > 0 {
 			c.Name = strings.TrimPrefix(r.Names[0], "/")
 		}

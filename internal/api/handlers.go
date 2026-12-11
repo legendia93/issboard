@@ -90,6 +90,7 @@ func (s *Server) Routes(static http.Handler) http.Handler {
 	mux.HandleFunc("POST /api/v1/snapshots/destroy", s.mutate("snapshot.destroy", s.actSnapDestroy))
 	mux.HandleFunc("POST /api/v1/datasets", s.mutate("dataset.create", s.actDSCreate))
 	mux.HandleFunc("POST /api/v1/datasets/props", s.mutate("dataset.set", s.actDSSet))
+	mux.HandleFunc("POST /api/v1/datasets/destroy", s.mutate("dataset.destroy", s.actDSDestroy))
 	mux.HandleFunc("POST /api/v1/sanoid/run", s.mutate("sanoid.run", s.actSanoid))
 
 	mux.HandleFunc("GET /api/v1/settings", s.authed(s.handleSettings))

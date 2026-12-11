@@ -33,8 +33,19 @@ func newFake() (*fakeSys, *Executor) {
 			switch {
 			case name == "zpool" && args[0] == "list":
 				return "kolam\ncadangan\n", nil
+			case name == "zfs" && args[0] == "list" && len(args) > 2 && args[len(args)-2] == "filesystem,volume":
+				// -r <dataset>: dirinya + turunannya
+				switch args[len(args)-1] {
+				case "kolam":
+					return "kolam\nkolam/data\nkolam/data/anak\n", nil
+				case "kolam/data":
+					return "kolam/data\nkolam/data/anak\n", nil
+				}
+				return args[len(args)-1] + "\n", nil
+			case name == "zfs" && args[0] == "get" && args[len(args)-1] == "kolam/data/anak":
+				return "yes\n", nil
 			case name == "zfs" && args[0] == "list" && args[len(args)-1] == "filesystem,volume":
-				return "kolam\nkolam/data\n", nil
+				return "kolam\nkolam/data\nkolam/data/anak\n", nil
 			case name == "zfs" && args[0] == "list" && args[len(args)-1] == "snapshot":
 				return "kolam/data@lama\n", nil
 			case name == "smartctl" && args[0] == "--scan":
@@ -63,7 +74,7 @@ func newFake() (*fakeSys, *Executor) {
 func (f *fakeSys) mutations() []string {
 	var out []string
 	for _, c := range f.ran {
-		if (c[0] == "zfs" && c[1] != "list") || c[0] == "systemd-run" {
+		if (c[0] == "zfs" && c[1] != "list" && c[1] != "get") || c[0] == "systemd-run" {
 			out = append(out, strings.Join(c, " "))
 		}
 	}
@@ -499,6 +510,37 @@ func TestSettingsSet(t *testing.T) {
 	} {
 		if r := e.Handle(context.Background(), Request{Action: SettingsSet, Props: props}); r.OK {
 			t.Errorf("%v diterima", props)
+		}
+	}
+}
+
+func TestHapusDatasetHanyaDaunBukanAkar(t *testing.T) {
+	f, e := newFake()
+	r := e.Handle(context.Background(), Request{Action: DSDestroy, Target: "kolam/data/anak"})
+	if !r.OK {
+		t.Fatal(r.Error)
+	}
+	// Ter-mount: dilepas dulu di namespace host, baru dihapus — keduanya lewat
+	// systemd-run, karena unmount di namespace helper tidak melepas mount host.
+	m := f.mutations()
+	if len(m) != 2 || !strings.Contains(m[0], "--pipe --wait") || !strings.HasSuffix(m[0], "zfs unmount kolam/data/anak") ||
+		!strings.HasSuffix(m[1], "zfs destroy -r kolam/data/anak") {
+		t.Errorf("perintah: %v", m)
+	}
+
+	for _, req := range []string{
+		"kolam",             // akar pool
+		"kolam/data",        // punya anak
+		"tidak-ada/x",       // tidak ada
+		"kolam/data/anak@x", // snapshot bukan dataset
+		"-r kolam/data/anak",
+	} {
+		f.ran = nil
+		if r := e.Handle(context.Background(), Request{Action: DSDestroy, Target: req}); r.OK {
+			t.Errorf("%q diterima", req)
+		}
+		if m := f.mutations(); len(m) != 0 {
+			t.Errorf("%q sampai ke exec: %v", req, m)
 		}
 	}
 }

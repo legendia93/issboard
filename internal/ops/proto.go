@@ -41,6 +41,7 @@ const (
 	SnapDestroy = "snap.destroy"
 	DSCreate    = "ds.create"
 	DSSet       = "ds.set"
+	DSDestroy   = "ds.destroy"
 	SanoidRun   = "sanoid.run"
 
 	NotifyStatus = "notify.status"

@@ -158,6 +158,12 @@ func DatasetNames(ctx context.Context) ([]string, error) {
 	return strings.Fields(out), nil
 }
 
+// Mountpoint dataset ("none"/"legacy"/"-" bila tidak di-mount ke path).
+func Mountpoint(ctx context.Context, dataset string) (string, error) {
+	out, err := runOut(ctx, "zfs", "get", "-H", "-o", "value", "mountpoint", dataset)
+	return strings.TrimSpace(out), err
+}
+
 func ListSnapshots(ctx context.Context, dataset string) ([]Snapshot, error) {
 	out, err := runOut(ctx, "zfs", "list", "-Hp", "-t", "snapshot", "-d", "1",
 		"-o", "name,used,referenced,creation", "-s", "creation", dataset)

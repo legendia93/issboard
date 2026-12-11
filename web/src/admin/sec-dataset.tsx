@@ -11,7 +11,7 @@ import { findingsFor, worstLevel } from '@/lib/findings'
 import { RANK } from '@/lib/sections'
 import type { Dataset, DatasetDetail, Finding, Level } from '@/lib/types'
 import { useAdmin } from './ctx'
-import { ActBtn, Fold, InlineFold, Note, SectionHead, SubmitBtn } from './ui'
+import { ActBtn, BtnRow, Fold, InlineFold, Note, SectionHead, SubmitBtn } from './ui'
 
 const SNAP_MAX = 50
 
@@ -185,7 +185,9 @@ export function SecDatasets() {
                     }}
                   >
                     {r.d.name}
-                    <span className={cn('font-sans tabular-nums', on ? 'opacity-80' : 'text-muted-foreground')}>{r.d.virtual ? '' : bytes(r.d.used_bytes)}</span>
+                    <span className={cn('font-sans tabular-nums', on ? 'opacity-80' : 'text-muted-foreground')}>
+                      {r.d.virtual ? '' : bytes(r.d.used_bytes)}
+                    </span>
                     {r.sub ? <StatusDot level={r.sub} /> : null}
                   </Button>
                 )
@@ -273,6 +275,7 @@ export function SecDatasets() {
                 <SnapForm key={'s' + cur} ds={cur} run={run} />
                 <PropForm key={'p' + cur} ds={cur} det={det} run={run} />
                 <ChildForm key={'c' + cur} ds={cur} det={det} run={run} />
+                <DestroyForm key={'d' + cur} d={curDs} kids={kids.length} run={run} />
               </div>
             </>
           )}
@@ -642,4 +645,61 @@ function ChildForm({ ds, det, run }: FormProps & { det: DatasetDetail | null }) 
 function snapLabel(label: string) {
   const m = /^(?:autosnap|issboard)_(\d{4}-\d\d-\d\d)_(\d\d:\d\d):\d\d_?(.*)$/.exec(label)
   return m ? `${m[1]} ${m[2]}${m[3] ? ' · ' + m[3] : ''}` : label
+}
+
+/* Hapus dataset: hanya daun (tanpa anak), bukan akar pool, tidak dipakai
+   container — issboard dan helper sama-sama memeriksa. Konfirmasi mengetik
+   nama lengkap, seperti hapus container. */
+function DestroyForm({ d, kids, run }: { d?: Dataset; kids: number; run: Run }) {
+  if (!d) return null
+  const root = !d.name.includes('/')
+  const parent = d.name.slice(0, d.name.lastIndexOf('/'))
+  const k = 'dataset.destroy ' + d.name
+  const explicit = d.snap_policy?.section === d.name
+  return (
+    <Fold title={<span className="text-crit">Hapus dataset</span>}>
+      <div className="grid gap-3 p-4 md:p-5">
+        {root ? (
+          <Note>Ini akar pool — tidak bisa dihapus dari dashboard.</Note>
+        ) : kids ? (
+          <Note>
+            Dataset ini punya {kids} dataset anak. Hapus anak-anaknya dulu satu per satu, supaya tidak ada cabang yang ikut terhapus tanpa disadari.
+          </Note>
+        ) : (
+          <>
+            <Note>
+              Menghapus {d.name} beserta {d.snapshot_count} snapshot-nya ({bytes(d.used_bytes)}). Ditolak kalau masih dipakai container. Tidak ada
+              undo.
+            </Note>
+            <BtnRow>
+              <ActBtn
+                root
+                danger
+                label="Hapus dataset"
+                k={k}
+                onClick={async () => {
+                  const ok = await run(
+                    k,
+                    'api/v1/datasets/destroy',
+                    { dataset: d.name },
+                    {
+                      title: `Hapus dataset ${d.name}?`,
+                      text:
+                        `Seluruh isi ${d.name} (${bytes(d.used_bytes)}) dan ${d.snapshot_count} snapshot-nya dihapus permanen — snapshot ikut hilang, jadi tidak ada titik pulih di mesin ini. ` +
+                        'Backup di luar mesin (kalau dataset ini ikut) tidak tersentuh.' +
+                        (explicit ? ` Setelah ini hapus juga bagian [${d.name}] di sanoid.conf.` : ''),
+                      typeName: d.name,
+                      okLabel: 'Hapus dataset',
+                      danger: true,
+                    },
+                  )
+                  if (ok) go(parent)
+                }}
+              />
+            </BtnRow>
+          </>
+        )}
+      </div>
+    </Fold>
+  )
 }
