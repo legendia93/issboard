@@ -99,7 +99,7 @@ Satu bentuk untuk semua app, supaya issboard tidak tahu detail tiap app.
 | Langkah | Isi | Status |
 |---|---|---|
 | **9A** | Revamp UI: Vite + React + Tailwind + shadcn di `web/`, hasil build di-embed. Fitur sama dengan sekarang (dashboard, kelola, login, pengaturan). Lolos 375px & 1280px. Mode demo tetap jalan. | ✅ terpasang 11 Des 2026 (`+33`), tata letak dirombak lagi hari yang sama (`+40`) — lihat "Hasil 9A" |
-| **9B** | Kontrak `/api/ops/summary` + token. Dipasang di app pertama dulu, lalu app lain. issboard: config daftar app (id, url loopback, token), kartu app + daftar yang perlu ditindak + tautan ke master. | 🟡 terpasang untuk Panoto (`+42`) dan aksflow (11 Des 2026); ngiri menyusul, lookna tidak — lihat "Hasil 9B" |
+| **9B** | Kontrak `/api/ops/summary` + token. Dipasang di app pertama dulu, lalu app lain. issboard: config daftar app (id, url loopback, token), kartu app + daftar yang perlu ditindak + tautan ke master. | ✅ terpasang 11 Des 2026: Panoto (`+42`), aksflow, ngiri; lookna tanpa kartu — lihat "Hasil 9B" |
 | **9C** | Backup & database **semua container Postgres** di issboard (lihat bagian "Database & backup semua container"): cache dari timer host, status backup dipindah ke folder netral, container tanpa backup = merah. Lalu hapus halaman backup/DB dari master app. | ⬜ |
 | **9D** | `issboard-agent` ikut memanggil `/api/ops/summary`: app tidak menjawab / `crit` / `todo` baru → notifikasi (Telegram), dengan aturan ulang yang sama dengan alert host. | ⬜ |
 | **9E** | Publikasi lewat Cloudflare Tunnel (tanpa Access): lihat terbuka, kelola & rincian app wajib login; `CF-Connecting-IP` untuk rate limit dari alamat tunnel saja; issboard bisa dijangkau `cloudflared` tanpa membuka loopback ke jaringan lain; Tailscale tetap. | ⬜ |
@@ -250,8 +250,19 @@ utama** (warna tetap).
   200 (±10 ms); dashboard 375×667 & 1280×800 tanpa galat konsol/overflow, grid
   selesai di 848px (HP) dan 854px (1280) — dua app di baris yang sama, tinggi tidak
   bertambah di desktop.
-- **ngiri** menyusul dengan kontrak yang sama. **lookna tidak dapat kartu**
-  (pemilik, 11 Des 2026).
+- **App ketiga (ngiri, 11 Des 2026):** isi **sengaja sempit** atas arahan pemilik —
+  app itu platform UMKM, jadi kartu master hanya memuat yang cuma bisa ditindak admin
+  platform dan berhenti jalan bila didiamkan: cek WA gateway (terputus, atau OTP tidak
+  lewat WA = merah) dan kurir menunggu verifikasi (kuning). Pesanan & toko tidak masuk
+  (urusan toko). Port baru `127.0.0.1` saja. Terbukti di host: 401 / 404 tunnel /
+  200 (±30 ms).
+- **lookna tidak dapat kartu** (pemilik, 11 Des 2026).
+- **Pelajaran isi kartu:** ukurannya "hanya admin yang bisa menindak, dan sesuatu
+  berhenti jalan bila didiamkan" — bukan meniru dasbor master app. Kartu yang hampir
+  selalu "sehat" itu memang tujuannya.
+- **Terbukti dengan tiga app:** `/api/v1/apps` Panoto 32 ms, aksflow 7 ms, ngiri 19 ms.
+  1280×800: tiga kartu satu baris, grid tetap selesai di 854px; 375×667: 889px. Tanpa
+  galat konsol/overflow. Tampilan setelah masuk belum dicek (butuh sandi operator).
 
 ## Pertanyaan terbuka
 
