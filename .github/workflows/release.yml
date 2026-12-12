@@ -17,6 +17,10 @@ permissions:
 jobs:
   release:
     runs-on: ubuntu-latest
+    env:
+      # Kunci rahasia repo apt (armored). Tanpa secret ini langkah apt dilewati;
+      # cara membuatnya: docs/plan/04-distribusi.md → "Repo apt".
+      APT_GPG_KEY: ${{ secrets.APT_GPG_KEY }}
     steps:
       - uses: actions/checkout@v4
         with:
@@ -48,3 +52,29 @@ jobs:
           gh release create "$GITHUB_REF_NAME" $pre --verify-tag --generate-notes \
             --title "issboard ${GITHUB_REF_NAME#v}" \
             dist/*.deb dist/*.tar.gz dist/get.sh dist/SHA256SUMS
+
+      # Repo apt bertanda tangan di GitHub Pages (cabang gh-pages). Cabangnya
+      # ditulis ulang tiap rilis sebagai satu commit (tanpa riwayat), supaya
+      # repo git tidak membengkak oleh .deb lama. Prarilis tidak masuk.
+      - name: apt repo
+        if: env.APT_GPG_KEY != '' && !contains(github.ref_name, '-')
+        run: |
+          sudo apt-get install -y -qq dpkg-dev apt-utils >/dev/null
+          printf '%s\n' "$APT_GPG_KEY" | gpg --batch --import
+          APT_KEY_ID=$(gpg --batch --with-colons --list-secret-keys | awk -F: '/^fpr:/ {print $10; exit}')
+          export APT_KEY_ID
+          if git fetch -q origin gh-pages; then
+            git worktree add -q site FETCH_HEAD
+          else
+            mkdir site
+          fi
+          ./packaging/apt-repo.sh site dist/*.deb
+          cd site
+          rm -rf .git
+          git init -q -b gh-pages
+          git add -A
+          git -c user.name="github-actions[bot]" -c user.email="41898282+github-actions[bot]@users.noreply.github.com" \
+            commit -q -m "apt: issboard ${GITHUB_REF_NAME#v}"
+          git push -q -f "https://x-access-token:${GH_TOKEN}@github.com/${GITHUB_REPOSITORY}.git" gh-pages
+        env:
+          GH_TOKEN: ${{ github.token }}

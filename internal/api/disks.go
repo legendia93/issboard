@@ -13,6 +13,10 @@ type disksResponse struct {
 	ZFS   bool   `json:"zfs"`
 	Error string `json:"error,omitempty"`
 	Demo  bool   `json:"demo,omitempty"`
+	// SecureBoot "on"/"off"/""; SignedZFS: modul ZFS distro sudah
+	// ditandatangani (Ubuntu). on + !signed = peringatan sebelum memasang.
+	SecureBoot string `json:"secure_boot,omitempty"`
+	SignedZFS  bool   `json:"signed_zfs,omitempty"`
 }
 
 // handleDisks: disk fisik + nama by-id + anggota pool mana. Butuh sesi —
@@ -25,6 +29,9 @@ func (s *Server) handleDisks(w http.ResponseWriter, r *http.Request) {
 	}
 	pools, perr := collector.CollectPools(r.Context(), c.Pools)
 	resp := disksResponse{ZFS: perr == nil}
+	if !resp.ZFS {
+		resp.SecureBoot, resp.SignedZFS = collector.SecureBoot("/"), collector.SignedZFS("/")
+	}
 	ds, err := collector.CollectDisks("/", pools)
 	if err != nil {
 		resp.Error = err.Error()

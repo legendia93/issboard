@@ -2,7 +2,7 @@
 
 Catatan desain untuk dashboard kesehatan host berbasis ZFS + Docker.
 Dokumen ini menjelaskan **kenapa** bentuknya begini — bukan cara memakainya
-(itu di [README](../README.md)).
+(itu di [rincian](rincian.md)).
 
 Ditulis generik dengan sengaja: repo ini publik, jadi tidak ada hostname,
 alamat IP, atau nama pool milik mesin nyata di sini.
@@ -176,7 +176,7 @@ buta lebih berbahaya daripada layar yang mengaku tidak tahu.
 
 Semua JSON. v1 hanya `GET`, dan router sengaja tidak dikunci ke GET saja —
 persiapan itu terpakai di fase 8: endpoint aksi (`POST`, lewat sesi + CSRF)
-ditambahkan tanpa membongkar apa pun. Daftar lengkapnya di README.
+ditambahkan tanpa membongkar apa pun. Daftar lengkapnya di [rincian](rincian.md).
 
 | Endpoint | Isi |
 |---|---|

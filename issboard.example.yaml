@@ -55,6 +55,16 @@ docker_socket: /var/run/docker.sock
 # self-test, batas ARC). Dipegang issboard-helper.socket.
 # helper_socket: /run/issboard-helper.sock
 
+# Dari mana aksi SISTEM (yang meminta kata sandi lagi: jaringan, SSH, firewall,
+# pengguna, paket, ...) boleh dijalankan. "any" = dari mana saja asal login +
+# sudo. "loopback+tailnet" = hanya dari mesin ini sendiri atau lewat Tailscale
+# (100.64.0.0/10, fd7a:115c:a1e0::/48); lewat tunnel/Internet ditolak walau
+# kata sandinya benar. Biasanya diatur dari Kelola → Keamanan.
+# system_actions_from: any
+#
+# TOTP (kode 6 digit dari aplikasi authenticator) opsional, dinyalakan dari
+# Kelola → Keamanan. HP hilang: `sudo issboard -totp-off` di server.
+
 # --- Kartu app (GET /api/ops/summary) -----------------------------------
 #
 # Daftar app web di host ini yang ringkasannya ditampilkan di dashboard: vonis,

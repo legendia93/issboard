@@ -58,6 +58,8 @@ interface SysState {
   ssh: { installed: boolean; password: boolean; root_login: string; ports: number[]; dropin: boolean; ours: boolean; users: SSHUser[] }
   firewall: { installed: boolean; active: boolean; config: { enabled: boolean; tailnet: boolean; ports: FwPort[] }; must: FwPort[]; other?: string }
   checkpoint?: Checkpoint
+  sudo_installed?: boolean
+  sudo_group?: string
   errors?: string[]
 }
 
@@ -264,11 +266,15 @@ function IfaceCard({ i, gateway, busy, onStart }: { i: Iface; gateway?: string; 
   const [address, setAddress] = useState(cur4)
   const [gw, setGw] = useState(gateway || '')
   const [dns, setDns] = useState('')
+  const cur6 = i.addrs.find((a) => a.includes(':')) || ''
+  const [mode6, setMode6] = useState<'' | 'auto' | 'static'>('')
+  const [address6, setAddress6] = useState(cur6)
+  const [gw6, setGw6] = useState('')
   const submit = async (e: React.FormEvent) => {
     e.preventDefault()
     const k = `sys.net ${i.name}`
     if (!guard(k, true)) return
-    await act(k, 'api/v1/system/net', { iface: i.name, mode, address, gateway: gw, dns }, {
+    await act(k, 'api/v1/system/net', { iface: i.name, mode, address, gateway: gw, dns, mode6, address6, gateway6: gw6 }, {
       title: `Ubah ${i.name}?`,
       text:
         mode === 'static'
@@ -314,6 +320,25 @@ function IfaceCard({ i, gateway, busy, onStart }: { i: Iface; gateway?: string; 
               </Field>
             </div>
           ) : null}
+          <div className="grid gap-4 sm:grid-cols-3 sm:items-start">
+            <Field label="IPv6" htmlFor={`v6-${i.name}`}>
+              <Select id={`v6-${i.name}`} value={mode6} onChange={(e) => setMode6(e.target.value as '' | 'auto' | 'static')}>
+                <option value="">Biarkan</option>
+                <option value="auto">Otomatis (router)</option>
+                <option value="static">Statis</option>
+              </Select>
+            </Field>
+            {mode6 === 'static' ? (
+              <>
+                <Field label="Alamat IPv6/prefix" htmlFor={`addr6-${i.name}`} help="mis. 2001:db8::10/64">
+                  <Input id={`addr6-${i.name}`} spellCheck={false} autoCapitalize="off" value={address6} onChange={(e) => setAddress6(e.target.value)} />
+                </Field>
+                <Field label="Gateway IPv6" htmlFor={`gw6-${i.name}`} help="opsional, sering fe80::1">
+                  <Input id={`gw6-${i.name}`} spellCheck={false} autoCapitalize="off" value={gw6} onChange={(e) => setGw6(e.target.value)} />
+                </Field>
+              </>
+            ) : null}
+          </div>
           <SubmitBtn label="Terapkan" k={`sys.net ${i.name}`} />
         </form>
       ) : null}
@@ -540,6 +565,131 @@ export function SecFirewall() {
             )}
             <Note>Port yang diterbitkan container Docker tidak disaring aturan ini — batasi di compose (mis. 127.0.0.1:8080:80).</Note>
           </Card>
+        ) : null}
+      </div>
+    </>
+  )
+}
+
+/* ---------- Pengguna & sudo ----------
+   Membuat pengguna admin (boleh sudo) dan mengatur siapa yang boleh sudo.
+   Menghapus pengguna sengaja tidak ada di sini. */
+export function SecUsers() {
+  const { act, guard } = useAdmin()
+  const { st, err, load } = useSys()
+  const [f, setF] = useState({ name: '', pw: '', pw2: '', sudo: true, key: '' })
+  const [msg, setMsg] = useState('')
+  const users = st?.ssh.users || []
+  const canSudo = !!st?.sudo_installed && !!st?.sudo_group
+
+  const add = async () => {
+    setMsg('')
+    if (f.pw !== f.pw2) return setMsg('Kedua kata sandi tidak sama.')
+    if (f.pw.length < 10) return setMsg('Kata sandi minimal 10 karakter.')
+    if (!guard('sys.user.add', true)) return
+    if (await act('sys.user.add', 'api/v1/system/users', { name: f.name, password: f.pw, sudo: f.sudo && canSudo, key: f.key })) {
+      setF({ name: '', pw: '', pw2: '', sudo: true, key: '' })
+      await load()
+    } else setF((x) => ({ ...x, pw: '', pw2: '' }))
+  }
+  const setSudo = async (user: string, on: boolean) => {
+    if (!guard('sys.sudo.' + user, true)) return
+    await act('sys.sudo.' + user, 'api/v1/system/users/sudo', { user, sudo: on }, on
+      ? undefined
+      : { title: `Cabut sudo ${user}?`, text: `${user} tidak bisa lagi menjalankan perintah sebagai root.`, okLabel: 'Cabut', danger: true })
+    await load()
+  }
+  const installSudo = async () => {
+    if (!guard('apt.run', true)) return
+    if (await act('apt.run', 'api/v1/apt/run', { op: 'install', packages: ['sudo'] })) await load()
+  }
+
+  return (
+    <>
+      <SectionHead title="Pengguna">Pengguna yang bisa login ke server, dan siapa yang boleh sudo.</SectionHead>
+      <div className="grid gap-4">
+        <Loading err={err} st={st} />
+        {st ? (
+          <>
+            {!canSudo ? (
+              <Alert tone="warn">
+                <span className="flex flex-wrap items-center gap-3">
+                  Paket sudo belum terpasang — pengguna admin butuh sudo.
+                  <ActBtn root label="Pasang sudo" k="apt.run" onClick={() => void installSudo()} />
+                </span>
+              </Alert>
+            ) : null}
+            <Card className="grid gap-3 p-4 md:p-5">
+              <h2 className="text-base font-semibold tracking-tight">Pengguna login</h2>
+              <ul className="divide-y">
+                {users.map((u) => (
+                  <li key={u.name} className="flex flex-wrap items-center gap-2 py-2.5">
+                    <span className="font-mono text-sm font-semibold">{u.name}</span>
+                    {u.name === 'root' ? <Badge variant="outline">root</Badge> : u.sudo ? <Badge variant="secondary">admin · sudo</Badge> : null}
+                    <span className="text-sm text-muted-foreground">· {u.keys.length} kunci SSH</span>
+                    {u.name !== 'root' && canSudo ? (
+                      <span className="ml-auto">
+                        <ActBtn
+                          root
+                          danger={u.sudo}
+                          label={u.sudo ? 'Cabut sudo' : 'Jadikan admin'}
+                          k={'sys.sudo.' + u.name}
+                          onClick={() => void setSudo(u.name, !u.sudo)}
+                        />
+                      </span>
+                    ) : null}
+                  </li>
+                ))}
+              </ul>
+              {!users.some((u) => u.name !== 'root' && u.sudo) ? (
+                <Note>Belum ada pengguna admin selain root. Buat satu di bawah, lalu login SSH sebagai pengguna itu, bukan root.</Note>
+              ) : null}
+            </Card>
+
+            <Card className="grid gap-4 p-4 md:p-5">
+              <h2 className="text-base font-semibold tracking-tight">Buat pengguna</h2>
+              <form
+                className="grid max-w-xl gap-3"
+                onSubmit={(e) => {
+                  e.preventDefault()
+                  void add()
+                }}
+              >
+                <Field label="Nama" htmlFor="u-name">
+                  <Input
+                    id="u-name"
+                    required
+                    autoCapitalize="off"
+                    spellCheck={false}
+                    placeholder="admin"
+                    value={f.name}
+                    onChange={(e) => setF((x) => ({ ...x, name: e.target.value.toLowerCase() }))}
+                  />
+                </Field>
+                <div className="grid gap-3 sm:grid-cols-2">
+                  <Field label="Kata sandi (untuk sudo)" htmlFor="u-pw">
+                    <Input id="u-pw" type="password" autoComplete="new-password" required value={f.pw} onChange={(e) => setF((x) => ({ ...x, pw: e.target.value }))} />
+                  </Field>
+                  <Field label="Ulangi" htmlFor="u-pw2">
+                    <Input id="u-pw2" type="password" autoComplete="new-password" required value={f.pw2} onChange={(e) => setF((x) => ({ ...x, pw2: e.target.value }))} />
+                  </Field>
+                </div>
+                <Field label="Kunci SSH (opsional)" htmlFor="u-key" help="Isi berkas ~/.ssh/id_ed25519.pub di perangkat Anda.">
+                  <Textarea
+                    id="u-key"
+                    rows={3}
+                    className="font-mono text-xs"
+                    placeholder="ssh-ed25519 AAAA… nama@perangkat"
+                    value={f.key}
+                    onChange={(e) => setF((x) => ({ ...x, key: e.target.value }))}
+                  />
+                </Field>
+                <Check checked={f.sudo && canSudo} disabled={!canSudo} onChange={(e) => setF((x) => ({ ...x, sudo: e.target.checked }))} label="Admin — boleh sudo" />
+                {msg ? <p className="text-sm text-crit">{msg}</p> : null}
+                <SubmitBtn label="Buat pengguna" k="sys.user.add" />
+              </form>
+            </Card>
+          </>
         ) : null}
       </div>
     </>

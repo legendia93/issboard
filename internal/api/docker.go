@@ -167,3 +167,36 @@ func (s *Server) actStackOp(sudo bool) func(r *http.Request, actor string) (stri
 		return s.helper(r, ops.Request{Action: ops.StackOp, Target: name, Name: op, Actor: actor})
 	}
 }
+
+// actStackAdopt: {"dir": "/jalur/proyek", "on": true} — ambil alih proyek
+// compose di luar akar stack (atau lepas, on=false). Helper memeriksa bahwa
+// Docker memang menyebut folder itu sebagai working_dir proyek compose.
+func (s *Server) actStackAdopt(r *http.Request, actor string) (string, error) {
+	var b struct {
+		Dir string `json:"dir"`
+		On  bool   `json:"on"`
+	}
+	if err := decode(r, &b); err != nil {
+		return "", err
+	}
+	if err := ops.ValidWatchDir(b.Dir); err != nil {
+		return "", bad("%v", err)
+	}
+	on := "off"
+	if b.On {
+		on = "on"
+	}
+	if s.conf().Demo {
+		return demoOut(ops.StackAdopt, b.Dir+" "+on), nil
+	}
+	return s.helper(r, ops.Request{Action: ops.StackAdopt, Target: b.Dir, Name: on, Actor: actor})
+}
+
+// actDockerLogs: batasi log container di Docker yang sudah ada (job:
+// daemon.json, restart Docker, nyalakan lagi container yang tadi jalan).
+func (s *Server) actDockerLogs(r *http.Request, actor string) (string, error) {
+	if s.conf().Demo {
+		return demoOut(ops.DockerLogs, ""), nil
+	}
+	return s.helper(r, ops.Request{Action: ops.DockerLogs, Actor: actor})
+}

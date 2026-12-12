@@ -252,3 +252,92 @@ func TestDockerInstall(t *testing.T) {
 		t.Fatalf("pasang: %+v · %s", r, f.last())
 	}
 }
+
+// Proyek compose di luar akar stack: hanya folder yang disebut Docker yang
+// bisa diambil alih; sesudahnya tampil sebagai stack (Extra, tanpa -p).
+func TestStackAdopt(t *testing.T) {
+	f, e, root := stackFake(t)
+	e.SettingsFile = "/etc/issboard/settings.conf"
+	ctx := context.Background()
+	prod := filepath.Join(root, "prod", "Panoto")
+	_ = os.MkdirAll(prod, 0o755)
+	_ = os.WriteFile(filepath.Join(prod, "docker-compose.yml"), []byte("services: {}\n"), 0o644)
+	lain := filepath.Join(root, "lain")
+	_ = os.MkdirAll(lain, 0o755)
+	_ = os.WriteFile(filepath.Join(lain, "compose.yaml"), []byte("services: {}\n"), 0o644)
+	base := e.Run
+	e.Run = func(ctx context.Context, name string, args ...string) (string, error) {
+		if name == "docker" && args[0] == "ps" {
+			return "panoto\t" + prod + "\trunning\npanoto\t" + prod + "\texited\n", nil
+		}
+		return base(ctx, name, args...)
+	}
+
+	for _, r := range []Request{
+		{Action: StackAdopt, Target: lain, Name: "on"},              // tidak disebut Docker
+		{Action: StackAdopt, Target: "relatif/x", Name: "on"},       // bukan absolut
+		{Action: StackAdopt, Target: prod + "/../lain", Name: "on"}, // tidak rapi
+		{Action: StackAdopt, Target: prod, Name: "off"},             // belum dikelola
+		{Action: SettingsSet, Props: map[string]string{"compose_dirs": lain}},
+	} {
+		if res := e.Handle(ctx, r); res.OK {
+			t.Errorf("lolos: %+v", r)
+		}
+	}
+	if r := e.Handle(ctx, Request{Action: StackAdopt, Target: prod, Name: "on"}); !r.OK {
+		t.Fatal(r.Error)
+	}
+	if !strings.Contains(f.files[e.SettingsFile], "compose_dirs: "+prod) {
+		t.Fatalf("settings: %q", f.files[e.SettingsFile])
+	}
+	r := e.Handle(ctx, Request{Action: StackList})
+	var res StackListResult
+	_ = json.Unmarshal([]byte(r.Output), &res)
+	var got *Stack
+	for i := range res.Stacks {
+		if res.Stacks[i].Name == "panoto" {
+			got = &res.Stacks[i]
+		}
+	}
+	if got == nil || !got.Extra || got.Dir != prod || got.File != "docker-compose.yml" || got.Running != 1 || got.Total != 2 {
+		t.Fatalf("stack diambil alih: %+v", got)
+	}
+	if len(res.External) != 0 {
+		t.Fatalf("masih di luar: %+v", res.External)
+	}
+	if a := stackArgs(*got); contains(a, "-p") {
+		t.Fatalf("proyek diambil alih tidak boleh memakai -p: %v", a)
+	}
+	if e.Handle(ctx, Request{Action: StackAdopt, Target: prod, Name: "on"}).OK {
+		t.Fatal("dua kali diambil alih")
+	}
+	if r := e.Handle(ctx, Request{Action: StackAdopt, Target: prod, Name: "off"}); !r.OK || strings.Contains(f.files[e.SettingsFile], "compose_dirs") {
+		t.Fatalf("lepas: %v %q", r.Error, f.files[e.SettingsFile])
+	}
+}
+
+func TestBoundLogs(t *testing.T) {
+	cases := []struct {
+		in      map[string]any
+		changed bool
+		want    string
+	}{
+		{map[string]any{}, true, `"log-driver": "local"`},
+		{map[string]any{"log-driver": "json-file"}, true, `"max-size": "20m"`},
+		{map[string]any{"log-driver": "json-file", "log-opts": map[string]any{"max-size": "5m"}}, false, `"5m"`},
+		{map[string]any{"log-driver": "journald"}, false, `journald`},
+		{map[string]any{"log-driver": "json-file", "log-opts": map[string]any{"labels": "x"}}, true, `"labels": "x"`},
+	}
+	for _, c := range cases {
+		b, ch := boundLogs(c.in)
+		if ch != c.changed || !strings.Contains(string(b), c.want) {
+			t.Errorf("%v → %t %s", c.in, ch, b)
+		}
+		if c.in["log-driver"] == "json-file" && strings.Contains(string(b), "local") {
+			t.Errorf("driver json-file diganti: %s", b)
+		}
+	}
+	if logBounded("", nil) || logBounded("json-file", map[string]any{}) || !logBounded("journald", nil) || !logBounded("json-file", map[string]any{"max-size": "1m"}) {
+		t.Fatal("logBounded")
+	}
+}

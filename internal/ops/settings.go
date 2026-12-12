@@ -228,31 +228,37 @@ var settingsKeys = map[string]func(string) error{
 		}
 		return durationIn(time.Minute, 24*time.Hour)(v)
 	},
-	"snapshot_exempt": listOf(func(p string) bool { return patternRe.MatchString(p) && !strings.Contains(p, "..") }),
-	"pools":           listOf(poolRe.MatchString),
-	"clean_keep":      listOf(func(p string) bool { return imagePatRe.MatchString(p) && !strings.Contains(p, "..") }),
-	"use_zfs":         oneOf("auto", "off"),
-	"use_docker":      oneOf("auto", "off"),
-	"setup_skip":      listOf(func(p string) bool { return contains(SetupItems, p) }),
+	"snapshot_exempt":     listOf(func(p string) bool { return patternRe.MatchString(p) && !strings.Contains(p, "..") }),
+	"pools":               listOf(poolRe.MatchString),
+	"clean_keep":          listOf(func(p string) bool { return imagePatRe.MatchString(p) && !strings.Contains(p, "..") }),
+	"use_zfs":             oneOf("auto", "off"),
+	"system_actions_from": oneOf("any", "loopback+tailnet"),
+	"use_docker":          oneOf("auto", "off"),
+	"setup_skip":          listOf(func(p string) bool { return contains(SetupItems, p) }),
 	// watch_dirs SATU-SATUNYA kunci jalur di sini: yang membacanya
 	// (issboard-dirs.service, root) hanya menjumlahkan ukuran dan menyebut
 	// nama isi teratas — tidak membaca isi berkas apa pun.
-	"watch_dirs": func(v string) error {
-		n := 0
-		for _, p := range strings.Split(v, ",") {
-			if p = strings.TrimSpace(p); p == "" {
-				continue
-			}
-			n++
-			if err := ValidWatchDir(p); err != nil {
-				return err
-			}
+	"watch_dirs": dirList,
+	// compose_dirs: proyek compose di luar akar stack yang diambil alih.
+	// Ditulis lewat stack.adopt (yang memeriksa Docker), tidak lewat form.
+	"compose_dirs": dirList,
+}
+
+func dirList(v string) error {
+	n := 0
+	for _, p := range strings.Split(v, ",") {
+		if p = strings.TrimSpace(p); p == "" {
+			continue
 		}
-		if n > MaxWatchDirs {
-			return fmt.Errorf("paling banyak %d folder", MaxWatchDirs)
+		n++
+		if err := ValidWatchDir(p); err != nil {
+			return err
 		}
-		return nil
-	},
+	}
+	if n > MaxWatchDirs {
+		return fmt.Errorf("paling banyak %d folder", MaxWatchDirs)
+	}
+	return nil
 }
 
 const MaxWatchDirs = 20
@@ -277,7 +283,7 @@ func ValidWatchDir(p string) error {
 // SetupItems: butir layar Penyiapan yang boleh dilewati. ZFS dan Docker
 // tidak di sini — keduanya lewat use_zfs/use_docker, yang juga mematikan
 // pemeriksaannya.
-var SetupItems = []string{"pool", "ntp", "net", "ssh", "firewall", "swap", "locale"}
+var SetupItems = []string{"pool", "ntp", "net", "ssh", "firewall", "swap", "locale", "totp", "admin"}
 
 func oneOf(vals ...string) func(string) error {
 	return func(v string) error {
@@ -346,6 +352,21 @@ func normList(v string) string {
 // settingsSet menulis ulang settings.conf: berkas ini seluruhnya milik
 // halaman kelola, jadi ditulis utuh dari kunci yang ada. Nilai kosong =
 // kuncinya dihapus, dan berkas config utama berlaku lagi untuknya.
+// readSettings: settings.conf → kunci yang dikenal saja.
+func readSettings(b []byte) map[string]string {
+	cur := map[string]string{}
+	for _, line := range strings.Split(string(b), "\n") {
+		line = strings.TrimSpace(line)
+		if line == "" || strings.HasPrefix(line, "#") {
+			continue
+		}
+		if k, v, ok := strings.Cut(line, ":"); ok && settingsKeys[strings.TrimSpace(k)] != nil {
+			cur[strings.TrimSpace(k)] = strings.TrimSpace(v)
+		}
+	}
+	return cur
+}
+
 func (e *Executor) settingsSet(changes map[string]string) (string, error) {
 	if len(changes) == 0 {
 		return "", fmt.Errorf("tidak ada yang diubah")
@@ -357,18 +378,10 @@ func (e *Executor) settingsSet(changes map[string]string) (string, error) {
 	}
 	cur := map[string]string{}
 	if b, err := e.ReadFile(e.SettingsFile); err == nil {
-		for _, line := range strings.Split(string(b), "\n") {
-			line = strings.TrimSpace(line)
-			if line == "" || strings.HasPrefix(line, "#") {
-				continue
-			}
-			if k, v, ok := strings.Cut(line, ":"); ok && settingsKeys[strings.TrimSpace(k)] != nil {
-				cur[strings.TrimSpace(k)] = strings.TrimSpace(v)
-			}
-		}
+		cur = readSettings(b)
 	}
 	for k, v := range changes {
-		if k == "snapshot_exempt" || k == "pools" || k == "clean_keep" || k == "setup_skip" || k == "watch_dirs" {
+		if k == "snapshot_exempt" || k == "pools" || k == "clean_keep" || k == "setup_skip" || k == "watch_dirs" || k == "compose_dirs" {
 			v = normList(v)
 		}
 		if v == "" {

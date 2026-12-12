@@ -18,7 +18,11 @@ type Components struct {
 
 // Jalur yang menandakan "terpasang". Variabel supaya bisa diganti di test.
 var (
-	zfsMarks    = []string{"/dev/zfs", "/usr/sbin/zpool", "/sbin/zpool"}
+	// Hanya perintahnya, bukan /dev/zfs: kernel Ubuntu membawa modul ZFS
+	// (jadi /dev/zfs ada) tanpa zfsutils-linux — tanpa zpool tidak ada yang
+	// bisa dibaca, dan itu "belum terpasang", bukan error. (Ketahuan di uji
+	// VM Ubuntu 24.04.)
+	zfsMarks    = []string{"/usr/sbin/zpool", "/sbin/zpool", "/usr/local/sbin/zpool"}
 	dockerMarks = []string{"/usr/bin/dockerd", "/usr/sbin/dockerd"}
 )
 

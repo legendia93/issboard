@@ -18,7 +18,7 @@ interface SysLite {
   ntp_synced: boolean
   gateway_dev?: string
   ifaces: { name: string; dynamic: boolean; addrs: string[] }[]
-  ssh: { installed: boolean; password: boolean }
+  ssh: { installed: boolean; password: boolean; users: { name: string; sudo: boolean }[] }
   firewall: { active: boolean; other?: string }
 }
 interface BaseLite {
@@ -58,7 +58,7 @@ function useJSON<T>(url: string) {
 }
 
 export function SecSetup() {
-  const { status, act, guard, refresh } = useAdmin()
+  const { status, session, act, guard, refresh } = useAdmin()
   const sys = useJSON<SysLite>('api/v1/system')
   const base = useJSON<BaseLite>('api/v1/system/base')
   const set = useJSON<Settings>('api/v1/settings')
@@ -106,6 +106,15 @@ export function SecSetup() {
       go: 'Firewall',
       how: 'skip',
     },
+    {
+      id: 'admin',
+      title: 'Ada pengguna admin selain root',
+      state: st('admin', s ? s.ssh.users.some((u) => u.name !== 'root' && u.sudo) : undefined),
+      detail: 'login SSH sebagai pengguna biasa, sudo bila perlu',
+      href: '#pengguna',
+      go: 'Pengguna',
+      how: 'skip',
+    },
     { id: 'swap', title: 'Ada swap', state: st('swap', b ? b.swaps.length > 0 : undefined), href: '#swap', go: 'Swap', how: 'skip' },
     {
       id: 'locale',
@@ -114,6 +123,15 @@ export function SecSetup() {
       detail: b && b.lang && !b.generated.includes(b.lang) ? `${b.lang} belum dibuat` : undefined,
       href: '#locale',
       go: 'Locale',
+      how: 'skip',
+    },
+    {
+      id: 'totp',
+      title: 'TOTP (kode 6 digit) menyala',
+      state: st('totp', !!session.totp),
+      detail: session.totp ? undefined : 'opsional — dianjurkan kalau issboard bisa dibuka dari internet',
+      href: '#keamanan',
+      go: 'Keamanan',
       how: 'skip',
     },
   ]

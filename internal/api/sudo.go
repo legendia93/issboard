@@ -8,6 +8,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"log"
+	"net"
 	"net/http"
 	"time"
 
@@ -46,6 +47,7 @@ func (s *Server) handleSudo(w http.ResponseWriter, r *http.Request) {
 	}
 	var b struct {
 		Password string `json:"password"`
+		Code     string `json:"code"`
 	}
 	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 4096)).Decode(&b); err != nil {
 		writeJSON(w, http.StatusBadRequest, map[string]any{"ok": false, "error": "permintaan tidak terbaca"})
@@ -55,6 +57,12 @@ func (s *Server) handleSudo(w http.ResponseWriter, r *http.Request) {
 		s.limiter.Fail(ip, now)
 		log.Printf("audit: sudo GAGAL user=%q ip=%s", sess.User, ip)
 		writeJSON(w, http.StatusUnauthorized, map[string]any{"ok": false, "error": "kata sandi salah"})
+		return
+	}
+	if c.TOTPEnabled() && !auth.VerifyTOTP(c.TOTP, b.Code, now) {
+		s.limiter.Fail(ip, now)
+		log.Printf("audit: sudo GAGAL (kode TOTP) user=%q ip=%s", sess.User, ip)
+		writeJSON(w, http.StatusUnauthorized, map[string]any{"ok": false, "totp": true, "error": "kode TOTP salah atau kedaluwarsa"})
 		return
 	}
 	s.limiter.Reset(ip)
@@ -72,6 +80,14 @@ func (s *Server) handleSudo(w http.ResponseWriter, r *http.Request) {
 func (s *Server) mutateS(action string, h func(r *http.Request, actor string) (string, error)) http.HandlerFunc {
 	inner := s.mutate(action, h)
 	return func(w http.ResponseWriter, r *http.Request) {
+		// system_actions_from (K1): aksi sistem hanya dari mesin itu sendiri
+		// atau tailnet. Dari cloudflared, clientIP adalah alamat pengunjung
+		// aslinya — jadi lewat tunnel tetap ditolak.
+		if s.conf().SystemActionsFrom == "loopback+tailnet" && !localOrTailnet(clientIP(r)) {
+			writeJSON(w, http.StatusForbidden, map[string]any{"ok": false,
+				"error": "aksi sistem hanya diizinkan dari localhost atau tailnet (system_actions_from)"})
+			return
+		}
 		if c, sess, ok := s.session(r); ok && !s.conf().Demo && !s.sudoOK(r, c, sess) {
 			writeJSON(w, http.StatusForbidden, map[string]any{"ok": false, "sudo": true,
 				"error": "aksi ini meminta kata sandi diketik ulang"})
@@ -79,4 +95,20 @@ func (s *Server) mutateS(action string, h func(r *http.Request, actor string) (s
 		}
 		inner(w, r)
 	}
+}
+
+var tailnet4 = mustCIDR("100.64.0.0/10")
+var tailnet6 = mustCIDR("fd7a:115c:a1e0::/48")
+
+func mustCIDR(c string) *net.IPNet {
+	_, n, err := net.ParseCIDR(c)
+	if err != nil {
+		panic(err)
+	}
+	return n
+}
+
+func localOrTailnet(addr string) bool {
+	ip := net.ParseIP(addr)
+	return ip != nil && (ip.IsLoopback() || tailnet4.Contains(ip) || tailnet6.Contains(ip))
 }

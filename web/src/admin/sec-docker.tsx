@@ -33,6 +33,7 @@ interface Stack {
   pool?: string
   running: number
   total: number
+  extra?: boolean
 }
 interface StackList {
   stacks: Stack[]
@@ -120,7 +121,7 @@ export function SecDockerSetup() {
                   <Note>Pemasang otomatis hanya untuk Debian dan Ubuntu ({st.distro}).</Note>
                 )
               ) : null}
-              {job && job.state !== 'none' ? <JobLog job={job} title="Pemasangan" /> : null}
+              {job && job.state !== 'none' ? <JobLog job={job} title="Pekerjaan Docker" /> : null}
             </StepCard>
 
             {st.installed ? (
@@ -141,13 +142,25 @@ export function SecDockerSetup() {
                     ['issboard', st.group ? 'anggota grup docker' : <span className="text-crit">bukan anggota grup docker — container tidak terbaca</span>],
                   ]}
                 />
-                {!st.log_bounded ? (
-                  <InlineFold label="Cara membatasi log">
-                    <Note>
-                      Tambahkan <code>"log-driver": "local"</code> ke <code>/etc/docker/daemon.json</code>, lalu restart Docker. Berlaku untuk container yang dibuat ulang
-                      sesudahnya.
-                    </Note>
-                  </InlineFold>
+                {!st.log_bounded && !running ? (
+                  <div className="grid gap-1.5">
+                    <div>
+                      <ActBtn
+                        root
+                        label="Batasi log"
+                        k="docker.logs"
+                        onClick={async () => {
+                          await act('docker.logs', 'api/v1/docker/logs', null, {
+                            title: 'Batasi log container?',
+                            text: 'daemon.json diberi batas 20 MB × 5 per container, lalu Docker di-restart: container berhenti sebentar dan yang tadi jalan dinyalakan lagi. Berlaku untuk container yang dibuat ulang sesudahnya.',
+                            okLabel: 'Batasi',
+                          })
+                          await reloadJob()
+                        }}
+                      />
+                    </div>
+                    <Note>Container lama memakai batas baru setelah dibuat ulang (Stack → Perbarui image).</Note>
+                  </div>
                 ) : null}
                 <Note>
                   Lanjut:{' '}
@@ -176,6 +189,7 @@ const TEMPLATE = `services:
 /* Stack — satu app compose per folder. Simpan selalu divalidasi
    `docker compose config`; up/pull/hapus meminta kata sandi diketik ulang. */
 export function SecStacks() {
+  const { act } = useAdmin()
   const [d, setD] = useState<StackList | null>(null)
   const [err, setErr] = useState('')
   const load = async () => {
@@ -222,15 +236,28 @@ export function SecStacks() {
         {d?.external.length ? (
           <InlineFold label={`${d.external.length} proyek compose dari folder lain`}>
             <Card className="p-4">
-              <Note>Tampil di Container, tapi dikelola di luar issboard (folder di luar /srv/stacks dan &lt;pool&gt;/stacks).</Note>
+              <Note>Dijalankan dari folder lain. Kelola dari sini supaya bisa dijalankan, diperbarui, dan dilihat lognya; folder dan berkasnya tetap di tempatnya.</Note>
               <ul className="mt-2 divide-y text-sm">
                 {d.external.map((x) => (
-                  <li key={x.name} className="flex flex-wrap items-baseline gap-x-2 py-1.5">
+                  <li key={x.name} className="flex flex-wrap items-center gap-x-2 gap-y-1 py-2">
                     <span className="font-mono font-medium">{x.name}</span>
                     <span className="text-xs text-muted-foreground">
                       {x.running}/{x.total} jalan
                     </span>
                     {x.dir ? <span className="min-w-0 break-all font-mono text-xs text-muted-foreground">{x.dir}</span> : null}
+                    {x.dir ? (
+                      <span className="ml-auto">
+                        <ActBtn
+                          root
+                          label="Kelola dari sini"
+                          k={`stack.adopt ${x.dir}`}
+                          onClick={async () => {
+                            await act(`stack.adopt ${x.dir}`, 'api/v1/stacks/adopt', { dir: x.dir, on: true })
+                            await load()
+                          }}
+                        />
+                      </span>
+                    ) : null}
                   </li>
                 ))}
               </ul>
@@ -254,7 +281,12 @@ function StackFold({ s, running, onDone }: { s: Stack; running: boolean; onDone:
       level={level}
       title={s.name}
       mono
-      sub={<span className="truncate font-mono text-xs text-muted-foreground">{s.dir}</span>}
+      sub={
+        <span className="truncate font-mono text-xs text-muted-foreground">
+          {s.extra ? 'folder sendiri · ' : ''}
+          {s.dir}
+        </span>
+      }
       aside={<Badge variant={s.running ? 'secondary' : 'outline'}>{s.total ? `${s.running}/${s.total} jalan` : 'belum dijalankan'}</Badge>}
     >
       <FoldBody>
@@ -275,21 +307,37 @@ function StackFold({ s, running, onDone }: { s: Stack; running: boolean; onDone:
                 }
               />
             ) : null}
-            <ActBtn
-              root
-              danger
-              label="Hapus stack"
-              k={`stack.remove ${s.name}`}
-              onClick={() =>
-                op('remove', {
-                  title: `Hapus stack ${s.name}?`,
-                  text: `Container dihentikan dan stack hilang dari daftar. Folder ${s.dir}, volume, dan dataset-nya TIDAK dihapus — berkas compose diganti nama, bisa dikembalikan.`,
-                  typeName: s.name,
-                  okLabel: 'Hapus stack',
-                  danger: true,
-                })
-              }
-            />
+            {s.extra ? (
+              <ActBtn
+                root
+                label="Lepas dari issboard"
+                k={`stack.adopt ${s.dir}`}
+                onClick={async () => {
+                  await act(`stack.adopt ${s.dir}`, 'api/v1/stacks/adopt', { dir: s.dir, on: false }, {
+                    title: `Lepas ${s.name}?`,
+                    text: 'Hanya berhenti dikelola dari sini. Container tetap jalan; folder dan berkasnya tidak disentuh.',
+                    okLabel: 'Lepas',
+                  })
+                  await onDone()
+                }}
+              />
+            ) : (
+              <ActBtn
+                root
+                danger
+                label="Hapus stack"
+                k={`stack.remove ${s.name}`}
+                onClick={() =>
+                  op('remove', {
+                    title: `Hapus stack ${s.name}?`,
+                    text: `Container dihentikan dan stack hilang dari daftar. Folder ${s.dir}, volume, dan dataset-nya TIDAK dihapus — berkas compose diganti nama, bisa dikembalikan.`,
+                    typeName: s.name,
+                    okLabel: 'Hapus stack',
+                    danger: true,
+                  })
+                }
+              />
+            )}
           </BtnRow>
         )}
         <InlineFold label="Sunting compose.yaml & .env">

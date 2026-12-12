@@ -25,7 +25,15 @@
 # issboard-revert yang menjalankan `issboard-helper revert` setelah 120 detik;
 # swap (zram-generator.conf milik issboard, /swapfile + fstab) dan locale
 # (locale-gen, update-locale) sebagai job issboard-job-base; `systemctl start
-# issboard-dirs.service` (ukuran folder yang dipantau, ke cache).
+# issboard-dirs.service` (ukuran folder yang dipantau, ke cache); menulis
+# baris totp: di /etc/issboard/auth; membuat pengguna (useradd + chpasswd,
+# kata sandi lewat berkas sementara 0600 di /etc/issboard yang langsung
+# dihapus) dan gpasswd -a/-d grup sudo — lewat `issboard-helper host`;
+# jaringan juga lewat NetworkManager (nmcli connection modify, hanya profil
+# di /etc/NetworkManager/system-connections) dan netplan (netplan set/apply),
+# termasuk IPv6, dengan checkpoint yang sama; menulis compose_dirs (proyek
+# compose di luar akar stack yang disebut Docker sendiri); batas log di
+# daemon.json + restart Docker sebagai job issboard-job-docker-install.
 # Tiap target dicocokkan dengan daftar dari sistem sebelum apa pun dijalankan.
 #
 # ⚠️ Unit ini punya mount namespace sendiri (ProtectSystem). Karena itu

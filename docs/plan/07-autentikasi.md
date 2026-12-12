@@ -110,6 +110,23 @@ menjadi lebih lemah dengan ditaruh di belakang proxy.
       tanpa berkas kredensial), tanpa CSRF → 403, origin asing → 403, GET ke
       jalur aksi tidak menjalankan apa pun.
 
+## Tambahan (v0.15)
+
+- [x] **TOTP opsional** (RFC 6238, SHA-1, 30 detik, 6 digit, toleransi ±1
+      langkah). Dinyalakan dari Kelola → Keamanan: kunci baru + QR (SVG, CSP
+      tidak dilonggarkan), dicocokkan dulu dengan satu kode sebelum disimpan.
+      Token penyiapan tanpa status: HMAC dengan nonce sesi, berlaku 10 menit.
+      Saat menyala, login **dan** sudo meminta kode; kode salah dihitung rate
+      limit. HP hilang: `sudo issboard -totp-off` di server (root saja).
+      Rahasia TOTP tidak pernah masuk log, toast, atau riwayat.
+- [x] **`system_actions_from`**: `any` (bawaan) atau `loopback+tailnet` — aksi
+      sistem (yang butuh sudo) ditolak dari luar mesin ini/Tailscale walau
+      kata sandi benar. Mengubahnya sendiri hanya bisa dari loopback/tailnet,
+      supaya tidak bisa dilonggarkan dari Internet.
+- [x] **Pengguna admin**: buat pengguna Linux (opsional sudo + kunci SSH) dan
+      beri/cabut sudo. Pengguna dengan sudo terakhir selain root tidak bisa
+      dicabut. Menghapus pengguna sengaja tidak ada.
+
 ## Belum terbukti
 
 - Belum pernah dipasang di host sungguhan. Yang paling mungkin mengejutkan:

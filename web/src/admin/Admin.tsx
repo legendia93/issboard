@@ -1,4 +1,4 @@
-import { ArrowLeftRight, BrickWall, Box, FolderTree, Languages, ListChecks, CalendarClock, Clock, FileCode, KeyRound, Network, Package, Ship, Camera, Container, Database, DatabaseBackup, Eraser, HardDrive, History, Layers, LayoutDashboard, MemoryStick, Power, Settings, Wrench } from 'lucide-react'
+import { ArrowLeftRight, BrickWall, Box, FolderTree, Languages, ListChecks, ShieldCheck, UserCog, CalendarClock, Clock, FileCode, KeyRound, Network, Package, Ship, Camera, Container, Database, DatabaseBackup, Eraser, HardDrive, History, Layers, LayoutDashboard, MemoryStick, Power, Settings, Wrench } from 'lucide-react'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { AppHeader } from '@/components/AppHeader'
 import { PageSkeleton } from '@/components/Skeleton'
@@ -12,10 +12,11 @@ import { countBySection } from '@/lib/sections'
 import type { Manage, Session, Status } from '@/lib/types'
 import { AdminCtx, type HistoryItem, makeAct, useConfirm, useSudo, useToasts } from './ctx'
 import { SecApt } from './sec-apt'
-import { CheckpointBanner, SecFirewall, SecIdentity, SecNetwork, SecSSH } from './sec-net'
+import { CheckpointBanner, SecFirewall, SecIdentity, SecNetwork, SecSSH, SecUsers } from './sec-net'
 import { SecLocale, SecSwap } from './sec-base'
 import { SecSetup } from './sec-setup'
 import { SecFolder } from './sec-folder'
+import { SecSecurity } from './sec-security'
 import { SecDockerSetup, SecStacks } from './sec-docker'
 import { SecDatasets } from './sec-dataset'
 import { SecDB } from './sec-db'
@@ -58,6 +59,7 @@ const SECTIONS = [
   { id: 'nama', title: 'Nama & waktu', icon: Clock, group: 'Sistem', Sec: SecIdentity },
   { id: 'jaringan', title: 'Jaringan', icon: Network, group: 'Sistem', Sec: SecNetwork },
   { id: 'ssh', title: 'SSH', icon: KeyRound, group: 'Sistem', Sec: SecSSH },
+  { id: 'pengguna', title: 'Pengguna', icon: UserCog, group: 'Sistem', Sec: SecUsers },
   { id: 'firewall', title: 'Firewall', icon: BrickWall, group: 'Sistem', Sec: SecFirewall },
   { id: 'swap', title: 'Swap', icon: ArrowLeftRight, group: 'Sistem', Sec: SecSwap },
   { id: 'locale', title: 'Locale', icon: Languages, group: 'Sistem', Sec: SecLocale },
@@ -65,6 +67,7 @@ const SECTIONS = [
   { id: 'pembersih', title: 'Pembersih', icon: Eraser, group: 'Host', Sec: SecCleaner },
   { id: 'reboot', title: 'Reboot', icon: Power, group: 'Host', Sec: SecReboot },
   { id: 'pengaturan', title: 'Pengaturan', icon: Settings, group: 'issboard', Sec: SecSettings },
+  { id: 'keamanan', title: 'Keamanan', icon: ShieldCheck, group: 'issboard', Sec: SecSecurity },
   { id: 'riwayat', title: 'Riwayat aksi', icon: History, group: 'issboard', Sec: SecHistory },
 ] as const
 
@@ -119,7 +122,12 @@ export function Admin() {
   const { ask, dialog } = useConfirm()
   const csrfRef = useRef('')
   csrfRef.current = session?.csrf || ''
-  const { askSudo, sudoDialog } = useSudo(useCallback(() => csrfRef.current, []))
+  const totpRef = useRef(false)
+  totpRef.current = !!session?.totp
+  const { askSudo, sudoDialog } = useSudo(
+    useCallback(() => csrfRef.current, []),
+    useCallback(() => totpRef.current, []),
+  )
   const { push: pushToast, view: toastView } = useToasts()
   useNow(5000)
 
@@ -256,6 +264,9 @@ export function Admin() {
 function Gate({ s, onIn }: { s: Session; onIn: () => Promise<void> }) {
   const [user, setUser] = useState(s.demo ? 'demo' : 'admin')
   const [pw, setPw] = useState('')
+  const [code, setCode] = useState('')
+  // TOTP (opsional): kata sandi benar → langkah kedua meminta kode.
+  const [needCode, setNeedCode] = useState(false)
   const [err, setErr] = useState('')
   const [sending, setSending] = useState(false)
 
@@ -288,10 +299,18 @@ function Gate({ s, onIn }: { s: Session; onIn: () => Promise<void> }) {
                 const r = await fetch('api/v1/login', {
                   method: 'POST',
                   headers: { 'Content-Type': 'application/json' },
-                  body: JSON.stringify({ user, password: pw }),
+                  body: JSON.stringify({ user, password: pw, code }),
                 })
                 const b = await r.json().catch(() => ({ ok: false, error: `server issboard menjawab galat ${r.status}` }))
+                setCode('')
+                if (b.totp && !b.ok) {
+                  // Kata sandi disimpan untuk langkah kedua; kosong lagi kalau batal.
+                  if (needCode) setErr(b.error)
+                  setNeedCode(true)
+                  return
+                }
                 setPw('')
+                setNeedCode(false)
                 if (!b.ok) setErr(b.error || 'Masuk belum berhasil. Periksa nama dan kata sandi, lalu coba lagi.')
                 else await onIn()
               } catch (x) {
@@ -317,13 +336,32 @@ function Gate({ s, onIn }: { s: Session; onIn: () => Promise<void> }) {
                 }}
               />
             </Field>
+            {needCode ? (
+              <Field label="Kode 6 digit dari aplikasi authenticator" htmlFor="login-code">
+                <Input
+                  id="login-code"
+                  inputMode="numeric"
+                  autoComplete="one-time-code"
+                  pattern="[0-9 ]*"
+                  maxLength={7}
+                  autoFocus
+                  required
+                  className="font-mono tracking-widest"
+                  value={code}
+                  onChange={(e) => {
+                    setCode(e.target.value)
+                    setErr('')
+                  }}
+                />
+              </Field>
+            ) : null}
             {err ? (
               <p role="alert" className="text-sm text-crit">
                 {err}
               </p>
             ) : null}
             <Button type="submit" aria-busy={sending || undefined}>
-              {sending ? 'Memeriksa…' : 'Masuk'}
+              {sending ? 'Memeriksa…' : needCode ? 'Periksa kode' : 'Masuk'}
             </Button>
           </form>
         ) : null}

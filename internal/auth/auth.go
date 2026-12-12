@@ -46,6 +46,8 @@ type Credentials struct {
 	User   string
 	Hash   string // pbkdf2-sha256$<iterasi>$<garam b64>$<hash b64>
 	Secret []byte // kunci HMAC sesi; mengganti ini me-logout semua orang
+	// TOTP: rahasia kode 6 digit; kosong = TOTP mati (opsional).
+	TOTP []byte
 }
 
 func Load(path string) (Credentials, error) {
@@ -75,6 +77,13 @@ func Load(path string) (Credentials, error) {
 			if err != nil {
 				return c, fmt.Errorf("%s: secret bukan hex: %w", path, err)
 			}
+		case "totp":
+			if v != "" {
+				c.TOTP, err = DecodeTOTP(v)
+				if err != nil {
+					return c, fmt.Errorf("%s: %w", path, err)
+				}
+			}
 		}
 	}
 	if err := sc.Err(); err != nil {
@@ -92,6 +101,9 @@ func Save(path string, c Credentials, gid int) error {
 	b.WriteString("# Ditulis `issboard -set-password`. Jangan disunting tangan.\n")
 	b.WriteString("# Mengganti secret me-logout semua sesi.\n")
 	fmt.Fprintf(&b, "user: %s\npassword: %s\nsecret: %s\n", c.User, c.Hash, hex.EncodeToString(c.Secret))
+	if len(c.TOTP) > 0 {
+		fmt.Fprintf(&b, "totp: %s\n", EncodeTOTP(c.TOTP))
+	}
 
 	tmp, err := os.CreateTemp(filepath.Dir(path), ".auth-*")
 	if err != nil {

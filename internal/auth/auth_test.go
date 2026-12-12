@@ -125,3 +125,53 @@ func TestSudoToken(t *testing.T) {
 		t.Error("masa berlaku yang diubah diterima")
 	}
 }
+
+func TestTOTP(t *testing.T) {
+	// RFC 6238 lampiran B, SHA1, rahasia "12345678901234567890", 8 digit →
+	// 6 digit terakhir.
+	sec := []byte("12345678901234567890")
+	for ts, want := range map[int64]string{59: "287082", 1111111109: "081804", 1234567890: "005924", 2000000000: "279037"} {
+		if got := TOTPCode(sec, time.Unix(ts, 0)); got != want {
+			t.Errorf("%d: %s, mau %s", ts, got, want)
+		}
+	}
+	now := time.Unix(1234567890, 0)
+	if !VerifyTOTP(sec, "005924", now) || !VerifyTOTP(sec, TOTPCode(sec, now.Add(-30*time.Second)), now) {
+		t.Fatal("kode sekarang / langkah sebelumnya harus diterima")
+	}
+	if VerifyTOTP(sec, TOTPCode(sec, now.Add(-90*time.Second)), now) || VerifyTOTP(sec, "", now) || VerifyTOTP(nil, "005924", now) {
+		t.Fatal("kode lama / kosong diterima")
+	}
+	enc := EncodeTOTP(sec)
+	back, err := DecodeTOTP(strings.ToLower(enc[:8]) + " " + enc[8:])
+	if err != nil || string(back) != string(sec) {
+		t.Fatal("decode")
+	}
+}
+
+func TestTOTPSimpanMuat(t *testing.T) {
+	p := filepath.Join(t.TempDir(), "auth")
+	c := Credentials{User: "admin", Hash: "x", Secret: NewSecret(), TOTP: NewTOTPSecret()}
+	if err := Save(p, c, -1); err != nil {
+		t.Fatal(err)
+	}
+	got, err := Load(p)
+	if err != nil || !got.TOTPEnabled() || string(got.TOTP) != string(c.TOTP) {
+		t.Fatalf("%v %+v", err, got)
+	}
+	c.TOTP = nil
+	Save(p, c, -1)
+	if got, _ := Load(p); got.TOTPEnabled() {
+		t.Fatal("totp mati tetap terbaca")
+	}
+}
+
+func TestSetupToken(t *testing.T) {
+	c := Credentials{User: "admin", Secret: NewSecret()}
+	_, s := c.NewSession(time.Now())
+	tok := c.SetupToken(s, "ABC", time.Now())
+	if !c.CheckSetupToken(s, "ABC", tok, time.Now()) || c.CheckSetupToken(s, "ABD", tok, time.Now()) ||
+		c.CheckSetupToken(s, "ABC", tok, time.Now().Add(11*time.Minute)) {
+		t.Fatal("token setup")
+	}
+}

@@ -11,6 +11,8 @@ import (
 	"os/exec"
 	"regexp"
 	"strings"
+
+	"github.com/legendia93/issboard/internal/collector"
 )
 
 // RunJob mengembalikan kode keluar. Nama job sudah lewat ValidJob di helper
@@ -92,6 +94,9 @@ func installZFS() error {
 			return err
 		}
 	} else if id == "debian" || strings.Contains(like, "debian") {
+		if collector.SecureBoot("/") == "on" {
+			fmt.Println("⚠ Secure Boot menyala: modul yang dibangun DKMS harus didaftarkan lewat MOK sebelum bisa dimuat.")
+		}
 		step("menyalakan komponen contrib (tempat ZFS di Debian)")
 		changed, err := enableComponent("contrib")
 		if err != nil {
@@ -124,7 +129,7 @@ func installZFS() error {
 	step("memuat modul ZFS")
 	if err := sh("modprobe", "zfs"); err != nil {
 		if sb, _ := exec.Command("mokutil", "--sb-state").CombinedOutput(); strings.Contains(string(sb), "enabled") {
-			return fmt.Errorf("Secure Boot aktif: modul ZFS belum ditandatangani. Reboot server, lalu di layar biru MOK Manager pilih \"Enroll MOK\" dan masukkan kata sandi yang diminta saat pemasangan")
+			return fmt.Errorf("Secure Boot menyala: kernel menolak modul ZFS yang belum ditandatangani. Daftarkan kunci DKMS: `sudo mokutil --import /var/lib/dkms/mok.pub` (buat kata sandi sekali pakai), reboot, lalu di layar biru MOK Manager pilih \"Enroll MOK\" dan masukkan kata sandi itu — butuh layar fisik/konsol VM. Atau matikan Secure Boot di BIOS")
 		}
 		return err
 	}

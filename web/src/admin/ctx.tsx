@@ -145,7 +145,7 @@ function ConfirmDialog({ opts, onClose }: { opts: ConfirmOpts | null; onClose: (
    Aksi yang tidak bisa dibatalkan atau setara root (pasang ZFS, buat/hapus
    pool, kosongkan disk) meminta kata sandi diketik ulang; izinnya berlaku
    10 menit. Server yang memutuskan (403 + sudo), dialog ini hanya menjawab. */
-export function useSudo(csrf: () => string) {
+export function useSudo(csrf: () => string, totp: () => boolean = () => false) {
   const [open, setOpen] = useState(false)
   const resolver = useRef<(ok: boolean) => void>(() => {})
   const ask = useCallback(
@@ -160,12 +160,16 @@ export function useSudo(csrf: () => string) {
     resolver.current(ok)
     setOpen(false)
   }
-  return { askSudo: ask, sudoDialog: <SudoDialog open={open} csrf={csrf} onClose={close} /> }
+  return { askSudo: ask, sudoDialog: <SudoDialog open={open} csrf={csrf} totp={totp()} onClose={close} /> }
 }
 
-function SudoDialog({ open, csrf, onClose }: { open: boolean; csrf: () => string; onClose: (ok: boolean) => void }) {
+function SudoDialog({ open, csrf, totp, onClose }: { open: boolean; csrf: () => string; totp: boolean; onClose: (ok: boolean) => void }) {
   const ref = useRef<HTMLDialogElement>(null)
   const [pw, setPw] = useState('')
+  const [code, setCode] = useState('')
+  // Kolom kode juga muncul kalau server menjawab "perlu kode" — sesi di
+  // halaman bisa belum tahu TOTP baru saja dinyalakan.
+  const [askCode, setAskCode] = useState(false)
   const [err, setErr] = useState('')
   const [sending, setSending] = useState(false)
   useEffect(() => {
@@ -173,6 +177,7 @@ function SudoDialog({ open, csrf, onClose }: { open: boolean; csrf: () => string
     if (!d) return
     if (open && !d.open) {
       setPw('')
+      setCode('')
       setErr('')
       d.showModal()
     } else if (!open && d.open) d.close()
@@ -182,11 +187,13 @@ function SudoDialog({ open, csrf, onClose }: { open: boolean; csrf: () => string
     if (!pw || sending) return
     setSending(true)
     try {
-      const r = await postJSON('api/v1/sudo', { password: pw }, csrf())
+      const r = await postJSON('api/v1/sudo', { password: pw, code }, csrf())
       if (r.ok) onClose(true)
       else {
         setErr(r.error || 'gagal')
-        setPw('')
+        setCode('')
+        if (r.totp) setAskCode(true)
+        else setPw('')
       }
     } catch (e) {
       setErr((e as Error).message)
@@ -225,6 +232,25 @@ function SudoDialog({ open, csrf, onClose }: { open: boolean; csrf: () => string
                 setErr('')
               }}
             />
+            {totp || askCode ? (
+              <>
+                <Label htmlFor="sudo-code" className="mt-2">
+                  Kode 6 digit
+                </Label>
+                <Input
+                  id="sudo-code"
+                  inputMode="numeric"
+                  autoComplete="one-time-code"
+                  maxLength={7}
+                  className="font-mono tracking-widest"
+                  value={code}
+                  onChange={(e) => {
+                    setCode(e.target.value)
+                    setErr('')
+                  }}
+                />
+              </>
+            ) : null}
             {err ? (
               <p id="sudo-err" className="text-sm text-crit">
                 {err}

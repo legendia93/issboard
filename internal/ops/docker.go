@@ -41,6 +41,9 @@ const (
 	StackSave     = "stack.save"
 	StackOp       = "stack.op"
 	StackLogs     = "stack.logs"
+	StackAdopt    = "stack.adopt"
+	// DockerLogs: batasi log container di Docker yang sudah terpasang.
+	DockerLogs = "docker.logs"
 
 	// StackJob: nama job (unit issboard-job-stack) untuk up/pull/down/…
 	StackJob = "stack"
@@ -117,6 +120,10 @@ type Stack struct {
 	Pool    string `json:"pool,omitempty"`
 	Running int    `json:"running"`
 	Total   int    `json:"total"`
+	// Extra: proyek compose di folder lain yang diambil alih (compose_dirs).
+	// Nama proyeknya ditentukan compose sendiri (name: di berkas atau nama
+	// folder), persis seperti saat dijalankan manual — tanpa -p.
+	Extra bool `json:"extra,omitempty"`
 }
 
 // ExternalStack: proyek compose yang jalan dari folder di luar akar stack —
@@ -171,13 +178,125 @@ func scanStacks(roots []StackRoot) []Stack {
 	return st
 }
 
+// composeProjectName: nama proyek bawaan compose dari nama folder — huruf
+// kecil, hanya a-z 0-9 _ -, diawali huruf/angka.
+func composeProjectName(dir string) string {
+	var b strings.Builder
+	for _, r := range strings.ToLower(filepath.Base(dir)) {
+		if (r >= 'a' && r <= 'z') || (r >= '0' && r <= '9') || r == '_' || r == '-' {
+			b.WriteRune(r)
+		}
+	}
+	return strings.TrimLeft(b.String(), "_-")
+}
+
+// composeDirs: folder proyek yang diambil alih, dari settings.conf yang
+// ditulis helper sendiri (bukan dari permintaan).
+func (e *Executor) composeDirs() []string {
+	b, err := e.ReadFile(e.SettingsFile)
+	if err != nil {
+		return nil
+	}
+	var out []string
+	for _, p := range strings.Split(readSettings(b)["compose_dirs"], ",") {
+		if p = strings.TrimSpace(p); p != "" && ValidWatchDir(p) == nil {
+			out = append(out, p)
+		}
+	}
+	return out
+}
+
+// allStacks: stack di akar + proyek yang diambil alih. Nama yang bentrok
+// dengan stack di akar dilewati (akar menang).
+func (e *Executor) allStacks(ctx context.Context) []Stack {
+	st := scanStacks(e.stackRoots(ctx))
+	seen := map[string]bool{}
+	for _, s := range st {
+		seen[s.Name] = true
+	}
+	for _, d := range e.composeDirs() {
+		n := composeProjectName(d)
+		f := findCompose(d)
+		if f == "" || ValidStackName(n) != nil || seen[n] {
+			continue
+		}
+		seen[n] = true
+		st = append(st, Stack{Name: n, Dir: d, File: f, Extra: true})
+	}
+	sort.Slice(st, func(i, j int) bool { return st[i].Name < st[j].Name })
+	return st
+}
+
+// stackAdopt: ambil alih (on) atau lepas proyek compose di folder lain.
+// Mengambil alih hanya untuk folder yang memang disebut Docker sebagai
+// working_dir proyek compose dan masih berisi berkas compose.
+func (e *Executor) stackAdopt(ctx context.Context, dir string, on bool) (string, error) {
+	if err := ValidWatchDir(dir); err != nil {
+		return "", err
+	}
+	cur := e.composeDirs()
+	if !on {
+		var keep []string
+		for _, d := range cur {
+			if d != dir {
+				keep = append(keep, d)
+			}
+		}
+		if len(keep) == len(cur) {
+			return "", fmt.Errorf("%s tidak sedang dikelola", dir)
+		}
+		if _, err := e.settingsSet(map[string]string{"compose_dirs": strings.Join(keep, ",")}); err != nil {
+			return "", err
+		}
+		return "dilepas: " + dir + " (container tetap jalan)", nil
+	}
+	if contains(cur, dir) {
+		return "", fmt.Errorf("%s sudah dikelola", dir)
+	}
+	out, err := e.Run(ctx, "docker", "ps", "-a", "--format", composePsFormat)
+	if err != nil {
+		return "", fmt.Errorf("daftar container: %w", err)
+	}
+	found := false
+	for _, l := range strings.Split(out, "\n") {
+		if f := strings.Split(l, "\t"); len(f) == 3 && f[0] != "" && f[1] == dir {
+			found = true
+		}
+	}
+	if !found {
+		return "", fmt.Errorf("tidak ada proyek compose yang jalan dari %s", dir)
+	}
+	if findCompose(dir) == "" {
+		return "", fmt.Errorf("%s tidak berisi compose.yaml / docker-compose.yml", dir)
+	}
+	n := composeProjectName(dir)
+	if err := ValidStackName(n); err != nil {
+		return "", err
+	}
+	for _, s := range e.allStacks(ctx) {
+		if s.Name == n {
+			return "", fmt.Errorf("sudah ada stack bernama %q", n)
+		}
+	}
+	if len(cur) >= MaxWatchDirs {
+		return "", fmt.Errorf("paling banyak %d folder", MaxWatchDirs)
+	}
+	if _, err := e.settingsSet(map[string]string{"compose_dirs": strings.Join(append(cur, dir), ",")}); err != nil {
+		return "", err
+	}
+	return "dikelola: " + n + " (" + dir + ")", nil
+}
+
+// composePsFormat: proyek, working_dir, state — satu baris per container.
+const composePsFormat = `{{.Label "com.docker.compose.project"}}` + "\t" + `{{.Label "com.docker.compose.project.working_dir"}}` + "\t{{.State}}"
+
 // stack: satu stack menurut namanya — dicari ulang dari akar, tidak pernah
 // dari jalur yang dikirim.
 func (e *Executor) stack(ctx context.Context, name string) (Stack, error) {
 	if err := ValidStackName(name); err != nil {
 		return Stack{}, err
 	}
-	for _, s := range scanStacks(e.stackRoots(ctx)) {
+	for _, s := range e.allStacks(ctx) {
 		if s.Name == name {
 			return s, nil
 		}
@@ -188,15 +307,14 @@ func (e *Executor) stack(ctx context.Context, name string) (Stack, error) {
 func (e *Executor) stackList(ctx context.Context) (string, error) {
 	res := StackListResult{Stacks: []Stack{}, External: []ExternalStack{}, Pools: []string{}}
 	res.Roots = e.stackRoots(ctx)
-	res.Stacks = scanStacks(res.Roots)
+	res.Stacks = e.allStacks(ctx)
 	if res.Stacks == nil {
 		res.Stacks = []Stack{}
 	}
 	if out, err := e.Run(ctx, "zpool", "list", "-H", "-o", "name"); err == nil {
 		res.Pools = append(res.Pools, strings.Fields(out)...)
 	}
-	out, err := e.Run(ctx, "docker", "ps", "-a", "--format",
-		`{{.Label "com.docker.compose.project"}}`+"\t"+`{{.Label "com.docker.compose.project.working_dir"}}`+"\t{{.State}}")
+	out, err := e.Run(ctx, "docker", "ps", "-a", "--format", composePsFormat)
 	if err != nil {
 		if _, lerr := exec.LookPath("docker"); lerr == nil {
 			res.Error = "daftar container: " + err.Error()
@@ -204,9 +322,12 @@ func (e *Executor) stackList(ctx context.Context) (string, error) {
 	} else {
 		res.Docker = true
 	}
-	byName := map[string]int{}
+	byName, byDir := map[string]int{}, map[string]int{}
 	for i, s := range res.Stacks {
 		byName[s.Name] = i
+		if s.Extra {
+			byDir[s.Dir] = i
+		}
 	}
 	ext := map[string]*ExternalStack{}
 	for _, l := range strings.Split(out, "\n") {
@@ -215,7 +336,14 @@ func (e *Executor) stackList(ctx context.Context) (string, error) {
 			continue
 		}
 		run := f[2] == "running"
-		if i, ok := byName[f[0]]; ok && (f[1] == "" || f[1] == res.Stacks[i].Dir) {
+		i, ok := byName[f[0]]
+		if ok && res.Stacks[i].Extra && f[1] != res.Stacks[i].Dir {
+			ok = false
+		}
+		if !ok && f[1] != "" {
+			i, ok = byDir[f[1]]
+		}
+		if ok && (f[1] == "" || f[1] == res.Stacks[i].Dir) {
 			res.Stacks[i].Total++
 			if run {
 				res.Stacks[i].Running++
@@ -256,6 +384,9 @@ func (e *Executor) composeCmd(ctx context.Context) ([]string, error) {
 }
 
 func stackArgs(s Stack) []string {
+	if s.Extra {
+		return []string{"--project-directory", s.Dir, "-f", filepath.Join(s.Dir, s.File)}
+	}
 	return []string{"--project-directory", s.Dir, "-f", filepath.Join(s.Dir, s.File), "-p", s.Name}
 }
 
@@ -599,7 +730,7 @@ func (e *Executor) dockerStatus(ctx context.Context) (string, error) {
 		st.LogDriver, _ = dj["log-driver"].(string)
 	}
 	opts, _ := dj["log-opts"].(map[string]any)
-	st.LogBounded = st.LogDriver == "local" || (opts != nil && opts["max-size"] != nil)
+	st.LogBounded = logBounded(st.LogDriver, opts)
 	if out, err := e.Run(ctx, "id", "-nG", "issboard"); err == nil {
 		st.Group = contains(strings.Fields(out), "docker")
 	}
@@ -646,7 +777,113 @@ func (e *Executor) dockerInstall(ctx context.Context, req Request) (string, erro
 // dengan ini sebelum ditulis — HTTPS saja tidak cukup jadi akar kepercayaan.
 const dockerKeyFingerprint = "9DC858229FC7DD38854AE2D88D81803C0EBFCD88"
 
+// logBounded: hanya json-file (bawaan) yang tumbuh tanpa batas kalau tidak
+// diberi max-size. local, journald, syslog, dan lainnya diatur di tempat lain.
+func logBounded(driver string, opts map[string]any) bool {
+	if driver != "" && driver != "json-file" {
+		return true
+	}
+	return opts != nil && opts["max-size"] != nil
+}
+
+// dockerLogs: tulis batas log ke daemon.json lalu restart Docker — sebagai
+// job, karena restart memakan waktu dan container perlu dinyalakan lagi.
+func (e *Executor) dockerLogs(ctx context.Context) (string, error) {
+	if _, err := e.Run(ctx, "docker", "--version"); err != nil {
+		return "", fmt.Errorf("Docker belum terpasang")
+	}
+	if busy := e.aptBusy(ctx, JobPrefix+DockerJob); busy != "" {
+		return "", fmt.Errorf("%s — tunggu sampai selesai", busy)
+	}
+	if _, err := e.startJob(ctx, DockerJob, "limit-logs"); err != nil {
+		return "", err
+	}
+	return "membatasi log Docker — log tampil di halaman ini", nil
+}
+
+// boundLogs: murni. Untuk Docker yang sudah jalan: driver kosong → local;
+// json-file tanpa max-size → diberi max-size (driver-nya tidak diganti).
+// Driver lain tidak disentuh. Kunci lain milik orang lain tetap.
+func boundLogs(dj map[string]any) ([]byte, bool) {
+	changed := false
+	driver, _ := dj["log-driver"].(string)
+	opts, _ := dj["log-opts"].(map[string]any)
+	switch {
+	case driver == "":
+		dj["log-driver"] = "local"
+		if opts == nil {
+			opts = map[string]any{}
+		}
+		fallthrough
+	case driver == "json-file" && (opts == nil || opts["max-size"] == nil):
+		if opts == nil {
+			opts = map[string]any{}
+		}
+		if opts["max-size"] == nil {
+			opts["max-size"] = "20m"
+		}
+		if opts["max-file"] == nil {
+			opts["max-file"] = "5"
+		}
+		dj["log-opts"] = opts
+		changed = true
+	}
+	b, _ := json.MarshalIndent(dj, "", "  ")
+	return append(b, '\n'), changed
+}
+
+// limitLogsJob: daemon.json → restart docker → nyalakan lagi container yang
+// tadinya jalan (yang tanpa restart policy tidak menyala sendiri).
+func limitLogsJob() error {
+	dj := map[string]any{}
+	old, err := os.ReadFile(DaemonJSON)
+	if err == nil {
+		if err := json.Unmarshal(old, &dj); err != nil {
+			return fmt.Errorf("%s bukan JSON yang sah — betulkan dulu: %w", DaemonJSON, err)
+		}
+	} else if !os.IsNotExist(err) {
+		return err
+	}
+	b, changed := boundLogs(dj)
+	if !changed {
+		fmt.Println("log sudah dibatasi — tidak ada yang diubah")
+		return nil
+	}
+	step("menulis " + DaemonJSON)
+	if old != nil {
+		_ = os.WriteFile(DaemonJSON+".issboard-bak", old, 0o644)
+		fmt.Println("cadangan: " + DaemonJSON + ".issboard-bak")
+	}
+	if err := os.MkdirAll(filepath.Dir(DaemonJSON), 0o755); err != nil {
+		return err
+	}
+	fmt.Println(string(b))
+	if err := writeAtomic(DaemonJSON, b, 0o644); err != nil {
+		return err
+	}
+	ids, _ := exec.Command("docker", "ps", "-q").Output()
+	step("restart Docker")
+	if err := sh("systemctl", "restart", "docker.service"); err != nil {
+		if old != nil {
+			_ = writeAtomic(DaemonJSON, old, 0o644)
+		} else {
+			_ = os.Remove(DaemonJSON)
+		}
+		_ = sh("systemctl", "restart", "docker.service")
+		return fmt.Errorf("Docker gagal start dengan pengaturan baru — daemon.json dikembalikan: %w", err)
+	}
+	if run := strings.Fields(string(ids)); len(run) > 0 {
+		step("menyalakan lagi container yang tadi jalan")
+		_ = sh("docker", append([]string{"start"}, run...)...)
+	}
+	fmt.Println("\nBerlaku untuk container yang DIBUAT sesudah ini. Container lama tetap memakai pengaturan lamanya sampai dibuat ulang (Stack → Perbarui image, atau docker compose up -d --force-recreate).")
+	return nil
+}
+
 func runDockerJob(args []string) error {
+	if len(args) == 1 && args[0] == "limit-logs" {
+		return limitLogsJob()
+	}
 	if len(args) != 2 || !ValidDockerSource(args[0]) {
 		return fmt.Errorf("argumen pasang Docker tidak sah: %v", args)
 	}

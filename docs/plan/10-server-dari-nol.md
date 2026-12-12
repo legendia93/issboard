@@ -4,7 +4,9 @@
 bawah); 10E langkah 1–2 terbit sebagai `v0.10.0`, `get.sh` belum diuji
 di VM bersih. 10B sebagian besar jadi (lihat "10B dikerjakan"), dengan
 mode sudo dan model job dari 10.0. 10A, 10C, 10D, dan layar Penyiapan
-ditulis (lihat bagian "… dikerjakan"), belum dipasang di host.** Ditulis dari
+ditulis (lihat bagian "… dikerjakan"), belum dipasang di host. Sisa
+10.0/10C/10D/10E (TOTP, pengguna admin, NetworkManager/netplan, IPv6, repo
+apt, uji VM) ditulis — lihat "Sisa fase 10 dikerjakan".** Ditulis dari
 arahan pemilik server hari itu:
 
 1. Menu **disk**: buat, ubah, hapus zpool & zvol — supaya issboard bisa dipakai
@@ -605,6 +607,52 @@ Dua hal untuk data yang bukan dataset ZFS:
 
 Belum diuji di host: lama satu putaran di pool HDD besar, dan unit
 `ProtectHome=read-only` membaca `/home`.
+
+## Sisa fase 10 dikerjakan (12 Desember 2026)
+
+- **TOTP opsional + `system_actions_from`** (10.0, K1): Kelola → Keamanan.
+  Rinciannya di [07-autentikasi](07-autentikasi.md).
+- **Pengguna admin** (10D): Kelola → Pengguna — buat pengguna Linux (sandi,
+  sudo, kunci SSH opsional), beri/cabut sudo; tombol pasang paket `sudo`
+  kalau belum ada. Butir Penyiapan "Ada pengguna admin selain root".
+- **Jaringan lewat NetworkManager dan netplan** (10D, K4) + **IPv6** di
+  ketiga backend: Otomatis (RA/SLAAC) atau statis (gateway boleh `fe80::1`),
+  atau dibiarkan. NetworkManager: hanya profil di
+  `/etc/NetworkManager/system-connections`, lewat `nmcli connection modify`
+  lalu `device reapply`. netplan: `netplan set` (menyunting berkas tempat
+  antarmuka didefinisikan) lalu `netplan apply`; antarmuka dengan rute
+  tambahan atau kunci rute lanjutan ditolak. Checkpoint 2 menit yang sama
+  untuk ketiganya. Firewall menerima balasan DHCPv6 (udp 546 dari fe80::/10).
+  ⚠️ NetworkManager dan netplan belum dicoba di mesin sungguhan — hanya
+  perakit argumennya yang diuji.
+- **Docker** (10C): proyek compose di folder lain bisa **dikelola dari
+  sini** (`compose_dirs`; hanya folder yang disebut Docker sebagai
+  working_dir proyek compose) — jalankan, perbarui, log, sunting, lepas.
+  Dijalankan tanpa `-p`, jadi nama proyeknya tetap seperti saat dijalankan
+  manual. **Batasi log** untuk Docker yang sudah terpasang: daemon.json
+  (json-file diberi max-size, driver lain dibiarkan), restart Docker,
+  container yang tadi jalan dinyalakan lagi; gagal start = daemon.json lama
+  dikembalikan.
+- **Secure Boot** dibaca dari efivars sebelum memasang ZFS. Debian + Secure
+  Boot menyala = peringatan di tombol pasang (modul DKMS harus didaftarkan
+  lewat MOK di layar fisik); Ubuntu (modul bertanda tangan) tidak.
+- **Repo apt** (10E-3): `packaging/apt-repo.sh` + langkah di workflow rilis,
+  ke GitHub Pages. Butuh secret `APT_GPG_KEY` dari pemilik repo — lihat
+  [04-distribusi](04-distribusi.md). `get.sh` mendaftarkan repo itu kalau ada.
+- **Matriks uji VM** (10E-4): `packaging/vm-test.sh <image> <deb>` — cloud
+  image resmi + QEMU/KVM tanpa root, cloud-init lewat HTTP. Menguji pasang,
+  socket, status tanpa error, login, helper, sudo, membuat pengguna admin,
+  dan (DOCKER=1) pasang Docker lewat job. Temuan pertamanya: cache SMART
+  baru terisi 10 menit setelah boot, jadi mesin yang baru dipasang langsung
+  menampilkan error — sekarang postinst mengisinya sekali. Temuan kedua
+  (Ubuntu 24.04): kernel Ubuntu membawa modul ZFS, jadi `/dev/zfs` ada walau
+  zfsutils-linux belum terpasang → dulu terbaca "ZFS terpasang" + error.
+  Sekarang ZFS dianggap terpasang hanya kalau `zpool` ada.
+  Hasil 12 Desember 2026 (amd64, KVM): Debian 12 ✓, Debian 13 ✓,
+  Ubuntu 24.04 ✓ — Debian 12/13 dan Ubuntu juga pasang Docker lewat job ✓.
+  Belum: Ubuntu 22.04, arm64, pasang ZFS (DKMS), jaringan NM/netplan.
+- **README** Inggris yang ringkas + `README.id.md`; isi README lama pindah ke
+  [rincian](../rincian.md) (K2). UI dua bahasa belum.
 
 ## Urutan
 

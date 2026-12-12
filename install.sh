@@ -130,6 +130,7 @@ systemctl daemon-reload
 # issboard.service membuat daemon yang jalan terus — persis yang dihindari.
 systemctl enable --now issboard.socket
 systemctl enable --now issboard-smart.timer
+[ -f /var/cache/issboard/smart.json ] || systemctl start --no-block issboard-smart.service || true
 systemctl enable --now issboard-db.timer
 systemctl enable --now issboard-dirs.timer
 systemctl enable --now issboard-agent.timer

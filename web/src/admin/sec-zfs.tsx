@@ -28,6 +28,8 @@ interface Disks {
   zfs: boolean
   error?: string
   demo?: boolean
+  secure_boot?: 'on' | 'off'
+  signed_zfs?: boolean
 }
 interface Importable {
   name: string
@@ -140,11 +142,15 @@ export function SecZfsSetup() {
   const disks = d?.disks || []
   const usable = disks.filter((x) => !x.pool && !x.in_use && !x.parts && x.ids.length)
 
+  const sbBlock = d?.secure_boot === 'on' && !d.signed_zfs
   const install = async () => {
     await act('zfs.install', 'api/v1/zfs/install', null, {
       title: 'Pasang ZFS?',
-      text: 'Paket ZFS dipasang dari repositori distro (Debian: komponen contrib diaktifkan, modul dibangun ±5–15 menit). Server tidak di-reboot.',
+      text:
+        'Paket ZFS dipasang dari repositori distro (Debian: komponen contrib diaktifkan, modul dibangun ±5–15 menit). Server tidak di-reboot.' +
+        (sbBlock ? ' Secure Boot menyala: modulnya belum bisa dimuat sampai kuncinya didaftarkan lewat layar fisik.' : ''),
       okLabel: 'Pasang',
+      danger: sbBlock,
     })
     await reloadJob()
   }
@@ -168,17 +174,28 @@ export function SecZfsSetup() {
         <StepCard n={1} title="Pasang ZFS" done={zfsOK} hint={zfsOK ? 'ZFS sudah terpasang di host ini.' : 'Sekali saja. Paket diambil dari repositori distro.'}>
           {!zfsOK || (job && job.state !== 'none') ? (
             <>
+              {!zfsOK && sbBlock ? (
+                <Alert tone="warn" className="grid gap-1.5">
+                  <p>
+                    <b>Secure Boot menyala.</b> Di Debian modul ZFS dibangun sendiri dan belum ditandatangani, jadi kernel menolaknya sampai kuncinya didaftarkan.
+                  </p>
+                  <p>
+                    Paling mudah: matikan Secure Boot di BIOS. Atau setelah dipasang jalankan <code className="font-mono">sudo mokutil --import /var/lib/dkms/mok.pub</code>, reboot, lalu pilih
+                    <i> Enroll MOK</i> di layar fisik.
+                  </p>
+                </Alert>
+              ) : null}
               {!zfsOK && job?.state !== 'running' ? (
                 <div>
                   <ActBtn root variant="default" label="Pasang ZFS" k="zfs.install" onClick={install} />
                 </div>
               ) : null}
               {job && job.state !== 'none' ? <JobLog job={job} title="Pemasangan" /> : null}
-              {!zfsOK ? (
+              {!zfsOK && !sbBlock && d?.secure_boot !== 'off' ? (
                 <InlineFold label="Secure Boot menyala?">
                   <Note>
-                    Modul harus ditandatangani: saat dipasang muncul permintaan kata sandi MOK, lalu setelah reboot pilih <i>Enroll MOK</i> di layar fisik.
-                    Tanpa layar fisik, matikan Secure Boot dulu.
+                    Di Debian, modul ZFS harus didaftarkan dulu: <code className="font-mono">sudo mokutil --import /var/lib/dkms/mok.pub</code>, reboot, lalu pilih{' '}
+                    <i>Enroll MOK</i> di layar fisik. Tanpa layar fisik, matikan Secure Boot dulu.
                   </Note>
                 </InlineFold>
               ) : null}

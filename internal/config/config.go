@@ -99,6 +99,9 @@ type Config struct {
 	// menunya disembunyikan. Diatur dari layar Penyiapan.
 	UseZFS    string
 	UseDocker string
+	// SystemActionsFrom: "any" (bawaan) atau "loopback+tailnet" — dari mana
+	// aksi kelas S (paket, jaringan, firewall, pool) boleh datang.
+	SystemActionsFrom string
 	// SetupSkip: butir layar Penyiapan yang sengaja dilewati (net, ssh, …).
 	SetupSkip []string
 	// WatchDirs: folder yang ukurannya dihitung issboard-dirs.service (root,
@@ -125,14 +128,15 @@ type Config struct {
 
 func Default() Config {
 	return Config{
-		Listen:       "127.0.0.1:9955",
-		IdleTimeout:  5 * time.Minute,
-		SmartCache:   "/var/cache/issboard/smart.json",
-		DBCache:      "/var/cache/issboard/db.json",
-		DockerSocket: "/var/run/docker.sock",
-		UseZFS:       "auto",
-		UseDocker:    "auto",
-		DirsCache:    "/var/cache/issboard/dirs.json",
+		Listen:            "127.0.0.1:9955",
+		IdleTimeout:       5 * time.Minute,
+		SmartCache:        "/var/cache/issboard/smart.json",
+		DBCache:           "/var/cache/issboard/db.json",
+		DockerSocket:      "/var/run/docker.sock",
+		UseZFS:            "auto",
+		SystemActionsFrom: "any",
+		UseDocker:         "auto",
+		DirsCache:         "/var/cache/issboard/dirs.json",
 
 		SnapPolicyFile: "/etc/sanoid/sanoid.conf",
 
@@ -226,6 +230,8 @@ func (c *Config) apply(key, val string) bool {
 		c.DBCache = val
 	case "docker_socket":
 		c.DockerSocket = val
+	case "system_actions_from":
+		c.SystemActionsFrom = val
 	case "use_zfs":
 		c.UseZFS = val
 	case "use_docker":

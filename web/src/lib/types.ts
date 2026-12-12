@@ -248,6 +248,8 @@ export interface Session {
   expires?: string
   demo?: boolean
   error?: string
+  /** TOTP menyala: mode sudo juga meminta kode 6 digit. */
+  totp?: boolean
 }
 
 export interface Timer {

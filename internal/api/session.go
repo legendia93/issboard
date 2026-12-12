@@ -40,6 +40,12 @@ type unavailable struct{ err error }
 func (e unavailable) Error() string { return e.err.Error() }
 func (e unavailable) Unwrap() error { return e.err }
 
+// needSudo: aksi biasa yang untuk nilai tertentu meminta mode sudo
+// (mis. mengubah system_actions_from). Dijawab 403 + "sudo": true.
+type needSudo struct{}
+
+func (needSudo) Error() string { return "perubahan ini meminta kata sandi diketik ulang" }
+
 func (s *Server) creds() (auth.Credentials, error) {
 	if s.conf().Demo {
 		return s.demoCreds, nil
@@ -125,6 +131,7 @@ func (s *Server) handleSession(w http.ResponseWriter, r *http.Request) {
 		// Token CSRF hanya bisa dibaca halaman se-asal: SOP browser mencegah
 		// situs lain membaca jawaban ini, jadi di sinilah aman menyerahkannya.
 		out["csrf"] = c.CSRF(sess)
+		out["totp"] = c.TOTPEnabled()
 	}
 	writeJSON(w, http.StatusOK, out)
 }
@@ -154,6 +161,7 @@ func (s *Server) handleLogin(w http.ResponseWriter, r *http.Request) {
 	var body struct {
 		User     string `json:"user"`
 		Password string `json:"password"`
+		Code     string `json:"code"`
 	}
 	r.Body = http.MaxBytesReader(w, r.Body, 4096)
 	if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
@@ -165,6 +173,20 @@ func (s *Server) handleLogin(w http.ResponseWriter, r *http.Request) {
 		log.Printf("audit: login GAGAL user=%q ip=%s", body.User, ip)
 		writeJSON(w, http.StatusUnauthorized, map[string]any{"ok": false, "error": "nama atau kata sandi salah"})
 		return
+	}
+	// TOTP (opsional): kata sandi benar tapi kode belum ada = langkah kedua,
+	// bukan kegagalan. Kode salah dihitung pembatas yang sama.
+	if c.TOTPEnabled() {
+		if strings.TrimSpace(body.Code) == "" {
+			writeJSON(w, http.StatusUnauthorized, map[string]any{"ok": false, "totp": true, "error": "masukkan kode 6 digit dari aplikasi authenticator"})
+			return
+		}
+		if !auth.VerifyTOTP(c.TOTP, body.Code, now) {
+			s.limiter.Fail(ip, now)
+			log.Printf("audit: login GAGAL (kode TOTP) user=%q ip=%s", body.User, ip)
+			writeJSON(w, http.StatusUnauthorized, map[string]any{"ok": false, "totp": true, "error": "kode salah atau kedaluwarsa"})
+			return
+		}
 	}
 	s.limiter.Reset(ip)
 
@@ -278,6 +300,10 @@ func (s *Server) mutate(action string, h func(r *http.Request, actor string) (st
 				code = http.StatusBadRequest
 			} else if errors.As(err, new(unavailable)) {
 				code = http.StatusServiceUnavailable
+			} else if errors.As(err, new(needSudo)) {
+				// Halaman menanyakan kata sandi lalu mengulang, sama seperti mutateS.
+				writeJSON(w, http.StatusForbidden, map[string]any{"ok": false, "sudo": true, "error": err.Error()})
+				return
 			}
 			writeJSON(w, code, map[string]any{"ok": false, "error": err.Error(), "output": out})
 			return

@@ -133,6 +133,11 @@ func ifupdownBlock(iface string, s *StaticAddr) string {
 // di tempatnya; blok inet6 dan antarmuka lain tidak disentuh. Bila belum ada
 // stanza sama sekali, ditambahkan "auto X" + blok baru di akhir.
 func RewriteIfupdown(src, iface string, s *StaticAddr) string {
+	return rewriteFam(src, iface, "inet", ifupdownBlock(iface, s))
+}
+
+// rewriteFam: ganti blok `iface <x> <fam> …` dengan block, atau tambahkan.
+func rewriteFam(src, iface, fam, block string) string {
 	lines := strings.Split(strings.TrimRight(src, "\n"), "\n")
 	var out []string
 	inBlock, replaced, hasAuto := false, false, false
@@ -155,8 +160,8 @@ func RewriteIfupdown(src, iface string, s *StaticAddr) string {
 		if len(w) >= 2 && (w[0] == "auto" || strings.HasPrefix(w[0], "allow-")) && contains(w[1:], iface) {
 			hasAuto = true
 		}
-		if len(w) >= 3 && w[0] == "iface" && w[1] == iface && w[2] == "inet" {
-			out = append(out, strings.Split(strings.TrimRight(ifupdownBlock(iface, s), "\n"), "\n")...)
+		if len(w) >= 3 && w[0] == "iface" && w[1] == iface && w[2] == fam {
+			out = append(out, strings.Split(strings.TrimRight(block, "\n"), "\n")...)
 			inBlock, replaced = true, true
 			continue
 		}
@@ -169,7 +174,7 @@ func RewriteIfupdown(src, iface string, s *StaticAddr) string {
 		} else {
 			res += "\n"
 		}
-		res += ifupdownBlock(iface, s)
+		res += block
 	}
 	return res
 }
@@ -340,6 +345,9 @@ func RenderFirewall(c FwConfig, must []FwPort) string {
 	b.WriteString("table inet issboard {\n\tchain input {\n\t\ttype filter hook input priority filter; policy drop;\n")
 	b.WriteString("\t\tct state established,related accept\n\t\tct state invalid drop\n\t\tiif \"lo\" accept\n")
 	b.WriteString("\t\tmeta l4proto { icmp, ipv6-icmp } accept\n")
+	// Balasan DHCPv6 datang ke multicast/link-local, tidak selalu dikenali
+	// conntrack. (DHCPv4 memakai raw socket, tidak lewat sini.)
+	b.WriteString("\t\tip6 saddr fe80::/10 udp dport 546 accept\n")
 	if c.Tailnet {
 		b.WriteString("\t\tiifname \"tailscale0\" accept\n")
 	}

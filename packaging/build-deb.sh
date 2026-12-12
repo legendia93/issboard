@@ -163,6 +163,10 @@ case "$1" in configure)
     # dihindari desain ini.
     systemctl enable --now issboard.socket || true
     systemctl enable --now issboard-smart.timer || true
+    # Timer pertama jalan 10 menit setelah boot; di mesin yang baru dipasang
+    # itu berarti dashboard menyebut "cache SMART belum ada" dulu. Isi sekali
+    # sekarang (-n standby: disk yang tidur tidak dibangunkan).
+    [ -f /var/cache/issboard/smart.json ] || systemctl start --no-block issboard-smart.service || true
     # Postgres & backup (9C). Host tanpa container Postgres: cache berisi
     # daftar kosong dan bagian Database tidak menampilkan temuan.
     systemctl enable --now issboard-db.timer || true

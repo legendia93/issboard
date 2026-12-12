@@ -77,6 +77,10 @@ type Checkpoint struct {
 	Created  time.Time `json:"created"`
 	Deadline time.Time `json:"deadline"`
 	Iface    string    `json:"iface,omitempty"`
+	// Backend (kind net): ifupdown (bawaan) | NetworkManager | netplan.
+	// Conn: UUID koneksi NetworkManager.
+	Backend string `json:"backend,omitempty"`
+	Conn    string `json:"conn,omitempty"`
 	// NewAddr: alamat baru bila IP berubah — halaman menautnya.
 	NewAddr string   `json:"new_addr,omitempty"`
 	Files   []CkFile `json:"files"`
@@ -203,16 +207,13 @@ func Revert() error {
 		return nil
 	}
 	fmt.Printf("memulihkan: %s\n", c.What)
-	switch c.Kind {
-	case "net":
+	if c.Kind == "net" && (c.Backend == "" || c.Backend == "ifupdown") {
 		_ = exec.Command("ifdown", "--force", c.Iface).Run()
 	}
 	rerr := restoreFiles(c)
 	switch c.Kind {
 	case "net":
-		if out, err := exec.Command("ifup", c.Iface).CombinedOutput(); err != nil {
-			fmt.Printf("ifup %s: %v: %s\n", c.Iface, err, out)
-		}
+		reapplyNet(c)
 	case "ssh":
 		reloadSSH()
 	case "fw":
@@ -305,7 +306,10 @@ type SysState struct {
 	SSH        SSHState    `json:"ssh"`
 	Firewall   FwState     `json:"firewall"`
 	Checkpoint *Checkpoint `json:"checkpoint,omitempty"`
-	Errors     []string    `json:"errors,omitempty"`
+	// Sudo: perintah sudo terpasang, dan nama grupnya (sudo / wheel).
+	SudoInstalled bool     `json:"sudo_installed"`
+	SudoGroup     string   `json:"sudo_group,omitempty"`
+	Errors        []string `json:"errors,omitempty"`
 }
 
 type SSHState struct {
@@ -368,6 +372,8 @@ func (e *Executor) sysStatus(ctx context.Context) (string, error) {
 	st.SSH = e.sshState(ctx)
 	st.Firewall = e.fwState(ctx)
 	st.Checkpoint, _ = ReadCheckpoint()
+	st.SudoInstalled = fileExists("/usr/bin/sudo")
+	st.SudoGroup = sudoGroup()
 	b, _ := json.Marshal(st)
 	return string(b), nil
 }
@@ -407,16 +413,19 @@ func (e *Executor) netIfaces(ctx context.Context) ([]NetIface, error) {
 	}
 	ifupdown, _ := os.ReadFile(InterfacesFile)
 	nm := map[string]bool{}
+	nmConn := map[string]nmConnInfo{}
 	if o, _ := e.Run(ctx, "systemctl", "is-active", "NetworkManager.service"); strings.TrimSpace(o) == "active" {
 		if o, err := e.Run(ctx, "nmcli", "-t", "-f", "DEVICE,STATE", "device"); err == nil {
 			for _, l := range strings.Split(o, "\n") {
-				d, s, _ := strings.Cut(l, ":")
-				if d != "" && !strings.Contains(s, "unmanaged") {
-					nm[d] = true
+				f := SplitNMTerse(l)
+				if len(f) == 2 && f[0] != "" && !strings.Contains(f[1], "unmanaged") {
+					nm[f[0]] = true
 				}
 			}
 		}
+		nmConn = e.nmActive(ctx)
 	}
+	_, nplErr := exec.LookPath("netplan")
 	netplan := ""
 	if fs, _ := filepath.Glob("/etc/netplan/*.yaml"); len(fs) > 0 {
 		for _, f := range fs {
@@ -458,10 +467,14 @@ func (e *Executor) netIfaces(ctx context.Context) ([]NetIface, error) {
 			n.Backend, n.Writable = "ifupdown", true
 		case elsewhere[r.Name] != "":
 			n.Backend, n.Note = "ifupdown", "diatur di "+elsewhere[r.Name]+" — ubah di sana"
+		case nm[r.Name] && strings.HasPrefix(nmConn[r.Name].File, NMKeyfileDir):
+			n.Backend, n.Writable, n.Method = "NetworkManager", true, nmConn[r.Name].Method
+		case strings.Contains(netplan, r.Name+":") && nplErr == nil && !strings.Contains(r.Name, "."):
+			n.Backend, n.Writable = "netplan", true
 		case nm[r.Name]:
-			n.Backend, n.Note = "NetworkManager", "diatur NetworkManager — penulisan dari halaman ini menyusul"
+			n.Backend, n.Note = "NetworkManager", "profil koneksinya bukan berkas di "+NMKeyfileDir+" — ubah lewat nmcli"
 		case strings.Contains(netplan, r.Name+":"):
-			n.Backend, n.Note = "netplan", "diatur netplan — penulisan dari halaman ini menyusul"
+			n.Backend, n.Note = "netplan", "diatur netplan, tapi perintah netplan tidak ditemukan"
 		case strings.Contains(networkd, "Name="+r.Name):
 			n.Backend, n.Note = "systemd-networkd", "diatur systemd-networkd — belum didukung"
 		default:
@@ -473,6 +486,28 @@ func (e *Executor) netIfaces(ctx context.Context) ([]NetIface, error) {
 		res = append(res, n)
 	}
 	return res, nil
+}
+
+type nmConnInfo struct{ UUID, File, Method string }
+
+// nmActive: koneksi aktif per perangkat (UUID + berkas profil + metode IPv4).
+func (e *Executor) nmActive(ctx context.Context) map[string]nmConnInfo {
+	m := map[string]nmConnInfo{}
+	o, err := e.Run(ctx, "nmcli", "-t", "-f", "DEVICE,UUID,FILENAME", "connection", "show", "--active")
+	if err != nil {
+		return m
+	}
+	for _, l := range strings.Split(o, "\n") {
+		f := SplitNMTerse(l)
+		if len(f) == 3 && f[0] != "" {
+			ci := nmConnInfo{UUID: f[1], File: f[2]}
+			if mo, err := e.Run(ctx, "nmcli", "-g", "ipv4.method", "connection", "show", f[1]); err == nil {
+				ci.Method = map[string]string{"auto": "dhcp", "manual": "static"}[strings.TrimSpace(mo)]
+			}
+			m[f[0]] = ci
+		}
+	}
+	return m
 }
 
 // ifupdownElsewhere: antarmuka yang stanza-nya ada di interfaces.d/* —
@@ -500,8 +535,17 @@ func fileExists(p string) bool {
 	return err == nil
 }
 
-func (e *Executor) sshState(ctx context.Context) SSHState {
-	s := SSHState{Users: []SSHUser{}, Ports: []int{}}
+func (e *Executor) sshState(ctx context.Context) (s SSHState) {
+	s = SSHState{Users: []SSHUser{}, Ports: []int{}}
+	// /home tidak terlihat dari sandbox helper: dibaca lewat host ssh-keys.
+	// Daftar pengguna dibaca walau sshd tidak ada (bagian Pengguna memakainya).
+	defer func() {
+		if self, err := os.Executable(); err == nil {
+			if o, err := e.host(ctx, "ssh-keys", self, "host", "ssh-keys"); err == nil {
+				_ = json.Unmarshal([]byte(o), &s.Users)
+			}
+		}
+	}()
 	out, err := e.Run(ctx, "sshd", "-T")
 	if err != nil {
 		return s
@@ -522,12 +566,6 @@ func (e *Executor) sshState(ctx context.Context) SSHState {
 		s.Dropin = sshdIncludesDropins(string(b))
 	}
 	s.Ours = fileExists(SSHDropinFile)
-	// /home tidak terlihat dari sandbox helper: dibaca lewat host ssh-keys.
-	if self, err := os.Executable(); err == nil {
-		if o, err := e.host(ctx, "ssh-keys", self, "host", "ssh-keys"); err == nil {
-			_ = json.Unmarshal([]byte(o), &s.Users)
-		}
-	}
 	return s
 }
 
@@ -679,24 +717,11 @@ func (e *Executor) sysNet(ctx context.Context, req Request) (string, error) {
 	if !ifc.Writable {
 		return "", fmt.Errorf("%s: %s", ifc.Name, ifc.Note)
 	}
-	args := []string{"addr", ifc.Name}
-	switch req.Props["mode"] {
-	case "dhcp":
-		args = append(args, "dhcp")
-	case "static":
-		dns := strings.Fields(strings.ReplaceAll(req.Props["dns"], ",", " "))
-		s, err := ParseStatic(req.Props["address"], req.Props["gateway"], dns)
-		if err != nil {
-			return "", err
-		}
-		var ds []string
-		for _, d := range s.DNS {
-			ds = append(ds, d.String())
-		}
-		args = append(args, "static", s.Prefix.String(), s.Gateway.String(), strings.Join(ds, ","))
-	default:
-		return "", fmt.Errorf("mode harus dhcp atau static")
+	w, err := ParseNetWant(req.Props)
+	if err != nil {
+		return "", err
 	}
+	args := append([]string{"addr", ifc.Name, ifc.Backend}, w.Args()...)
 	if _, err := e.startJob(ctx, NetJob, args...); err != nil {
 		return "", err
 	}
@@ -830,22 +855,41 @@ func runNetJob(args []string) error {
 }
 
 func netJobAddr(a []string) error {
-	if len(a) < 2 || ValidIface(a[0]) != nil {
+	if len(a) != 2+netWantArgs || ValidIface(a[0]) != nil {
 		return fmt.Errorf("argumen tidak sah: %v", a)
 	}
-	iface, mode := a[0], a[1]
-	var s *StaticAddr
-	switch {
-	case mode == "dhcp" && len(a) == 2:
-	case mode == "static" && len(a) == 5:
-		v, err := ParseStatic(a[2], a[3], strings.Split(a[4], ","))
-		if err != nil {
-			return err
-		}
-		s = &v
-	default:
-		return fmt.Errorf("argumen tidak sah: %v", a)
+	iface, backend := a[0], a[1]
+	w, err := NetWantFromArgs(a[2:])
+	if err != nil {
+		return err
 	}
+	what := iface + " → DHCP"
+	if w.S4 != nil {
+		what = iface + " → " + w.S4.Prefix.String() + " via " + w.S4.Gateway.String()
+	}
+	switch w.Mode6 {
+	case "auto":
+		what += ", IPv6 otomatis"
+	case "static":
+		what += ", " + w.S6.Prefix.String()
+	}
+	c := &Checkpoint{Kind: "net", What: what, Iface: iface, Backend: backend}
+	if w.S4 != nil {
+		c.NewAddr = w.S4.Prefix.Addr().String()
+	}
+	switch backend {
+	case "ifupdown":
+		return netAddrIfupdown(c, w)
+	case "NetworkManager":
+		return netAddrNM(c, w)
+	case "netplan":
+		return netAddrNetplan(c, w)
+	}
+	return fmt.Errorf("backend jaringan %q tidak didukung", backend)
+}
+
+func netAddrIfupdown(c *Checkpoint, w NetWant) error {
+	iface := c.Iface
 	src, err := os.ReadFile(InterfacesFile)
 	if err != nil {
 		return err
@@ -855,7 +899,7 @@ func netJobAddr(a []string) error {
 	}
 	files := []string{InterfacesFile}
 	writeResolv := false
-	if s != nil && len(s.DNS) > 0 {
+	if w.S4 != nil && len(w.S4.DNS) > 0 {
 		if _, err := exec.LookPath("resolvconf"); err != nil {
 			if fi, err := os.Lstat(ResolvFile); err == nil && fi.Mode().IsRegular() {
 				writeResolv = true
@@ -863,28 +907,24 @@ func netJobAddr(a []string) error {
 			}
 		}
 	}
-	what := iface + " → DHCP"
-	if s != nil {
-		what = iface + " → " + s.Prefix.String() + " via " + s.Gateway.String()
-	}
-	c := &Checkpoint{Kind: "net", What: what, Iface: iface}
-	if s != nil {
-		c.NewAddr = s.Prefix.Addr().String()
-	}
 	if err := beginCheckpoint(c, files, true); err != nil {
 		return err
 	}
 	step("melepas " + iface + " (config lama)")
 	_ = sh("ifdown", "--force", iface)
 	step("menulis " + InterfacesFile)
-	out := RewriteIfupdown(string(src), iface, s)
-	fmt.Print(ifupdownBlock(iface, s))
+	out := RewriteIfupdown(string(src), iface, w.S4)
+	fmt.Print(ifupdownBlock(iface, w.S4))
+	if w.Mode6 != "" {
+		out = RewriteIfupdown6(out, iface, w.Mode6, w.S6)
+		fmt.Print(ifupdownBlock6(iface, w.Mode6, w.S6))
+	}
 	if err := writeAtomic(InterfacesFile, []byte(out), 0o644); err != nil {
 		return failRevert(err)
 	}
 	if writeResolv {
 		b, _ := os.ReadFile(ResolvFile)
-		if err := writeAtomic(ResolvFile, []byte(RewriteResolv(string(b), s.DNS)), 0o644); err != nil {
+		if err := writeAtomic(ResolvFile, []byte(RewriteResolv(string(b), w.S4.DNS)), 0o644); err != nil {
 			return failRevert(err)
 		}
 	}
@@ -892,9 +932,99 @@ func netJobAddr(a []string) error {
 	if err := sh("ifup", iface); err != nil {
 		return failRevert(err)
 	}
-	_ = sh("ip", "-4", "addr", "show", iface)
+	return netDone(iface)
+}
+
+func netDone(iface string) error {
+	_ = sh("ip", "addr", "show", iface)
 	fmt.Println("\nhalaman ini harus menekan Pertahankan dalam 2 menit, kalau tidak config lama kembali")
 	return nil
+}
+
+// netAddrNM: nmcli connection modify pada profil di system-connections,
+// lalu device reapply (tanpa memutus koneksi bila bisa).
+func netAddrNM(c *Checkpoint, w NetWant) error {
+	ci, ok := (&Executor{Run: RunOut}).nmActive(context.Background())[c.Iface]
+	if !ok || !strings.HasPrefix(ci.File, NMKeyfileDir) {
+		return fmt.Errorf("profil NetworkManager %s tidak ditemukan di %s", c.Iface, NMKeyfileDir)
+	}
+	c.Conn = ci.UUID
+	if err := beginCheckpoint(c, []string{ci.File}, true); err != nil {
+		return err
+	}
+	step("mengubah profil " + ci.File)
+	if err := sh("nmcli", NMModifyArgs(ci.UUID, w)...); err != nil {
+		return failRevert(err)
+	}
+	step("menerapkan ke " + c.Iface)
+	if err := sh("nmcli", "device", "reapply", c.Iface); err != nil {
+		if err := sh("nmcli", "connection", "up", ci.UUID); err != nil {
+			return failRevert(err)
+		}
+	}
+	return netDone(c.Iface)
+}
+
+// netAddrNetplan: `netplan set` (menyunting berkas tempat antarmuka itu
+// didefinisikan) lalu `netplan apply`. Semua berkas /etc/netplan dicadangkan.
+func netAddrNetplan(c *Checkpoint, w NetWant) error {
+	section := ""
+	for _, s := range NetplanSections {
+		if out, err := exec.Command("netplan", "get", s+"."+c.Iface).Output(); err == nil && strings.TrimSpace(string(out)) != "null" && strings.TrimSpace(string(out)) != "" {
+			section = s
+			break
+		}
+	}
+	if section == "" {
+		return fmt.Errorf("%s tidak ditemukan di konfigurasi netplan", c.Iface)
+	}
+	p := section + "." + c.Iface
+	ao, _ := exec.Command("netplan", "get", p+".addresses").Output()
+	ro, _ := exec.Command("netplan", "get", p+".routes").Output()
+	routes, ok := NetplanRoutes(string(ro))
+	if !ok {
+		return fmt.Errorf("rute %s memakai pengaturan lanjutan — ubah di berkas netplan langsung", c.Iface)
+	}
+	sets, err := NetplanSets(section, c.Iface, w, NetplanList(string(ao)), routes)
+	if err != nil {
+		return err
+	}
+	files, _ := filepath.Glob("/etc/netplan/*.yaml")
+	if !contains(files, "/etc/netplan/70-netplan-set.yaml") {
+		files = append(files, "/etc/netplan/70-netplan-set.yaml")
+	}
+	if err := beginCheckpoint(c, files, true); err != nil {
+		return err
+	}
+	step("netplan set")
+	for _, s := range sets {
+		if err := sh("netplan", "set", s); err != nil {
+			return failRevert(err)
+		}
+	}
+	step("netplan apply")
+	if err := sh("netplan", "apply"); err != nil {
+		return failRevert(err)
+	}
+	return netDone(c.Iface)
+}
+
+// reapplyNet: terapkan ulang berkas jaringan yang baru dipulihkan.
+func reapplyNet(c *Checkpoint) {
+	var cmds [][]string
+	switch c.Backend {
+	case "NetworkManager":
+		cmds = [][]string{{"nmcli", "connection", "reload"}, {"nmcli", "connection", "up", c.Conn}}
+	case "netplan":
+		cmds = [][]string{{"netplan", "apply"}}
+	default:
+		cmds = [][]string{{"ifup", c.Iface}}
+	}
+	for _, cm := range cmds {
+		if out, err := exec.Command(cm[0], cm[1:]...).CombinedOutput(); err != nil {
+			fmt.Printf("%s: %v: %s\n", strings.Join(cm, " "), err, out)
+		}
+	}
 }
 
 // failRevert: penerapan gagal di tengah jalan — pulihkan SEKARANG, jangan
@@ -1035,6 +1165,10 @@ func HostCmd(args []string) error {
 		return sshKeyAdd(args[1], args[2])
 	case args[0] == "ssh-key-del" && len(args) == 3:
 		return sshKeyDel(args[1], args[2])
+	case args[0] == "user-add" && len(args) == 3:
+		return userAdd(args[1], args[2])
+	case args[0] == "sudo" && len(args) == 3:
+		return sudoSet(args[1], args[2] == "on")
 	case args[0] == "hostname" && len(args) == 2:
 		return setHostname(args[1])
 	}

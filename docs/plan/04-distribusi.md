@@ -64,6 +64,30 @@ Diverifikasi: `.deb` terbangun dan isinya benar (jalur unit ditulis ulang dari
 *conffile*); image Docker terbangun dan container-nya benar-benar melayani
 `/api/v1/status`.
 
+## Repo apt (GitHub Pages)
+
+Tiap tag rilis (bukan prarilis) juga menulis repo apt bertanda tangan ke cabang
+`gh-pages` — `packaging/apt-repo.sh`, dipanggil workflow rilis. Cabangnya
+ditulis ulang sebagai satu commit tiap rilis (3 versi terakhir per
+arsitektur), jadi repo git tidak membengkak. `get.sh` mendaftarkan repo ini
+kalau sudah ada, supaya update berikutnya lewat `apt upgrade` / halaman Paket.
+
+Sekali saja, oleh pemilik repo (kunci rahasia tidak pernah masuk repo):
+
+```bash
+export GNUPGHOME=$(mktemp -d)
+gpg --batch --passphrase '' --quick-gen-key "issboard apt" ed25519 sign 5y
+gpg --armor --export-secret-keys "issboard apt" | gh secret set APT_GPG_KEY
+gpg --fingerprint "issboard apt"      # catat sidik jarinya
+rm -rf "$GNUPGHOME"                   # atau simpan cadangannya di tempat aman
+```
+
+Lalu Settings → Pages → *Deploy from a branch* → `gh-pages` / root. Tanpa
+secret `APT_GPG_KEY` langkah apt dilewati diam-diam dan rilis tetap jalan.
+
+Belum diuji: jalannya workflow ini di GitHub sendiri. Skripnya sudah dicoba
+lokal dengan kunci sekali pakai — `apt-get update` menerima tanda tangannya.
+
 ## Docker: janjinya harus jujur
 
 Dashboard kesehatan seharusnya tetap hidup justru saat Docker rusak — itu

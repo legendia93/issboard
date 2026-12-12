@@ -48,6 +48,7 @@ func main() {
 	webDir := flag.String("web", "", "layani berkas web dari folder ini, bukan dari yang ter-embed")
 	setPw := flag.Bool("set-password", false, "atur kata sandi operator (jalankan sebagai root), lalu keluar")
 	pwUser := flag.String("user", "admin", "nama operator untuk -set-password")
+	totpOff := flag.Bool("totp-off", false, "matikan TOTP (HP hilang); jalankan sebagai root, lalu keluar")
 	flag.Parse()
 
 	cfg, err := config.Load(*cfgPath)
@@ -56,6 +57,13 @@ func main() {
 	}
 	if *setPw {
 		if err := setPassword(cfg.AuthFile, *pwUser); err != nil {
+			fmt.Fprintf(os.Stderr, "GAGAL: %v\n", err)
+			os.Exit(1)
+		}
+		return
+	}
+	if *totpOff {
+		if err := disableTOTP(cfg.AuthFile); err != nil {
 			fmt.Fprintf(os.Stderr, "GAGAL: %v\n", err)
 			os.Exit(1)
 		}
@@ -285,10 +293,47 @@ func setPassword(path, name string) error {
 	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
 		return err
 	}
-	if err := auth.Save(path, auth.Credentials{User: name, Hash: h, Secret: auth.NewSecret()}, gid); err != nil {
+	// TOTP yang sudah menyala tetap menyala: mengganti kata sandi bukan cara
+	// mematikannya (itu -totp-off, terpisah dan disengaja).
+	nc := auth.Credentials{User: name, Hash: h, Secret: auth.NewSecret()}
+	if old, err := auth.Load(path); err == nil {
+		nc.TOTP = old.TOTP
+	}
+	if err := auth.Save(path, nc, gid); err != nil {
 		return err
 	}
 	fmt.Printf("Tersimpan di %s untuk user %q. Semua sesi lama ter-logout.\n", path, name)
+	if nc.TOTPEnabled() {
+		fmt.Println("TOTP tetap menyala. Matikan dengan: sudo issboard -totp-off")
+	}
+	return nil
+}
+
+// disableTOTP: jalan keluar kalau HP authenticator hilang. Butuh root di
+// host — sama seperti lupa kata sandi.
+func disableTOTP(path string) error {
+	if os.Geteuid() != 0 {
+		return fmt.Errorf("jalankan sebagai root: sudo issboard -totp-off")
+	}
+	c, err := auth.Load(path)
+	if err != nil {
+		return err
+	}
+	if !c.TOTPEnabled() {
+		fmt.Println("TOTP memang sudah mati.")
+		return nil
+	}
+	gid := -1
+	if fi, err := os.Stat(path); err == nil {
+		if st, ok := fi.Sys().(*syscall.Stat_t); ok {
+			gid = int(st.Gid)
+		}
+	}
+	c.TOTP = nil
+	if err := auth.Save(path, c, gid); err != nil {
+		return err
+	}
+	fmt.Println("TOTP dimatikan. Masuk cukup dengan kata sandi; aktifkan lagi dari Kelola → Keamanan.")
 	return nil
 }
 

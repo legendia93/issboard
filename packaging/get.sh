@@ -10,6 +10,7 @@
 # Pilihan lewat variabel lingkungan:
 #   ISSBOARD_VERSION=1.2.3  versi tertentu (bawaan: rilis terbaru)
 #   ISSBOARD_NO_PASSWORD=1  jangan tanya kata sandi di akhir
+#   ISSBOARD_NO_APT=1       jangan daftarkan repo apt issboard
 set -eu
 
 REPO="legendia93/issboard"
@@ -74,6 +75,18 @@ say "==> mencocokkan checksum"
 say "==> memasang paket"
 chmod 0644 "$TMP/$DEB"
 DEBIAN_FRONTEND=noninteractive apt-get install -y "$TMP/$DEB"
+
+# Repo apt (GitHub Pages): kalau sudah ada, didaftarkan supaya `apt upgrade`
+# — dan halaman Paket di issboard — ikut memperbarui issboard. Tanda tangan
+# repo diperiksa apt sendiri saat update. ISSBOARD_NO_APT=1 untuk melewati.
+APT_URL="https://legendia93.github.io/issboard"
+if [ -z "${ISSBOARD_NO_APT:-}" ] && [ ! -f /etc/apt/sources.list.d/issboard.list ] \
+  && fetch "$APT_URL/dists/stable/InRelease" "$TMP/InRelease" 2>/dev/null \
+  && fetch "$APT_URL/issboard.gpg" "$TMP/issboard.gpg" 2>/dev/null; then
+  install -m 0644 "$TMP/issboard.gpg" /usr/share/keyrings/issboard.gpg
+  echo "deb [signed-by=/usr/share/keyrings/issboard.gpg] $APT_URL stable main" >/etc/apt/sources.list.d/issboard.list
+  say "==> repo apt issboard ditambahkan — versi berikutnya datang lewat apt upgrade"
+fi
 
 # Kata sandi ditanyakan di sini, bukan disuruh dijalankan belakangan: ini satu-
 # satunya saat pemasangan yang memang sedang memegang root dan terminal. Tanpa

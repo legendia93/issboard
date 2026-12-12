@@ -71,11 +71,14 @@ func (s *Server) actSysIdentity(r *http.Request, actor string) (string, error) {
 
 func (s *Server) actSysNet(r *http.Request, actor string) (string, error) {
 	var b struct {
-		Iface   string `json:"iface"`
-		Mode    string `json:"mode"`
-		Address string `json:"address"`
-		Gateway string `json:"gateway"`
-		DNS     string `json:"dns"`
+		Iface    string `json:"iface"`
+		Mode     string `json:"mode"`
+		Address  string `json:"address"`
+		Gateway  string `json:"gateway"`
+		DNS      string `json:"dns"`
+		Mode6    string `json:"mode6"`
+		Address6 string `json:"address6"`
+		Gateway6 string `json:"gateway6"`
 	}
 	if err := decode(r, &b); err != nil {
 		return "", err
@@ -83,20 +86,15 @@ func (s *Server) actSysNet(r *http.Request, actor string) (string, error) {
 	if err := ops.ValidIface(b.Iface); err != nil {
 		return "", bad("%v", err)
 	}
-	switch b.Mode {
-	case "dhcp":
-	case "static":
-		if _, err := ops.ParseStatic(b.Address, b.Gateway, splitList(b.DNS)); err != nil {
-			return "", bad("%v", err)
-		}
-	default:
-		return "", bad("mode harus dhcp atau static")
+	props := map[string]string{"mode": b.Mode, "address": b.Address, "gateway": b.Gateway, "dns": strings.Join(splitList(b.DNS), " "),
+		"mode6": b.Mode6, "address6": b.Address6, "gateway6": b.Gateway6}
+	if _, err := ops.ParseNetWant(props); err != nil {
+		return "", bad("%v", err)
 	}
 	if s.conf().Demo {
-		return demoOut(ops.SysNet, b.Iface+" "+b.Mode), nil
+		return demoOut(ops.SysNet, b.Iface+" "+b.Mode+" "+b.Mode6), nil
 	}
-	return s.helper(r, ops.Request{Action: ops.SysNet, Target: b.Iface, Actor: actor,
-		Props: map[string]string{"mode": b.Mode, "address": b.Address, "gateway": b.Gateway, "dns": b.DNS}})
+	return s.helper(r, ops.Request{Action: ops.SysNet, Target: b.Iface, Actor: actor, Props: props})
 }
 
 // splitList: "1.1.1.1, 9.9.9.9" → [1.1.1.1 9.9.9.9].
@@ -198,10 +196,10 @@ func demoSystem() ops.SysState {
 		Hostname: "demo-host", Timezone: "Asia/Jakarta", NTP: true, NTPSynced: true, CanNTP: true,
 		Timezones: []string{"Asia/Jakarta", "Asia/Makassar", "Asia/Jayapura", "UTC"},
 		Ifaces: []ops.NetIface{
-			{Name: "enp1s0", State: "up", MAC: "52:54:00:12:34:56", Addrs: []string{"192.168.1.20/24"}, Dynamic: true,
+			{Name: "enp1s0", State: "up", MAC: "52:54:00:12:34:56", Addrs: []string{"192.168.1.20/24", "2001:db8::20/64"}, Dynamic: true,
 				Backend: "ifupdown", Method: "dhcp", Writable: true},
 			{Name: "enp2s0", State: "down", MAC: "52:54:00:ab:cd:ef", Addrs: []string{}, Backend: "NetworkManager",
-				Note: "diatur NetworkManager — penulisan dari halaman ini menyusul"},
+				Method: "dhcp", Writable: true},
 		},
 		Gateway: "192.168.1.1", GatewayDev: "enp1s0", DNS: []string{"192.168.1.1"},
 		SSH: ops.SSHState{Installed: true, Password: true, RootLogin: "prohibit-password", Ports: []int{22}, Dropin: true,
@@ -209,6 +207,7 @@ func demoSystem() ops.SysState {
 				{Name: "admin", Sudo: true, Keys: []ops.SSHKey{{Type: "ssh-ed25519", Fingerprint: "SHA256:LAuQXJ+RH95F8pDi4y6YYOP6zIsp9hFvXGXIKTUw4qg", Comment: "admin@laptop"}}},
 				{Name: "root", Sudo: true, Keys: []ops.SSHKey{}},
 			}},
+		SudoInstalled: true, SudoGroup: "sudo",
 		Firewall: ops.FwState{Installed: true, Config: ops.FwConfig{Ports: []ops.FwPort{}},
 			Must: []ops.FwPort{{Proto: "tcp", Port: 22}, {Proto: "tcp", Port: 9955}}},
 	}
@@ -283,4 +282,55 @@ func demoBase() ops.BaseState {
 		Supported:    []string{"C.UTF-8", "en_GB.UTF-8", "en_US.UTF-8", "id_ID.UTF-8", "ms_MY.UTF-8"},
 		LocaleGenBin: true,
 	}
+}
+
+// ---------- pengguna & sudo (S) ----------
+
+func (s *Server) actSysUserAdd(r *http.Request, actor string) (string, error) {
+	var b struct {
+		Name     string `json:"name"`
+		Password string `json:"password"`
+		Sudo     bool   `json:"sudo"`
+		Key      string `json:"key"`
+	}
+	if err := decode(r, &b); err != nil {
+		return "", err
+	}
+	if err := ops.ValidUnixName(b.Name); err != nil {
+		return "", bad("%v", err)
+	}
+	if err := ops.ValidUserPassword(b.Password); err != nil {
+		return "", bad("%v", err)
+	}
+	if strings.TrimSpace(b.Key) != "" {
+		if _, err := ops.ParseSSHKey(b.Key); err != nil {
+			return "", bad("%v", err)
+		}
+	}
+	if s.conf().Demo {
+		return demoOut(ops.SysUserAdd, b.Name), nil
+	}
+	mode := "nosudo"
+	if b.Sudo {
+		mode = "sudo"
+	}
+	return s.helper(r, ops.Request{Action: ops.SysUserAdd, Target: b.Name, Name: mode, Secret: b.Password,
+		Props: map[string]string{"key": strings.TrimSpace(b.Key)}, Actor: actor})
+}
+
+func (s *Server) actSysSudo(r *http.Request, actor string) (string, error) {
+	var b struct {
+		User string `json:"user"`
+		Sudo bool   `json:"sudo"`
+	}
+	if err := decode(r, &b); err != nil {
+		return "", err
+	}
+	if b.User == "" || len(b.User) > 32 {
+		return "", bad("pilih penggunanya")
+	}
+	if s.conf().Demo {
+		return demoOut(ops.SysSudo, b.User), nil
+	}
+	return s.helper(r, ops.Request{Action: ops.SysSudo, Target: b.User, Name: map[bool]string{true: "on", false: "off"}[b.Sudo], Actor: actor})
 }

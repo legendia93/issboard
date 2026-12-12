@@ -36,6 +36,7 @@ const (
 	SmartAbort   = "smart.abort"
 	SmartRefresh = "smart.refresh"
 	DirsRefresh  = "dirs.refresh"
+	AuthTOTP     = "auth.totp"
 	ARCSet       = "arc.set"
 
 	SnapCreate  = "snap.create"
@@ -110,6 +111,9 @@ type Request struct {
 	// KeepEnv: stack.save memakai .env yang sudah ada (halaman tidak
 	// membukanya) — bukan menghapusnya.
 	KeepEnv bool `json:"keep_env,omitempty"`
+	// Secret: auth.totp — rahasia TOTP (base32). SENGAJA tidak ikut dicatat
+	// di log audit helper.
+	Secret string `json:"secret,omitempty"`
 	// Ports: sys.firewall — "tcp:443", lewat ParseFwPort.
 	Ports []string `json:"ports,omitempty"`
 	// Backup: backup.save / backup.dbenv. Memuat rahasia — SENGAJA tidak

@@ -108,6 +108,14 @@ func (e *Executor) handle(ctx context.Context, req Request) (string, error) {
 		// hasilnya memang dibaca dari berkas cache, bukan dari jawaban ini.
 		return e.Run(ctx, "systemctl", "start", "--no-block", "issboard-smart.service")
 
+	case SysUserAdd:
+		return e.sysUserAdd(ctx, req)
+	case SysSudo:
+		return e.sysSudo(ctx, req)
+
+	case AuthTOTP:
+		return authTOTP(req)
+
 	case DirsRefresh:
 		// Sama seperti SMART: hasilnya dibaca dari berkas cache.
 		return e.Run(ctx, "systemctl", "start", "--no-block", "issboard-dirs.service")
@@ -177,6 +185,10 @@ func (e *Executor) handle(ctx context.Context, req Request) (string, error) {
 	case NotifyTest:
 		return e.notifyTest(ctx)
 	case SettingsSet:
+		// compose_dirs hanya lewat stack.adopt, yang memeriksa Docker dulu.
+		if _, ok := req.Props["compose_dirs"]; ok {
+			return "", fmt.Errorf("compose_dirs diubah lewat Stack → kelola dari sini")
+		}
 		return e.settingsSet(req.Props)
 
 	case CleanStatus:
@@ -240,6 +252,10 @@ func (e *Executor) handle(ctx context.Context, req Request) (string, error) {
 		return e.stackOp(ctx, req.Target, req.Name)
 	case StackLogs:
 		return e.stackLogs(ctx, req.Target, req.Value)
+	case DockerLogs:
+		return e.dockerLogs(ctx)
+	case StackAdopt:
+		return e.stackAdopt(ctx, req.Target, req.Name == "on")
 
 	case AptStatus:
 		return e.aptStatus(ctx)

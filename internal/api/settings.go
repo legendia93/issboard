@@ -51,16 +51,17 @@ type settingsResponse struct {
 func (s *Server) handleSettings(w http.ResponseWriter, r *http.Request) {
 	c := s.conf()
 	vals := map[string]string{
-		"notify_min_level": c.NotifyMinLevel,
-		"alert_repeat":     c.AlertRepeat.String(),
-		"idle_timeout":     c.IdleTimeout.String(),
-		"snapshot_exempt":  strings.Join(c.SnapExempt, ", "),
-		"pools":            strings.Join(c.Pools, ", "),
-		"clean_keep":       strings.Join(c.CleanKeep, ", "),
-		"use_zfs":          c.UseZFS,
-		"use_docker":       c.UseDocker,
-		"setup_skip":       strings.Join(c.SetupSkip, ", "),
-		"watch_dirs":       strings.Join(c.WatchDirs, ", "),
+		"notify_min_level":    c.NotifyMinLevel,
+		"alert_repeat":        c.AlertRepeat.String(),
+		"idle_timeout":        c.IdleTimeout.String(),
+		"snapshot_exempt":     strings.Join(c.SnapExempt, ", "),
+		"pools":               strings.Join(c.Pools, ", "),
+		"clean_keep":          strings.Join(c.CleanKeep, ", "),
+		"use_zfs":             c.UseZFS,
+		"system_actions_from": c.SystemActionsFrom,
+		"use_docker":          c.UseDocker,
+		"setup_skip":          strings.Join(c.SetupSkip, ", "),
+		"watch_dirs":          strings.Join(c.WatchDirs, ", "),
 	}
 	resp := settingsResponse{Demo: c.Demo}
 	for _, k := range ops.SettingsKeys() {
@@ -131,11 +132,24 @@ func (s *Server) actSettingsSet(r *http.Request, actor string) (string, error) {
 	if len(b.Values) == 0 {
 		return "", bad("tidak ada yang diubah")
 	}
+	if _, ok := b.Values["compose_dirs"]; ok {
+		return "", bad("compose_dirs diubah lewat Stack, bukan di sini")
+	}
 	for k, v := range b.Values {
 		if err := ops.ValidateSetting(k, strings.TrimSpace(v)); err != nil {
 			return "", bad("%v", err)
 		}
 		b.Values[k] = strings.TrimSpace(v)
+	}
+	// Pembatas asal aksi sistem tidak boleh dilonggarkan dari tempat yang
+	// justru dibatasinya: wajib dari localhost/tailnet, dan wajib mode sudo.
+	if _, ok := b.Values["system_actions_from"]; ok && !s.conf().Demo {
+		if !localOrTailnet(clientIP(r)) {
+			return "", bad("system_actions_from hanya bisa diubah dari localhost atau tailnet")
+		}
+		if c, sess, ok := s.session(r); !ok || !s.sudoOK(r, c, sess) {
+			return "", needSudo{}
+		}
 	}
 	if s.conf().Demo {
 		return demoOut(ops.SettingsSet, strings.Join(keysOf(b.Values), ",")), nil
