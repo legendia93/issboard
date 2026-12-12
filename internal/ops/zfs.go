@@ -218,3 +218,8 @@ func contains(list []string, s string) bool {
 	}
 	return false
 }
+
+// RunOut: perintah baca-saja tanpa root (zfs list) untuk issboard.
+func RunOut(ctx context.Context, name string, args ...string) (string, error) {
+	return runOut(ctx, name, args...)
+}

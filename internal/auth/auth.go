@@ -215,6 +215,31 @@ func (c Credentials) CheckCSRF(s Session, token string) bool {
 	return token != "" && hmac.Equal([]byte(token), []byte(c.CSRF(s)))
 }
 
+// SudoTTL: berapa lama kata sandi yang diketik ulang berlaku untuk aksi
+// kelas S (memasang paket, membuat/menghancurkan pool, mengosongkan disk).
+// Sesi biasa bertahan berhari-hari di HP; aksi yang tidak bisa dibatalkan
+// tidak boleh cukup dengan HP yang tergeletak dalam keadaan masuk.
+const SudoTTL = 10 * time.Minute
+
+// SudoToken terikat ke nonce sesi: logout atau login ulang membatalkannya.
+func (c Credentials) SudoToken(s Session, now time.Time) string {
+	exp := strconv.FormatInt(now.Add(SudoTTL).Unix(), 10)
+	return exp + "." + base64.RawURLEncoding.EncodeToString(c.mac("sudo", s.nonce+"\n"+exp))
+}
+
+func (c Credentials) CheckSudo(s Session, v string, now time.Time) bool {
+	exp, m64, ok := strings.Cut(v, ".")
+	if !ok {
+		return false
+	}
+	mac, err := base64.RawURLEncoding.DecodeString(m64)
+	if err != nil || !hmac.Equal(mac, c.mac("sudo", s.nonce+"\n"+exp)) {
+		return false
+	}
+	e, err := strconv.ParseInt(exp, 10, 64)
+	return err == nil && now.Unix() < e
+}
+
 func (c Credentials) mac(purpose, msg string) []byte {
 	h := hmac.New(sha256.New, c.Secret)
 	h.Write([]byte(purpose + "\n" + msg))

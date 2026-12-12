@@ -1,25 +1,28 @@
-import { BookOpen, Check, Circle, Copy } from 'lucide-react'
+import { BookOpen, Check, ChevronDown, Circle, Copy } from 'lucide-react'
 import { useState } from 'react'
 import { Card } from '@/components/ui/card'
 import { cn } from '@/lib/format'
 import { InlineFold } from './ui'
 
 /* Panduan di dalam bagian kelola — "harus diisi di mana, dengan apa".
-   Satu kartu dengan langkah bernomor; tiap langkah bisa menunjukkan apakah
-   host ini sudah memenuhinya (done), supaya panduan tidak cuma teori. */
-export function Guide({ title, intro, children }: { title: string; intro?: React.ReactNode; children: React.ReactNode }) {
+   Selalu bisa dilipat (<details>): terbuka hanya bila pemanggil memintanya,
+   biasanya selama fitur itu belum diatur di host ini. */
+export function Guide({ title, intro, open, children }: { title: string; intro?: React.ReactNode; open?: boolean; children: React.ReactNode }) {
   return (
-    <Card className="grid gap-4 p-4 md:p-5">
-      <div className="flex items-start gap-3">
-        <span className="mt-0.5 flex size-8 shrink-0 items-center justify-center rounded-lg bg-muted">
-          <BookOpen className="size-4" aria-hidden />
-        </span>
-        <div className="grid min-w-0 gap-1">
-          <h2 className="text-base font-semibold tracking-tight">{title}</h2>
-          {intro ? <p className="text-sm text-muted-foreground">{intro}</p> : null}
-        </div>
-      </div>
-      <ol className="grid gap-4">{children}</ol>
+    <Card className="overflow-hidden">
+      <details className="group/guide" open={open || undefined}>
+        <summary className="flex cursor-pointer list-none items-start gap-3 p-4 hover:bg-accent/50 md:p-5 [&::-webkit-details-marker]:hidden">
+          <span className="mt-0.5 flex size-8 shrink-0 items-center justify-center rounded-lg bg-muted">
+            <BookOpen className="size-4" aria-hidden />
+          </span>
+          <span className="grid min-w-0 flex-1 gap-1">
+            <span className="text-base font-semibold tracking-tight">{title}</span>
+            {intro ? <span className="text-sm text-muted-foreground">{intro}</span> : null}
+          </span>
+          <ChevronDown className="mt-1.5 size-4 shrink-0 text-muted-foreground transition-transform group-open/guide:rotate-180" aria-hidden />
+        </summary>
+        <ol className="grid gap-4 border-t p-4 md:p-5">{children}</ol>
+      </details>
     </Card>
   )
 }

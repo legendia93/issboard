@@ -103,3 +103,25 @@ func TestLimiter(t *testing.T) {
 		t.Error("masih ditahan setelah jendela lewat")
 	}
 }
+
+func TestSudoToken(t *testing.T) {
+	c := Credentials{User: "admin", Secret: []byte("rahasia-uji-0123456789")}
+	now := time.Now()
+	_, s1 := c.NewSession(now)
+	_, s2 := c.NewSession(now)
+	tok := c.SudoToken(s1, now)
+	if !c.CheckSudo(s1, tok, now.Add(SudoTTL-time.Second)) {
+		t.Fatal("token sah ditolak")
+	}
+	if c.CheckSudo(s1, tok, now.Add(SudoTTL+time.Second)) {
+		t.Error("token kedaluwarsa diterima")
+	}
+	if c.CheckSudo(s2, tok, now) {
+		t.Error("token sesi lain diterima — harus terikat ke sesi")
+	}
+	exp, m, _ := strings.Cut(tok, ".")
+	_ = exp
+	if c.CheckSudo(s1, "9999999999."+m, now) {
+		t.Error("masa berlaku yang diubah diterima")
+	}
+}

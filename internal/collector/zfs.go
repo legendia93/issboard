@@ -278,3 +278,7 @@ func parseInt(s string) int64 {
 	}
 	return n
 }
+
+// ParsePoolStatus: pengurai yang sama untuk issboard-helper (fase 10B), yang
+// membaca anggota pool sendiri sebelum menyentuh disk mana pun.
+func ParsePoolStatus(out string, p *Pool) { parsePoolStatus(out, p) }

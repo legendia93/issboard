@@ -3,8 +3,9 @@
 # Backblaze B2 (restic), lalu menulis status.json yang dibaca issboard.
 #
 # CONTOH yang bisa langsung dipakai, bukan bagian inti issboard: issboard
-# sendiri tidak pernah membuat backup. Panduan lengkap (membuat bucket, kunci
-# API, jadwal): halaman kelola → Database & backup → Panduan.
+# sendiri tidak pernah membuat backup. Paket .deb memasangnya di
+# /usr/share/issboard/. Panduan (bucket, kunci API, jadwal): halaman kelola →
+# Database & backup.
 #
 #   backup-pg-restic.sh            backup malam ini
 #   backup-pg-restic.sh uji [R2|B2] uji pulih: dump terakhir dipulihkan ke

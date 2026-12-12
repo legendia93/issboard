@@ -2,6 +2,7 @@ package ops
 
 import (
 	"context"
+	"encoding/json"
 	"fmt"
 	"os"
 	"os/exec"
@@ -186,6 +187,47 @@ func (e *Executor) handle(ctx context.Context, req Request) (string, error) {
 	case RebootCancel:
 		return e.rebootCancel(ctx)
 
+	case ZFSInstall:
+		return e.startJob(ctx, "zfs-install")
+	case JobStatus:
+		return e.jobStatus(ctx, req.Target)
+	case DiskWipe:
+		return e.wipeDisk(ctx, req.Target)
+	case PoolCreate:
+		return e.createPool(ctx, req)
+	case PoolImportList:
+		ps, err := e.importable(ctx)
+		if err != nil {
+			return "", err
+		}
+		if ps == nil {
+			ps = []ImportablePool{}
+		}
+		b, _ := json.Marshal(ps)
+		return string(b), nil
+	case PoolImport:
+		return e.importPool(ctx, req.Target)
+	case PoolByID:
+		return e.poolByID(ctx, req.Target)
+	case PoolExport, PoolDestroy:
+		p, err := e.pool(ctx, req.Target)
+		if err != nil {
+			return "", err
+		}
+		verb, done := "export", "diekspor — disk-nya aman dicabut atau dipindah ke mesin lain"
+		if req.Action == PoolDestroy {
+			verb, done = "destroy", "dihancurkan"
+		}
+		if _, err := e.host(ctx, "zpool-"+verb, "zpool", verb, p); err != nil {
+			return "", fmt.Errorf("pool masih dipakai? tidak ada yang berubah: %w", err)
+		}
+		return "pool " + p + " " + done, nil
+	case ZvolCreate:
+		return e.createZvol(ctx, req)
+	case ZvolResize:
+		return e.resizeZvol(ctx, req)
+	case ZvolDestroy:
+		return e.destroyZvol(ctx, req.Target)
 	case SanoidRun:
 		// Lewat unit-nya, bukan memanggil sanoid langsung: unit itulah yang
 		// dijalankan timer, dengan config dan lingkungan yang sama. Kalau

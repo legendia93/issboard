@@ -193,6 +193,8 @@ func (s *Server) handleLogout(w http.ResponseWriter, r *http.Request) {
 	}
 	http.SetCookie(w, &http.Cookie{Name: cookieName, Value: "", Path: "/", MaxAge: -1,
 		HttpOnly: true, SameSite: http.SameSiteStrictMode})
+	http.SetCookie(w, &http.Cookie{Name: sudoCookie, Value: "", Path: "/", MaxAge: -1,
+		HttpOnly: true, SameSite: http.SameSiteStrictMode})
 	writeJSON(w, http.StatusOK, map[string]any{"ok": true})
 }
 
@@ -209,7 +211,7 @@ func auditTarget(path string, body []byte) string {
 		return ""
 	}
 	var parts []string
-	for _, k := range []string{"device", "dataset", "parent", "name", "snapshot", "prop", "value"} {
+	for _, k := range []string{"device", "dataset", "parent", "name", "zvol", "layout", "snapshot", "prop", "value"} {
 		if v, ok := b[k].(string); ok && v != "" {
 			parts = append(parts, k+"="+v)
 		}

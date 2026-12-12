@@ -1,13 +1,16 @@
-import { useState } from 'react'
+import { Check, Loader2 } from 'lucide-react'
+import { useEffect, useRef, useState } from 'react'
+import { Alert } from '@/components/ui/alert'
 import { Badge } from '@/components/ui/badge'
+import { Button } from '@/components/ui/button'
 import { Card } from '@/components/ui/card'
+import { Check as CheckBox, Field, Input } from '@/components/ui/form'
 import { getJSON, usePoll } from '@/lib/api'
-import { bytes } from '@/lib/format'
+import { bytes, cn } from '@/lib/format'
 import { useAdmin } from './ctx'
-import { Code, Guide, Have, More, Step } from './guide'
-import { Note, SectionHead } from './ui'
+import { ActBtn, InlineFold, KV, Note, SectionHead, SubmitBtn } from './ui'
 
-interface Disk {
+export interface Disk {
   name: string
   size_bytes: number
   rotational: boolean
@@ -17,6 +20,7 @@ interface Disk {
   pool?: string
   pool_name?: string
   in_use?: string
+  parts?: number
 }
 interface Disks {
   disks: Disk[]
@@ -24,287 +28,480 @@ interface Disks {
   error?: string
   demo?: boolean
 }
+interface Job {
+  state: 'none' | 'running' | 'ok' | 'failed'
+  log: string
+}
+interface Importable {
+  name: string
+  id: string
+  state: string
+}
+
+/* Nomor seri dari nama by-id (ata-MODEL_SERIAL → SERIAL): yang tercetak di
+   label fisik disk, dan yang diketik untuk mengosongkan — bukan sdX, yang bisa
+   menunjuk disk lain setelah reboot. */
+const serial = (d: Disk) => {
+  const id = d.ids[0] || d.name
+  return id.includes('_') ? id.slice(id.lastIndexOf('_') + 1) : id
+}
 
 const KERNEL_NAME = /^(\/dev\/)?(sd[a-z]+|vd[a-z]+|hd[a-z]+|xvd[a-z]+|nvme\d+n\d+)(p?\d+)?$/
 
-/* Tabel disk host ini: nama kernel (berubah-ubah) di samping nama by-id
-   (tetap). Inilah jawaban "pakai yang mana" untuk zpool create / replace. */
-function DiskTable({ disks }: { disks: Disk[] }) {
-  if (!disks.length) return <Note>Tidak ada disk terbaca dari /sys/block.</Note>
+/* Bentuk pool: minimal disk, berapa yang boleh mati, kapasitas dari n disk
+   berukuran (terkecil) s. Sama dengan ops.MinDisks di helper. */
+const LAYOUTS = [
+  { id: 'mirror', label: 'Mirror', min: 2, lose: (n: number) => n - 1, cap: (_n: number, s: number) => s, hint: 'isi sama di tiap disk' },
+  { id: 'raidz1', label: 'RAIDZ1', min: 3, lose: (_n: number) => 1, cap: (n: number, s: number) => s * (n - 1), hint: 'seperti RAID5' },
+  { id: 'raidz2', label: 'RAIDZ2', min: 4, lose: (_n: number) => 2, cap: (n: number, s: number) => s * (n - 2), hint: 'seperti RAID6' },
+  { id: 'stripe', label: 'Stripe', min: 1, lose: (_n: number) => 0, cap: (n: number, s: number) => s * n, hint: 'tanpa cadangan' },
+] as const
+type LayoutId = (typeof LAYOUTS)[number]['id']
+
+function suggest(n: number): LayoutId {
+  if (n <= 1) return 'stripe'
+  if (n === 2) return 'mirror'
+  return n >= 6 ? 'raidz2' : 'raidz1'
+}
+
+/* Kartu satu langkah: nomor (✓ bila sudah), judul, satu kalimat, lalu isi. */
+function StepCard({ n, title, hint, done, children }: { n: number; title: string; hint: React.ReactNode; done?: boolean; children?: React.ReactNode }) {
+  return (
+    <Card className="grid gap-4 p-4 md:p-5">
+      <div className="flex items-start gap-3">
+        <span
+          className={cn(
+            'flex size-7 shrink-0 items-center justify-center rounded-full border text-xs font-semibold tabular-nums',
+            done && 'border-transparent bg-primary text-primary-foreground',
+          )}
+          aria-label={done ? `langkah ${n}, sudah` : `langkah ${n}`}
+        >
+          {done ? <Check className="size-3.5" aria-hidden /> : n}
+        </span>
+        <div className="grid min-w-0 gap-0.5">
+          <h2 className="text-base font-semibold tracking-tight">{title}</h2>
+          <p className="text-sm text-muted-foreground">{hint}</p>
+        </div>
+      </div>
+      {children ? <div className="grid min-w-0 gap-3">{children}</div> : null}
+    </Card>
+  )
+}
+
+/* Empat istilah yang sering tertukar — satu baris masing-masing. */
+export function ZfsTerms() {
+  return (
+    <InlineFold label="ZFS, pool, dataset, zvol — bedanya?">
+      <Card className="p-4">
+        <KV
+          rows={[
+            ['ZFS', 'Sistem berkas sekaligus pengelola disk. Menjaga data dengan checksum, snapshot, dan salinan di disk lain.'],
+            ['Pool', 'Beberapa disk yang digabung jadi satu wadah. Bentuknya (mirror, raidz) menentukan berapa disk boleh mati.'],
+            ['Dataset', 'Folder di dalam pool dengan aturannya sendiri: snapshot, kuota, kompresi. Tempat berkas app dan database.'],
+            ['Zvol', 'Disk virtual di dalam pool (/dev/zvol/…). Untuk disk VM atau sistem berkas lain, bukan untuk berkas biasa.'],
+          ]}
+        />
+      </Card>
+    </InlineFold>
+  )
+}
+
+/* Log pemasangan, dibaca dari journal unit job di helper. Polling cepat hanya
+   selama job berjalan. */
+function useJob(name: string, onDone: () => void) {
+  const [job, setJob] = useState<Job | null>(null)
+  const prev = useRef<Job['state'] | ''>('')
+  const load = async () => {
+    try {
+      const j = await getJSON<Job>('api/v1/zfs/job?name=' + name)
+      if (prev.current === 'running' && j.state !== 'running') onDone()
+      prev.current = j.state
+      setJob(j)
+    } catch {
+      /* helper mati: kartu tetap menampilkan tombol; alasannya ada di banner atas */
+    }
+  }
+  usePoll(load, job?.state === 'running' ? 2000 : 30000)
+  return { job, reload: load }
+}
+
+function JobLog({ job }: { job: Job }) {
+  const ref = useRef<HTMLPreElement>(null)
+  useEffect(() => {
+    const el = ref.current
+    if (el) el.scrollTop = el.scrollHeight
+  }, [job.log])
+  const label = { running: 'sedang berjalan', ok: 'selesai', failed: 'gagal', none: '' }[job.state]
   return (
     <div className="grid gap-2">
-      {disks.map((d) => {
-        const id = d.ids[0]
-        const kern = d.pool_name ? KERNEL_NAME.test(d.pool_name) : false
-        return (
-          <div key={d.name} className="grid gap-1 rounded-md border bg-card px-3 py-2.5 text-sm">
-            <div className="flex flex-wrap items-center gap-2">
-              <span className="font-mono font-semibold text-foreground">{d.name}</span>
-              <span className="text-muted-foreground">
-                {bytes(d.size_bytes)} · {d.rotational ? 'HDD' : 'SSD'}
-                {d.model ? ` · ${d.model}` : ''}
-              </span>
-              {d.in_use && !d.pool ? (
-                <Badge variant="secondary" className="ml-auto" title={d.in_use}>
-                  dipakai · {d.in_use}
-                </Badge>
-              ) : d.pool ? (
-                <Badge variant={kern ? 'warn' : 'outline'} className="ml-auto" title={`di zpool status: ${d.pool_name}`}>
-                  {d.pool}
-                  {kern ? ' · nama sdX' : ''}
-                </Badge>
-              ) : (
-                <Badge variant="secondary" className="ml-auto">
-                  tidak di pool
-                </Badge>
-              )}
-            </div>
-            {id ? (
-              <code className="break-all font-mono text-xs text-foreground">/dev/disk/by-id/{id}</code>
-            ) : (
-              <span className="text-xs text-warn">tidak punya nama by-id (disk virtual?) — pakai /dev/disk/by-path atau by-partuuid</span>
-            )}
-          </div>
-        )
-      })}
+      <p className="flex items-center gap-2 text-sm font-medium">
+        {job.state === 'running' ? <Loader2 className="size-4 animate-spin" aria-hidden /> : null}
+        Pemasangan {label}
+        {job.state === 'failed' ? <Badge variant="crit">baca baris terakhir</Badge> : null}
+      </p>
+      {job.log ? (
+        <pre ref={ref} className="max-h-72 overflow-auto rounded-md border bg-muted/60 px-3 py-2.5 font-mono text-xs leading-relaxed text-foreground">
+          {job.log}
+        </pre>
+      ) : null}
     </div>
   )
 }
 
-/* Panduan ZFS dari nol — memasang, mengenali disk, membuat pool, dataset,
-   zvol, snapshot, scrub, ARC. Tiap langkah menunjukkan keadaan host ini. */
-export function SecZfsGuide() {
-  const { status } = useAdmin()
+function DiskRow({ d, onWipe }: { d: Disk; onWipe: () => void }) {
+  const kern = d.pool_name ? KERNEL_NAME.test(d.pool_name) : false
+  const state = d.pool ? (
+    <Badge variant={kern ? 'warn' : 'outline'} title={`di zpool status: ${d.pool_name}`}>
+      pool {d.pool}
+      {kern ? ' · nama sdX' : ''}
+    </Badge>
+  ) : d.in_use ? (
+    <Badge variant="secondary" title={d.in_use}>
+      dipakai sistem
+    </Badge>
+  ) : d.parts ? (
+    <Badge variant="warn">ada {d.parts} partisi</Badge>
+  ) : (
+    <Badge variant="outline">kosong</Badge>
+  )
+  return (
+    <div className="grid gap-1.5 rounded-md border bg-card px-3 py-2.5 text-sm">
+      <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
+        <span className="font-mono font-semibold">{d.name}</span>
+        <span className="text-muted-foreground">
+          {bytes(d.size_bytes)} · {d.rotational ? 'HDD' : 'SSD'}
+          {d.model ? ` · ${d.model}` : ''}
+        </span>
+        <span className="ml-auto">{state}</span>
+      </div>
+      <code className="break-all font-mono text-xs text-muted-foreground">{d.ids[0] ? d.ids[0] : 'tanpa nomor seri (disk virtual) — tidak bisa dipakai untuk pool'}</code>
+      {d.in_use && !d.pool ? <p className="text-xs text-muted-foreground">{d.in_use}</p> : null}
+      {!d.pool && !d.in_use && d.parts ? (
+        <div>
+          <ActBtn root danger label="Kosongkan disk" k={`disk.wipe ${d.name}`} onClick={onWipe} />
+        </div>
+      ) : null}
+    </div>
+  )
+}
+
+/* Siapkan ZFS — dari server kosong sampai pool siap dipakai, semuanya lewat
+   tombol. Penjelasan cukup satu kalimat per langkah; helper yang menjaga
+   pagarnya (disk sistem dan disk pool tidak pernah bisa disentuh). */
+export function SecZfsSetup() {
+  const { status, act } = useAdmin()
   const [d, setD] = useState<Disks | null>(null)
   const [err, setErr] = useState('')
-  usePoll(async () => {
+  const loadDisks = async () => {
     try {
       setD(await getJSON<Disks>('api/v1/disks'))
       setErr('')
     } catch (e) {
       setErr((e as Error).message)
     }
-  }, 60000)
+  }
+  usePoll(loadDisks, 60000)
+  const { job, reload: reloadJob } = useJob('zfs-install', loadDisks)
 
   const pools = status?.pools || []
-  const zfsOK = d ? d.zfs : !(status?.errors || []).some((e) => e.includes('zpool'))
+  const zfsOK = !!d?.zfs
   const kernPools = (status?.findings || []).filter((f) => f.key.startsWith('pool.devname.'))
-  // Contoh mirror hanya dari dua disk yang benar-benar bebas (tidak di pool,
-  // tidak ter-mount/swap/LVM — disk sistem tidak pernah ikut), sejenis
-  // (SSD+SSD atau HDD+HDD), dan ukurannya beda ≤10%: mirror sebesar disk
-  // terkecilnya, dan SSD yang dipasangkan HDD berjalan secepat HDD.
-  const free = (d?.disks || []).filter((x) => !x.pool && !x.in_use && x.ids.length)
-  let pair: Disk[] = []
-  for (let i = 0; i < free.length && !pair.length; i++)
-    for (let j = i + 1; j < free.length; j++) {
-      const [a, b] = [free[i], free[j]]
-      if (a.rotational === b.rotational && Math.abs(a.size_bytes - b.size_bytes) <= 0.1 * Math.max(a.size_bytes, b.size_bytes)) {
-        pair = [a, b]
-        break
-      }
-    }
-  const ex = pair.length ? pair.map((x) => '/dev/disk/by-id/' + x.ids[0]) : ['/dev/disk/by-id/ata-MODEL_SERIAL1', '/dev/disk/by-id/ata-MODEL_SERIAL2']
-  const policy = status?.snap_policy
+  const disks = d?.disks || []
+  const usable = disks.filter((x) => !x.pool && !x.in_use && !x.parts && x.ids.length)
+
+  const install = async () => {
+    await act('zfs.install', 'api/v1/zfs/install', null, {
+      title: 'Pasang ZFS?',
+      text: 'Paket ZFS dipasang dari repositori distro (Debian: komponen contrib diaktifkan, modul dibangun ±5–15 menit). Server tidak di-reboot.',
+      okLabel: 'Pasang',
+    })
+    await reloadJob()
+  }
+  const wipe = async (x: Disk) => {
+    await act(`disk.wipe ${x.name}`, 'api/v1/disks/wipe', { device: x.name }, {
+      title: `Kosongkan ${x.name}?`,
+      text: `Semua partisi dan isi ${x.name} (${bytes(x.size_bytes)}${x.model ? ', ' + x.model : ''}) dihapus permanen. Ketik nomor serinya — tercetak juga di label fisik disk.`,
+      typeName: serial(x),
+      okLabel: 'Kosongkan',
+      danger: true,
+    })
+    await loadDisks()
+  }
 
   return (
     <>
-      <SectionHead title="Panduan ZFS">
-        Dari server kosong sampai pool yang terlindungi snapshot. Perintah di sini dijalankan sebagai root lewat SSH; tombol untuk sebagian besar langkah
-        menyusul di fase 10. Tanda ✓ berarti host ini sudah memenuhinya.
-      </SectionHead>
+      <SectionHead title="Siapkan ZFS">Pasang ZFS, gabungkan disk jadi pool, atau pasang lagi pool lama. Semua langkah lewat tombol.</SectionHead>
+      <div className="grid gap-4">
+        <ZfsTerms />
 
-      <div className="grid gap-5">
-        <Guide title="Langkah dasar">
-          <Step n={1} title="Pasang ZFS" done={zfsOK}>
-            <p>
-              Debian: ZFS ada di komponen <code>contrib</code> dan dibangun sebagai modul DKMS — butuh header kernel, dan prosesnya beberapa menit.
-            </p>
-            <Code label="Debian 12/13">{`sudo sed -i 's/^Components: main.*/Components: main contrib/' /etc/apt/sources.list.d/debian.sources
-sudo apt update
-sudo apt install linux-headers-$(dpkg --print-architecture) zfs-dkms zfsutils-linux
-sudo modprobe zfs && zpool version`}</Code>
-            <Code label="Ubuntu">{`sudo apt install zfsutils-linux`}</Code>
-            <More label="Secure Boot menyala?">
-              <p>
-                Modul DKMS harus ditandatangani. Saat pemasangan, apt meminta kata sandi MOK; setelah reboot, layar biru <b>MOK Manager</b> muncul di monitor
-                fisik — pilih <i>Enroll MOK</i> dan masukkan kata sandi itu. Tanpa layar fisik (atau IPMI/KVM), matikan Secure Boot dulu. Cek:{' '}
-                <code>mokutil --sb-state</code>.
-              </p>
-            </More>
-            <Have ok={zfsOK}>{zfsOK ? 'zpool terpasang di host ini.' : 'zpool belum ada di host ini.'}</Have>
-          </Step>
-
-          <Step n={2} title="Kenali disk lewat by-id — jangan pernah lewat sdX" done={pools.length > 0 ? kernPools.length === 0 : undefined}>
-            <p>
-              Nama <code>sda</code>, <code>sdb</code>, <code>nvme0n1</code> dibagikan kernel menurut urutan disk terdeteksi saat boot. Urutan itu bisa
-              berubah: disk ditambah, kabel pindah port, atau satu disk lambat bangun. ZFS tetap menemukan disknya lewat label, tapi saat satu disk rusak,{' '}
-              <code>sdc</code> di <code>zpool status</code> belum tentu disk yang sama dengan sdc hari ini — dan yang dicabut bisa disk yang sehat.
-            </p>
-            <p>
-              Nama di <code>/dev/disk/by-id/</code> memuat <b>model dan nomor seri</b>, yang juga tercetak di label fisik disk. Pakai itu di semua perintah
-              zpool. Disk di host ini:
-            </p>
-            {err ? <p className="text-warn">Daftar disk gagal dimuat: {err}</p> : d ? <DiskTable disks={d.disks} /> : <Note>Memuat…</Note>}
-            {kernPools.length ? (
-              <More label={`Pindahkan pool yang masih memakai sdX (${kernPools.map((f) => f.subject).join(', ')})`}>
-                <div className="grid gap-2">
-                  <p>
-                    Export lalu import ulang dengan <code>-d /dev/disk/by-id</code>. Pool tidak bisa dipakai beberapa detik: hentikan dulu container dan
-                    layanan yang menulis ke pool itu.
-                  </p>
-                  {kernPools.map((f) => (
-                    <Code key={f.key}>{`sudo zpool export ${f.subject}\nsudo zpool import -d /dev/disk/by-id ${f.subject}\nzpool status ${f.subject}   # anggota sekarang bernama ata-…/nvme-…`}</Code>
-                  ))}
+        <StepCard n={1} title="Pasang ZFS" done={zfsOK} hint={zfsOK ? 'ZFS sudah terpasang di host ini.' : 'Sekali saja. Paket diambil dari repositori distro.'}>
+          {!zfsOK || (job && job.state !== 'none') ? (
+            <>
+              {!zfsOK && job?.state !== 'running' ? (
+                <div>
+                  <ActBtn root variant="default" label="Pasang ZFS" k="zfs.install" onClick={install} />
                 </div>
-              </More>
-            ) : null}
-          </Step>
+              ) : null}
+              {job && job.state !== 'none' ? <JobLog job={job} /> : null}
+              {!zfsOK ? (
+                <InlineFold label="Secure Boot menyala?">
+                  <Note>
+                    Modul harus ditandatangani: saat dipasang muncul permintaan kata sandi MOK, lalu setelah reboot pilih <i>Enroll MOK</i> di layar fisik.
+                    Tanpa layar fisik, matikan Secure Boot dulu.
+                  </Note>
+                </InlineFold>
+              ) : null}
+            </>
+          ) : null}
+        </StepCard>
 
-          <Step n={3} title="Buat pool" done={pools.length > 0}>
-            <p>Bawaan yang dianjurkan untuk server rumahan:</p>
-            <Code>{`sudo zpool create \\
-  -o ashift=12 -o autotrim=on \\
-  -O compression=lz4 -O atime=off -O xattr=sa -O acltype=posixacl \\
-  -O mountpoint=/kolam \\
-  kolam mirror \\
-  ${ex[0]} \\
-  ${ex[1]}`}</Code>
-            {pair.length ? (
-              <p>
-                Contoh di atas memakai <span className="font-mono">{pair[0].name}</span> dan <span className="font-mono">{pair[1].name}</span>: disk host
-                ini yang tidak di pool, tidak ter-mount, sejenis, dan ukurannya mirip. <b>Isinya akan hilang</b> — pastikan memang kosong.
-              </p>
-            ) : (
-              <p>Ganti dua jalur contoh dengan disk dari daftar di langkah 2 yang tidak berlabel "dipakai" atau nama pool. Disk yang dipakai sistem tidak pernah boleh masuk pool baru.</p>
-            )}
-            <ul className="grid list-disc gap-1 pl-5">
-              <li>
-                <b>mirror</b> (2 disk atau lebih) — satu disk boleh mati. <b>raidz1</b> (3+) satu, <b>raidz2</b> (4+) dua. Tanpa kata itu hasilnya{' '}
-                <b>stripe</b>: satu disk mati, seluruh pool hilang.
-              </li>
-              <li>
-                <code>ashift=12</code> (sektor 4K) tidak bisa diubah setelah pool dibuat. Hampir semua disk modern butuh ini, walau melapor 512 byte.
-              </li>
-              <li>
-                <code>autotrim=on</code> untuk SSD; aman juga di HDD (diabaikan).
-              </li>
-              <li>
-                Menambah disk ke mirror yang ada memakai <code>zpool attach</code>, <b>bukan</b> <code>zpool add</code> — yang kedua membuat stripe dan tidak
-                bisa dibatalkan untuk raidz.
-              </li>
-            </ul>
-            <Have ok={pools.length > 0}>{pools.length ? `Pool di host ini: ${pools.map((p) => p.name).join(', ')}.` : 'Belum ada pool.'}</Have>
-          </Step>
-
-          <Step n={4} title="Susun dataset per kegunaan">
-            <p>
-              Satu dataset per app/kegunaan, bukan satu folder besar: snapshot, kuota, dan properti berlaku per dataset. Buat dari bagian{' '}
-              <a href="#dataset" className="underline">
-                Dataset & snapshot
-              </a>
-              , atau:
-            </p>
-            <Code>{`sudo zfs create kolam/app
-sudo zfs create -o recordsize=16K kolam/app/db      # Postgres/MySQL
-sudo zfs create -o recordsize=1M  kolam/media       # berkas besar: video, foto, backup`}</Code>
-          </Step>
-
-          <Step n={5} title="Snapshot otomatis dengan sanoid" done={policy?.present}>
-            <p>
-              issboard membaca <code>/etc/sanoid/sanoid.conf</code> dan menandai dataset yang tidak tercakup atau snapshot-nya berhenti — tapi tidak
-              menulis berkas itu.
-            </p>
-            <Code>{`sudo apt install sanoid
-sudo tee /etc/sanoid/sanoid.conf >/dev/null <<'EOF'
-[kolam]
-  use_template = produksi
-  recursive = yes
-
-[template_produksi]
-  hourly = 24
-  daily = 30
-  monthly = 6
-  autosnap = yes
-  autoprune = yes
-EOF
-sudo systemctl enable --now sanoid.timer`}</Code>
-            <Have ok={!!policy?.present}>
-              {policy?.present ? (
-                <>
-                  Kebijakan terbaca dari <code>{policy.source}</code> — lihat bagian{' '}
-                  <a href="#sanoid" className="underline">
-                    Sanoid
-                  </a>
-                  .
-                </>
-              ) : (
-                'sanoid.conf belum ada — cakupan snapshot tidak diperiksa.'
-              )}
-            </Have>
-          </Step>
-
-          <Step n={6} title="Scrub berkala & batas ARC">
-            <p>
-              Debian sudah menjadwalkan scrub bulanan lewat <code>/etc/cron.d/zfsutils-linux</code> — lihat{' '}
-              <a href="#jadwal" className="underline">
-                Jadwal
-              </a>
-              . Scrub membaca ulang seluruh data untuk menemukan kerusakan senyap selagi salinan sehatnya masih ada.
-            </p>
-            <p>
-              ARC (cache ZFS) memakai sampai separuh RAM. Di host yang juga menjalankan banyak container, batasi dari{' '}
-              <a href="#arc" className="underline">
-                Memori ARC
-              </a>
-              .
-            </p>
-          </Step>
-        </Guide>
-
-        <Guide
-          title="Zvol — disk virtual di atas pool"
-          intro="Zvol adalah perangkat blok (/dev/zvol/…), bukan folder. Dipakai untuk disk VM, iSCSI, atau filesystem lain (ext4/xfs) di atas ZFS. Untuk menyimpan berkas biasa, dataset lebih tepat."
+        <StepCard
+          n={2}
+          title="Periksa disk"
+          done={usable.length > 0 || pools.length > 0}
+          hint="Disk dikenali dari nomor serinya, jadi urutan sda/sdb yang berubah setelah reboot tidak masalah. Disk bekas berpartisi harus dikosongkan dulu."
         >
-          <Step n={1} title="Buat zvol">
-            <Code>{`sudo zfs create -s -V 50G -o volblocksize=16K kolam/vm/disk1
-ls -l /dev/zvol/kolam/vm/disk1`}</Code>
-            <ul className="grid list-disc gap-1 pl-5">
-              <li>
-                <code>-s</code> (sparse): ruang baru dipakai saat ditulis. Tanpa <code>-s</code>, 50G langsung dipesan dari pool. Sparse bisa membuat pool
-                penuh diam-diam kalau total zvol melebihi isi pool.
-              </li>
-              <li>
-                <code>volblocksize</code> tidak bisa diubah setelah dibuat: 16K untuk VM umum, 64K–128K untuk data besar berurutan.
-              </li>
-            </ul>
-          </Step>
-          <Step n={2} title="Pakai: format, atau berikan ke VM">
-            <Code>{`sudo mkfs.ext4 /dev/zvol/kolam/vm/disk1
-# fstab — pakai jalur /dev/zvol, bukan /dev/zdN (nomornya berubah, sama seperti sdX)
-/dev/zvol/kolam/vm/disk1  /mnt/disk1  ext4  defaults,nofail,x-systemd.requires=zfs-volumes.target  0 2`}</Code>
-          </Step>
-          <Step n={3} title="Perbesar — hanya naik">
-            <Code>{`sudo zfs set volsize=80G kolam/vm/disk1
-sudo resize2fs /dev/zvol/kolam/vm/disk1   # ext4; untuk VM: perbesar partisi dari dalam VM`}</Code>
-            <p>
-              <b>Jangan pernah mengecilkan</b> <code>volsize</code>: filesystem di dalamnya terpotong dan datanya rusak.
-            </p>
-          </Step>
-          <Step n={4} title="Snapshot & hapus">
-            <p>
-              Zvol ikut aturan sanoid seperti dataset. Snapshot zvol memesan ruang sebesar data yang berubah sejak snapshot — zvol yang sering ditulis dengan
-              banyak snapshot cepat memakan pool.
-            </p>
-            <Code>{`sudo zfs destroy kolam/vm/disk1   # pastikan tidak ter-mount dan tidak dipakai VM`}</Code>
-          </Step>
-        </Guide>
+          {kernPools.map((f) => (
+            <Alert key={f.key} tone="warn" className="grid gap-2">
+              <p>
+                Pool <b className="font-mono">{f.subject}</b> masih memakai nama sdX. Pindahkan ke nomor seri supaya disk yang rusak tidak tertukar.
+              </p>
+              <div>
+                <ActBtn
+                  root
+                  label="Pindah ke nomor seri"
+                  k={`pool.byid ${f.subject}`}
+                  onClick={() =>
+                    act(`pool.byid ${f.subject}`, `api/v1/pools/${encodeURIComponent(f.subject || '')}/byid`, null, {
+                      title: `Pindahkan ${f.subject} ke nomor seri?`,
+                      text: 'Pool dilepas lalu dipasang lagi — beberapa detik tidak bisa dipakai. Hentikan dulu container yang menulis ke pool ini.',
+                      okLabel: 'Pindahkan',
+                    })
+                  }
+                />
+              </div>
+            </Alert>
+          ))}
+          {err ? <p className="text-sm text-warn">Daftar disk gagal dimuat: {err}</p> : !d ? <Note>Memuat…</Note> : null}
+          {disks.length ? (
+            <div className="grid gap-2 lg:grid-cols-2">
+              {disks.map((x) => (
+                <DiskRow key={x.name} d={x} onWipe={() => wipe(x)} />
+              ))}
+            </div>
+          ) : d ? (
+            <Note>Tidak ada disk terbaca dari /sys/block.</Note>
+          ) : null}
+        </StepCard>
 
-        {d?.demo ? (
-          <Card className="p-4">
-            <Note>Mode demo: daftar disk di atas palsu.</Note>
-          </Card>
+        <StepCard
+          n={3}
+          title="Buat pool"
+          done={pools.length > 0}
+          hint={pools.length ? `Pool di host ini: ${pools.map((p) => p.name).join(', ')}. Buat lagi bila ada disk kosong.` : 'Pilih disk kosong dan bentuknya. Pengaturan yang dianjurkan dipasang otomatis.'}
+        >
+          {zfsOK ? (
+            <PoolForm usable={usable} taken={pools.map((p) => p.name)} onDone={loadDisks} />
+          ) : (
+            <Note>Pasang ZFS dulu (langkah 1).</Note>
+          )}
+        </StepCard>
+
+        <StepCard n={4} title="Pasang lagi pool lama" hint="Disk dari server lain atau setelah instal ulang: datanya masih ada, tinggal diimpor.">
+          {zfsOK ? <ImportList onDone={loadDisks} /> : <Note>Pasang ZFS dulu (langkah 1).</Note>}
+        </StepCard>
+
+        {pools.length ? (
+          <Note>
+            Lanjut: buat folder app di{' '}
+            <a href="#dataset" className="underline">
+              Dataset & snapshot
+            </a>
+            , disk VM di{' '}
+            <a href="#zvol" className="underline">
+              Zvol
+            </a>
+            , lalu snapshot otomatis di{' '}
+            <a href="#sanoid" className="underline">
+              Sanoid
+            </a>
+            .
+          </Note>
         ) : null}
+        {d?.demo ? <Note>Mode demo: disk di atas palsu dan tombol tidak mengubah apa pun.</Note> : null}
       </div>
     </>
+  )
+}
+
+function PoolForm({ usable, taken, onDone }: { usable: Disk[]; taken: string[]; onDone: () => void }) {
+  const { act, guard } = useAdmin()
+  const [name, setName] = useState('')
+  const [sel, setSel] = useState<string[]>([])
+  const [layout, setLayout] = useState<LayoutId>('mirror')
+  const [miss, setMiss] = useState('')
+  const chosen = usable.filter((x) => sel.includes(x.name))
+  const n = chosen.length
+  const L = LAYOUTS.find((x) => x.id === layout)!
+  const min = n ? Math.min(...chosen.map((x) => x.size_bytes)) : 0
+  const max = n ? Math.max(...chosen.map((x) => x.size_bytes)) : 0
+  const mixed = n > 1 && new Set(chosen.map((x) => x.rotational)).size > 1
+  const toggle = (x: string) => {
+    const next = sel.includes(x) ? sel.filter((y) => y !== x) : [...sel, x]
+    setSel(next)
+    const cur = LAYOUTS.find((l) => l.id === layout)!
+    if (next.length < cur.min || (layout === 'stripe' && next.length > 1)) setLayout(suggest(next.length))
+    setMiss('')
+  }
+  const submit = async (e: React.FormEvent) => {
+    e.preventDefault()
+    const k = 'pool.create'
+    if (!guard(k, true)) return
+    if (!/^[A-Za-z][A-Za-z0-9_.-]{0,62}$/.test(name) || /^c[0-9]/.test(name)) return setMiss('Nama diawali huruf; lalu hanya huruf, angka, - _ .')
+    if (/^(mirror|raidz[123]?|draid|spare|log|cache|special|dedup)$/i.test(name)) return setMiss('Nama itu dipakai ZFS sebagai kata kunci.')
+    if (taken.includes(name)) return setMiss('Sudah ada pool dengan nama itu.')
+    if (n < L.min) return setMiss(`${L.label} butuh minimal ${L.min} disk.`)
+    const ok = await act(k, 'api/v1/pools/create', { name, layout, devices: sel }, {
+      title: `Buat pool ${name}?`,
+      text: `${chosen.map((x) => x.name).join(', ')} dikosongkan dan digabung jadi ${L.label} (±${bytes(L.cap(n, min))}). Isi disk itu hilang permanen.`,
+      typeName: name,
+      okLabel: 'Buat pool',
+      danger: true,
+    })
+    if (ok) {
+      setSel([])
+      setName('')
+      onDone()
+    }
+  }
+  if (!usable.length)
+    return <Note>Tidak ada disk kosong. Disk yang dipakai sistem atau pool lain tidak bisa dipilih; disk berpartisi kosongkan dulu di langkah 2.</Note>
+  return (
+    <form className="grid max-w-2xl gap-4" onSubmit={submit} noValidate>
+      <fieldset className="grid gap-1">
+        <legend className="mb-1 text-sm font-medium">Disk</legend>
+        {usable.map((x) => (
+          <CheckBox
+            key={x.name}
+            checked={sel.includes(x.name)}
+            onChange={() => toggle(x.name)}
+            label={
+              <>
+                <span className="font-mono">{x.name}</span>{' '}
+                <span className="text-muted-foreground">
+                  {bytes(x.size_bytes)} {x.rotational ? 'HDD' : 'SSD'}
+                  {x.model ? ` · ${x.model}` : ''}
+                </span>
+              </>
+            }
+          />
+        ))}
+      </fieldset>
+      <fieldset className="grid gap-2">
+        <legend className="mb-1 text-sm font-medium">Bentuk</legend>
+        <div className="grid gap-2 sm:grid-cols-2">
+          {LAYOUTS.map((l) => {
+            const off = n < l.min || (l.id === 'stripe' && n > 1)
+            return (
+              <label
+                key={l.id}
+                className={cn(
+                  'flex cursor-pointer items-start gap-3 rounded-md border px-3 py-2.5 text-sm',
+                  layout === l.id && !off && 'border-primary ring-1 ring-primary',
+                  off && 'cursor-not-allowed opacity-50',
+                )}
+              >
+                <input type="radio" name="layout" className="mt-0.5 accent-[var(--primary)]" disabled={off} checked={layout === l.id} onChange={() => setLayout(l.id)} />
+                <span className="grid gap-0.5">
+                  <span className="font-medium">
+                    {l.label} <span className="font-normal text-muted-foreground">· {l.hint}</span>
+                  </span>
+                  <span className="text-muted-foreground">
+                    {l.id === 'stripe' && n > 1 ? 'hanya untuk 1 disk di sini' : l.id === 'stripe' ? 'disk mati = data hilang' : `min ${l.min} disk · ${l.id === 'mirror' ? 'semua kecuali satu' : l.lose(l.min)} boleh mati`}
+                  </span>
+                </span>
+              </label>
+            )
+          })}
+        </div>
+      </fieldset>
+      {n ? (
+        <div className="grid gap-1 rounded-md bg-muted/50 px-3 py-2.5 text-sm">
+          <p>
+            Kapasitas ±<b>{bytes(L.cap(n, min))}</b> · {L.lose(n) ? `${L.lose(n)} disk boleh mati` : <b className="text-crit">satu disk mati = seluruh pool hilang</b>}
+          </p>
+          {max > min * 1.1 ? <p className="text-warn">Ukuran disk berbeda: tiap disk hanya dipakai {bytes(min)}.</p> : null}
+          {mixed ? <p className="text-warn">SSD dicampur HDD: pool berjalan secepat HDD.</p> : null}
+        </div>
+      ) : null}
+      <Field label="Nama pool" htmlFor="pool-name" help={name ? `Terpasang di /${name}.` : 'Contoh: tank, data, arsip.'}>
+        <Input
+          id="pool-name"
+          value={name}
+          autoComplete="off"
+          autoCapitalize="off"
+          spellCheck={false}
+          aria-invalid={!!miss || undefined}
+          onChange={(e) => {
+            setName(e.target.value.trim())
+            setMiss('')
+          }}
+        />
+      </Field>
+      {miss ? <p className="text-sm text-crit">{miss}</p> : null}
+      <SubmitBtn label="Buat pool" k="pool.create" />
+    </form>
+  )
+}
+
+function ImportList({ onDone }: { onDone: () => void }) {
+  const { act } = useAdmin()
+  const [list, setList] = useState<{ pools: Importable[]; error?: string } | null>(null)
+  const [loading, setLoading] = useState(false)
+  const scan = async () => {
+    setLoading(true)
+    try {
+      setList(await getJSON('api/v1/pools/importable'))
+    } catch (e) {
+      setList({ pools: [], error: (e as Error).message })
+    } finally {
+      setLoading(false)
+    }
+  }
+  return (
+    <div className="grid gap-3">
+      <div>
+        <Button size="sm" variant="outline" onClick={scan} aria-busy={loading || undefined}>
+          {loading ? <Loader2 className="animate-spin" aria-hidden /> : null}
+          Cari pool di disk
+        </Button>
+      </div>
+      {list?.error ? <p className="text-sm text-warn">Pencarian gagal: {list.error}</p> : null}
+      {list && !list.error && !list.pools.length ? <Note>Tidak ada pool yang menunggu diimpor.</Note> : null}
+      {list?.pools.map((p) => (
+        <div key={p.id} className="flex flex-wrap items-center gap-2 rounded-md border px-3 py-2.5 text-sm">
+          <span className="font-mono font-semibold">{p.name}</span>
+          <Badge variant={p.state === 'ONLINE' ? 'outline' : 'warn'}>{p.state}</Badge>
+          <span className="ml-auto">
+            <ActBtn
+              root
+              label="Impor"
+              k={`pool.import ${p.name}`}
+              onClick={async () => {
+                const ok = await act(`pool.import ${p.name}`, `api/v1/pools/${encodeURIComponent(p.name)}/import`, null, {
+                  title: `Impor ${p.name}?`,
+                  text: 'Pool dipasang di host ini lewat nomor seri disk. Kalau pool masih dipakai server lain, lepaskan dulu di sana.',
+                  okLabel: 'Impor',
+                })
+                if (ok) {
+                  await scan()
+                  onDone()
+                }
+              }}
+            />
+          </span>
+        </div>
+      ))}
+    </div>
   )
 }

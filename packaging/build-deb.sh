@@ -51,6 +51,7 @@ mkdir -p "$ROOT/DEBIAN" \
          "$ROOT/usr/libexec" \
          "$ROOT/usr/lib/systemd/system" \
          "$ROOT/usr/share/doc/issboard" \
+         "$ROOT/usr/share/issboard" \
          "$ROOT/etc/issboard"
 
 printf '==> membangun binary (%s, statis)\n' "$GOARCH"
@@ -69,6 +70,8 @@ chmod 0755 "$ROOT/usr/bin/issboard" "$ROOT/usr/bin/issboard-agent"
 
 install -m 0755 libexec/issboard-smart-collect "$ROOT/usr/libexec/issboard-smart-collect"
 install -m 0755 libexec/issboard-db-collect    "$ROOT/usr/libexec/issboard-db-collect"
+# Contoh skrip backup (R2 + B2): tidak dijalankan apa pun sampai admin memasang jadwalnya.
+install -m 0755 contrib/backup-pg-restic.sh    "$ROOT/usr/share/issboard/backup-pg-restic.sh"
 install -m 0644 issboard.example.yaml          "$ROOT/etc/issboard.yaml"
 install -m 0600 issboard-agent.env.example     "$ROOT/etc/issboard/agent.env"
 install -m 0644 README.md                      "$ROOT/usr/share/doc/issboard/README.md"

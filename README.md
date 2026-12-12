@@ -390,6 +390,12 @@ adalah satu-satunya tempat hal itu bisa ketahuan.
 | `POST /api/v1/sanoid/run` | nyalakan `sanoid.service` |
 | `GET /api/v1/disks` | disk fisik + nama `/dev/disk/by-id` + anggota pool mana + sedang dipakai atau tidak (dari sysfs, tanpa root, tanpa membangunkan disk); butuh sesi |
 | `GET /api/v1/containers/stats` | CPU, RAM, jaringan, disk, proses per container yang jalan (Docker stats, ~1 detik); butuh sesi |
+| `POST /api/v1/sudo` | `{"password"}` → izin aksi kelas S 10 menit (cookie terikat sesi). Aksi kelas S tanpa izin dijawab 403 `{"sudo": true}` |
+| `POST /api/v1/zfs/install` · `GET /api/v1/zfs/job?name=zfs-install` | pasang ZFS sebagai job systemd (kelas S); status + log dari journal |
+| `POST /api/v1/disks/wipe` | `{"device": "sdb"}` — hanya disk yang bukan pool, tidak ter-mount, bukan disk sistem (kelas S) |
+| `POST /api/v1/pools/create` | `{"name", "layout": "mirror\|raidz1\|raidz2\|stripe", "devices": ["sdb", …]}` — helper memakai by-id (kelas S) |
+| `GET /api/v1/pools/importable` · `POST /api/v1/pools/{nama}/{import\|export\|byid\|destroy}` | impor pool lama, lepas, pindah ke by-id, hancurkan (kelas S; export/destroy ditolak selama ada container yang memakai pool) |
+| `GET /api/v1/zvols` · `POST /api/v1/zvols/{create\|resize}` · `POST /api/v1/zvols/destroy` | zvol: `{"parent", "name", "size", "sparse", "block_size"}`; perbesar hanya naik; hapus kelas S |
 | `GET /api/v1/settings` | pengaturan aplikasi + asalnya, keadaan kanal notifikasi (tanpa nilai rahasia); butuh sesi |
 | `POST /api/v1/settings/notify` | `{"values": {"ISSBOARD_TELEGRAM_CHAT_ID": "…"}}`; `""` = hapus |
 | `POST /api/v1/settings/notify/test` | kirim satu pesan uji lewat agent |

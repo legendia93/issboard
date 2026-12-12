@@ -16,6 +16,8 @@ export interface ActResult {
   status: number
   error?: string
   output?: string
+  /** 403 + sudo: aksi kelas S — kata sandi harus diketik ulang dulu. */
+  sudo?: boolean
 }
 
 export async function postJSON(path: string, body: unknown, csrf?: string): Promise<ActResult> {

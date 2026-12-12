@@ -286,104 +286,127 @@ const STATUS_EXAMPLE = `{
   }
 }`
 
-/* Panduan: apa yang dideteksi otomatis, dan apa yang harus diisi supaya
-   pemeriksaan backup jalan. Tiap langkah menunjukkan keadaan host ini. */
-function DbGuide({ db }: { db?: DBReport }) {
-  const cs = db?.containers || []
+const ENV_EXAMPLE = `R2_REPOSITORY=s3:https://ACCOUNT_ID.r2.cloudflarestorage.com/backup-pg
+R2_ACCESS_KEY_ID=...
+R2_SECRET_ACCESS_KEY=...
+R2_REGION=auto
+R2_PASSWORD=...          # kata sandi enkripsi restic
+
+B2_REPOSITORY=s3:https://s3.us-west-004.backblazeb2.com/backup-pg
+B2_ACCESS_KEY_ID=...     # keyID
+B2_SECRET_ACCESS_KEY=... # applicationKey
+B2_REGION=us-west-004
+B2_PASSWORD=...
+
+PG_STACKS=(
+  "app:app-db:postgres"  # nama:container:superuser
+)`
+
+const SCRIPT = '/usr/share/issboard/backup-pg-restic.sh'
+
+/* Backup ke luar mesin: dump tiap Postgres → restic (terenkripsi) → R2 dan
+   B2. issboard tidak membuat backup; skrip bawaan paket yang melakukannya,
+   issboard membaca status.json-nya. Langkah pendek, terbuka selama belum diatur. */
+function BackupGuide({ db }: { db?: DBReport }) {
   const off = !db || !!db.backup.off
+  const t = db?.backup.status?.lastRun?.targets || []
+  const has = (n: string) => t.some((x) => x.name.toUpperCase().startsWith(n) && x.state === 'ok')
   return (
     <Guide
-      title="Panduan: supaya Database & backup terisi"
-      intro="issboard tidak membuat backup dan tidak memegang kata sandi database. Ia membaca dua hal: container Postgres lewat Docker (otomatis), dan berkas status yang ditulis skrip backup Anda (harus diatur)."
+      open={off}
+      title="Backup database ke Cloudflare R2 & Backblaze B2"
+      intro="Tiap malam semua database Postgres di-dump, dienkripsi, lalu dikirim ke dua tempat di luar server. issboard memantau hasilnya."
     >
-      <Step n={1} title="Container Postgres — otomatis" done={cs.length > 0}>
+      <Step n={1} title="Cloudflare R2: bucket + token" done={has('R2') || undefined}>
         <p>
-          Tiap menit <code>issboard-db.timer</code> (root) mencari container yang nama image-nya mengandung <code>postgres</code>, lalu menjalankan satu kueri
-          baca-saja di dalamnya: <code>docker exec … psql -U $POSTGRES_USER -d postgres</code>, batas 2 detik. Tidak perlu kata sandi — kueri lewat socket
-          lokal di dalam container.
+          Dashboard Cloudflare → <b>R2</b> → <i>Create bucket</i> (mis. <code>backup-pg</code>). Lalu <i>Manage API tokens</i> → <i>Create API token</i>, izin{' '}
+          <b>Object Read & Write</b> untuk bucket itu. Catat Access Key ID, Secret, dan Account ID.
         </p>
-        <Have ok={cs.length > 0}>
-          {cs.length > 0 ? `${cs.length} container Postgres ditemukan di host ini.` : 'Belum ada container Postgres yang ditemukan.'}
-        </Have>
-        <More label="Image lain (PostGIS, Timescale) atau container yang mau dikecualikan">
-          <div className="grid gap-2">
-            <p>
-              Atur lewat label. <code>"true"</code> untuk image yang namanya tidak mengandung <code>postgres</code>; <code>"false"</code> untuk yang tidak perlu
-              dipantau — misalnya database dev yang memang sering dimatikan, supaya tidak muncul sebagai "Postgres mati".
-            </p>
-            <Code label="compose.yaml">{`services:
-  db:
-    image: postgis/postgis:17-3.5
-    labels:
-      issboard.postgres: "true"    # atau "false" untuk mengecualikan`}</Code>
-            <p>
-              Lalu <code>docker compose up -d</code>. Label hanya terbaca setelah container dibuat ulang.
-            </p>
-          </div>
-        </More>
       </Step>
-
-      <Step n={2} title="Skrip backup Anda menulis berkas status" done={off ? undefined : !db?.backup.error}>
+      <Step n={2} title="Backblaze B2: bucket + application key" done={has('B2') || undefined}>
         <p>
-          Setiap selesai backup, skrip menulis satu berkas JSON. Bentuk minimal yang dibaca issboard (kolom lain diabaikan; waktu dalam RFC 3339):
+          <b>Buckets</b> → <i>Create a Bucket</i> (Private). <b>Application Keys</b> → <i>Add a New Application Key</i>, hanya untuk bucket itu, Read and
+          Write. Catat keyID, applicationKey, dan Endpoint (<code>s3.REGION.backblazeb2.com</code>).
         </p>
-        <Code label="contoh: /srv/backup/status.json">{STATUS_EXAMPLE}</Code>
-        <More label="Aturan yang dinilai dari berkas ini">
-          <ul className="grid list-disc gap-1 pl-5">
-            <li>
-              <code>lastRun.finishedAt</code> lebih dari 26 jam lalu → <b className="text-crit">kritis</b> (backup basi)
-            </li>
-            <li>
-              <code>lastRun.ok: false</code> → <b className="text-crit">kritis</b>; stack yang gagal disebut dari <code>stacks[].ok</code> +{' '}
-              <code>message</code>
-            </li>
-            <li>
-              <code>targets[].state</code>: <code>ok</code> aman, <code>skip</code> → perhatian, lainnya → kritis (kirim ke luar mesin gagal)
-            </li>
-            <li>
-              <code>restoreTest</code> tidak ada → perhatian; <code>ok: false</code> → kritis; lebih dari 40 hari → perhatian
-            </li>
-            <li>
-              opsional <code>repos[]</code> dengan <code>bytes</code> dan <code>quotaBytes</code>: ≥80% perhatian, ≥95% kritis
-            </li>
-          </ul>
-        </More>
       </Step>
-
-      <Step n={3} title="Beri tahu issboard lokasi berkasnya" done={!off}>
-        <p>Satu-satunya pengaturan, sebagai root di server:</p>
+      <Step n={3} title="Isi kunci di server">
+        <p>
+          Sebagai root: <code>sudo install -m 600 /dev/null /etc/backup-pg.env</code>, lalu isi dengan <code>sudo nano /etc/backup-pg.env</code>. Kata sandi restic: buat acak, <b>simpan juga di luar server</b> — tanpanya backup
+          tidak bisa dibuka.
+        </p>
+        <Code label="/etc/backup-pg.env">{ENV_EXAMPLE}</Code>
+      </Step>
+      <Step n={4} title="Jalankan sekali, lalu jadwalkan" done={!!db?.backup.status?.lastRun?.ok || undefined}>
+        <Code>{`sudo apt install restic jq
+sudo ${SCRIPT} init      # sekali: buat repo di R2 & B2
+sudo ${SCRIPT}           # backup pertama
+sudo ${SCRIPT} uji       # pulihkan ke container sementara, cocokkan
+echo '30 2 * * * root ${SCRIPT}
+0 4 1 * * root ${SCRIPT} uji' | sudo tee /etc/cron.d/backup-pg`}</Code>
+      </Step>
+      <Step n={5} title="Sambungkan ke issboard" done={!off}>
         <Code>{`sudo tee /etc/issboard/db.env >/dev/null <<'EOF'
-ISSBOARD_BACKUP_STATUS=/srv/backup/status.json
+ISSBOARD_BACKUP_STATUS=/var/lib/backup-pg/status.json
+ISSBOARD_BACKUP_LIB=/etc/backup-pg.env
 EOF
 sudo systemctl start issboard-db.service`}</Code>
         <Have ok={!off}>
           {off ? (
-            'Belum diatur — pemeriksaan backup mati, kartu Backup tidak tampil di dashboard.'
+            'Belum tersambung — kartu Backup belum tampil.'
           ) : (
             <>
-              Diatur: <code>{db?.backup.source}</code>
+              Tersambung: <code>{db?.backup.source}</code>
               {db?.backup.error ? <span className="text-crit"> — {db.backup.error}</span> : null}
             </>
           )}
         </Have>
       </Step>
+    </Guide>
+  )
+}
 
-      <Step n={4} title="Opsional: cakupan — container mana yang dibackup" done={db?.backup.pg_stacks ? true : undefined}>
+/* Rujukan, tertutup: deteksi container dan bentuk status.json untuk yang
+   memakai skrip backup sendiri. */
+function DetectGuide({ db }: { db?: DBReport }) {
+  const cs = db?.containers || []
+  return (
+    <Guide title="Deteksi container & skrip backup sendiri" intro="Container Postgres ditemukan otomatis. Skrip lain cukup menulis status.json yang sama.">
+      <Step n={1} title="Container Postgres — otomatis" done={cs.length > 0}>
         <p>
-          Kalau skrip backup Anda punya daftar stack dalam berkas shell, issboard bisa menandai container Postgres yang <b>tidak</b> ikut dibackup. Berkasnya
-          hanya dibaca, tidak pernah dijalankan.
+          Image yang namanya mengandung <code>postgres</code> dipantau tanpa kata sandi. Image lain (PostGIS, Timescale): label{' '}
+          <code>issboard.postgres: "true"</code>; database dev yang sering mati: <code>"false"</code>. Label terbaca setelah container dibuat ulang.
         </p>
-        <Code label="contoh: /srv/backup/backup-lib.sh">{`PG_STACKS=(
-  "app:app-db:postgres"       # nama:container:superuser
-  "billing:billing-db:postgres"
-)`}</Code>
-        <Code>{`echo 'ISSBOARD_BACKUP_LIB=/srv/backup/backup-lib.sh' | sudo tee -a /etc/issboard/db.env
-sudo systemctl start issboard-db.service`}</Code>
-        <Have ok={!!db?.backup.pg_stacks}>
-          {db?.backup.pg_stacks ? `${db.backup.pg_stacks.length} stack di daftar backup.` : 'Belum diatur — aturan "Postgres tanpa backup" diam.'}
-        </Have>
+        <Have ok={cs.length > 0}>{cs.length > 0 ? `${cs.length} container Postgres ditemukan.` : 'Belum ada container Postgres.'}</Have>
+      </Step>
+      <Step n={2} title="Skrip sendiri: tulis status.json">
+        <Code label="bentuk minimal (waktu RFC 3339)">{STATUS_EXAMPLE}</Code>
+        <More label="Aturan yang dinilai">
+          <ul className="grid list-disc gap-1 pl-5">
+            <li>
+              <code>lastRun</code> lebih dari 26 jam atau <code>ok: false</code> → kritis
+            </li>
+            <li>
+              <code>targets[].state</code> selain <code>ok</code> → <code>skip</code> perhatian, lainnya kritis
+            </li>
+            <li>
+              <code>restoreTest</code> tidak ada atau lebih dari 40 hari → perhatian; gagal → kritis
+            </li>
+            <li>
+              opsional <code>repos[]</code> dengan <code>bytes</code>/<code>quotaBytes</code>: ≥80% perhatian, ≥95% kritis
+            </li>
+          </ul>
+        </More>
       </Step>
     </Guide>
+  )
+}
+
+function DbGuide({ db }: { db?: DBReport }) {
+  return (
+    <div className="grid gap-3">
+      <BackupGuide db={db} />
+      <DetectGuide db={db} />
+    </div>
   )
 }
 
@@ -450,9 +473,9 @@ export function SecDB() {
       )}
 
       {!db.backup.off ? (
-        <InlineFold label="Panduan pengaturan" className="mt-8">
+        <div className="mt-8">
           <DbGuide db={db} />
-        </InlineFold>
+        </div>
       ) : null}
     </>
   )

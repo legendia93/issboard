@@ -44,6 +44,21 @@ const (
 	DSDestroy   = "ds.destroy"
 	SanoidRun   = "sanoid.run"
 
+	// Fase 10B: ZFS dari nol. Kelas S/C — lewat mutateS (kata sandi diketik
+	// ulang) di issboard, dan dicocokkan ulang di sini.
+	ZFSInstall     = "zfs.install"
+	JobStatus      = "job.status"
+	DiskWipe       = "disk.wipe"
+	PoolCreate     = "pool.create"
+	PoolExport     = "pool.export"
+	PoolImportList = "pool.importable"
+	PoolImport     = "pool.import"
+	PoolByID       = "pool.byid"
+	PoolDestroy    = "pool.destroy"
+	ZvolCreate     = "zvol.create"
+	ZvolResize     = "zvol.resize"
+	ZvolDestroy    = "zvol.destroy"
+
 	NotifyStatus = "notify.status"
 	NotifySet    = "notify.set"
 	NotifyTest   = "notify.test"
@@ -70,6 +85,14 @@ type Request struct {
 	Prop      string            `json:"prop,omitempty"`
 	PropValue string            `json:"prop_value,omitempty"`
 	Props     map[string]string `json:"props,omitempty"`
+	// Devices + Layout: pool.create — nama by-id disk dan bentuk vdev
+	// (mirror, raidz1, raidz2, stripe). Dicocokkan dengan /dev/disk/by-id
+	// dan status disk yang dibaca helper sendiri.
+	Devices []string `json:"devices,omitempty"`
+	Layout  string   `json:"layout,omitempty"`
+	// Sparse + BlockSize: zvol.create.
+	Sparse    bool   `json:"sparse,omitempty"`
+	BlockSize string `json:"block_size,omitempty"`
 	// Actor hanya untuk log audit helper. Helper tidak memakainya untuk
 	// memutuskan apa pun — yang membatasi siapa boleh bicara dengannya adalah
 	// izin socket-nya (root:issboard 0660).

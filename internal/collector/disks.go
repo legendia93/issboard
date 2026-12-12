@@ -32,6 +32,9 @@ type Disk struct {
 	// ter-mount, swap, atau dipegang device-mapper (LVM/LUKS). Disk sistem
 	// selalu masuk sini. Kosong = tidak terlihat dipakai.
 	InUse string `json:"in_use,omitempty"`
+	// Parts: jumlah partisi. Disk berpartisi harus dikosongkan dulu sebelum
+	// masuk pool baru (zpool create menolaknya tanpa -f, dan -f tidak dipakai).
+	Parts int `json:"parts,omitempty"`
 }
 
 // Perangkat blok yang bukan disk fisik: loop, ram, zvol (zd), device-mapper,
@@ -137,7 +140,9 @@ func CollectDisks(root string, pools []Pool) ([]Disk, error) {
 		if sectors == 0 {
 			continue // pembaca kartu kosong, slot tanpa media
 		}
+		parts, _ := filepath.Glob(filepath.Join(sysBlock, n, n+"*", "partition"))
 		disks[n] = &Disk{
+			Parts:      len(parts),
 			Name:       n,
 			SizeBytes:  sectors * 512, // /sys/block/*/size selalu dalam sektor 512 byte
 			Rotational: readTrim(filepath.Join(sysBlock, n, "queue/rotational")) == "1",
@@ -214,5 +219,7 @@ func DemoDisks() []Disk {
 		d("sdf", "DEMO HDD 4TB", 4e12, true, "ata-DEMO-DISK-F", "pool-uji", "ata-DEMO-DISK-F"),
 		d("sdg", "DEMO HDD 8TB", 8e12, true, "ata-DEMO-DISK-G", "", ""),
 		d("sdh", "DEMO HDD 8TB", 8e12, true, "ata-DEMO-DISK-H", "", ""),
+		// Disk bekas berpartisi: harus dikosongkan dulu sebelum masuk pool.
+		{Name: "sdi", SizeBytes: 8e12, Rotational: true, Model: "DEMO HDD 8TB", IDs: []string{"ata-DEMO-DISK-I"}, Parts: 2},
 	}
 }

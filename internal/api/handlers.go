@@ -79,6 +79,7 @@ func (s *Server) Routes(static http.Handler) http.Handler {
 	mux.HandleFunc("GET /api/v1/session", s.handleSession)
 	mux.HandleFunc("POST /api/v1/login", s.handleLogin)
 	mux.HandleFunc("POST /api/v1/logout", s.handleLogout)
+	mux.HandleFunc("POST /api/v1/sudo", s.handleSudo)
 
 	// 🔴 POST, bukan GET: GET yang mengubah keadaan akan dijalankan oleh
 	// prefetch browser dan crawler. Semua lewat s.mutate.
@@ -98,6 +99,16 @@ func (s *Server) Routes(static http.Handler) http.Handler {
 	mux.HandleFunc("POST /api/v1/cleaner/prune/{what}", s.mutate("clean.prune", s.actCleanPrune))
 	mux.HandleFunc("GET /api/v1/reboot", s.authed(s.handleReboot))
 	mux.HandleFunc("GET /api/v1/disks", s.authed(s.handleDisks))
+	// Fase 10B: ZFS dari nol. mutateS = kata sandi diketik ulang (kelas S/C).
+	mux.HandleFunc("GET /api/v1/zfs/job", s.authed(s.handleJob))
+	mux.HandleFunc("POST /api/v1/zfs/install", s.mutateS("zfs.install", s.actZFSInstall))
+	mux.HandleFunc("POST /api/v1/disks/wipe", s.mutateS("disk.wipe", s.actDiskWipe))
+	mux.HandleFunc("POST /api/v1/pools/create", s.mutateS("pool.create", s.actPoolCreate))
+	mux.HandleFunc("GET /api/v1/pools/importable", s.authed(s.handleImportable))
+	mux.HandleFunc("POST /api/v1/pools/{name}/{op}", s.mutateS("pool.op", s.actPoolOp))
+	mux.HandleFunc("GET /api/v1/zvols", s.authed(s.handleZvols))
+	mux.HandleFunc("POST /api/v1/zvols/destroy", s.mutateS("zvol.destroy", s.actZvolDestroy))
+	mux.HandleFunc("POST /api/v1/zvols/{op}", s.mutate("zvol", s.actZvol))
 	mux.HandleFunc("GET /api/v1/containers/stats", s.authed(s.handleContainerStats))
 	mux.HandleFunc("POST /api/v1/reboot/schedule", s.mutate("reboot.schedule", s.actRebootSchedule))
 	mux.HandleFunc("POST /api/v1/reboot/cancel", s.mutate("reboot.cancel", s.actRebootCancel))

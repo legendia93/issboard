@@ -28,6 +28,13 @@ func main() {
 	log.SetFlags(0)
 	log.SetOutput(os.Stderr)
 
+	// `issboard-helper job <nama>`: pekerjaan panjang (fase 10B), dinyalakan
+	// helper sendiri lewat systemd-run sebagai unit sementara. Bukan lewat
+	// socket: stdout di sini adalah journal unit itu.
+	if len(os.Args) == 3 && os.Args[1] == "job" {
+		os.Exit(ops.RunJob(os.Args[2]))
+	}
+
 	// Permintaan sah tidak pernah lebih dari beberapa ratus byte.
 	line, err := bufio.NewReader(io.LimitReader(os.Stdin, 4096)).ReadBytes('\n')
 	if err != nil && len(line) == 0 {

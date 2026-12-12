@@ -1,5 +1,5 @@
-import { BookOpen, CalendarClock, Camera, Container, Database, DatabaseBackup, Eraser, HardDrive, History, Layers, LayoutDashboard, MemoryStick, Power, Settings } from 'lucide-react'
-import { useCallback, useEffect, useMemo, useState } from 'react'
+import { Box, CalendarClock, Camera, Container, Database, DatabaseBackup, Eraser, HardDrive, History, Layers, LayoutDashboard, MemoryStick, Power, Settings, Wrench } from 'lucide-react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { AppHeader } from '@/components/AppHeader'
 import { PageSkeleton } from '@/components/Skeleton'
 import { Alert } from '@/components/ui/alert'
@@ -10,7 +10,7 @@ import { getJSON, useNow, usePoll } from '@/lib/api'
 import { relTime } from '@/lib/format'
 import { countBySection } from '@/lib/sections'
 import type { Manage, Session, Status } from '@/lib/types'
-import { AdminCtx, type HistoryItem, makeAct, useConfirm, useToasts } from './ctx'
+import { AdminCtx, type HistoryItem, makeAct, useConfirm, useSudo, useToasts } from './ctx'
 import { SecDatasets } from './sec-dataset'
 import { SecDB } from './sec-db'
 import { SecCleaner } from './sec-clean'
@@ -18,7 +18,8 @@ import { SecReboot } from './sec-reboot'
 import { AdminShell, type NavItem } from './Shell'
 import { SecContainers, SecDisks, SecPools } from './sec-host'
 import { SecSettings } from './sec-settings'
-import { SecZfsGuide } from './sec-zfs'
+import { SecZfsSetup } from './sec-zfs'
+import { SecZvols } from './sec-zvol'
 import { SecArc, SecHistory, SecSanoid, SecSchedule } from './sec-system'
 import { Dashboard } from '@/dashboard/Dashboard'
 
@@ -35,9 +36,10 @@ const SECTIONS = [
   { id: 'dashboard', title: 'Dashboard', icon: LayoutDashboard, group: 'Ringkasan', Sec: SecDashboard },
   { id: 'container', title: 'Container', icon: Container, group: 'Docker', Sec: SecContainers },
   { id: 'db', title: 'Database & backup', icon: DatabaseBackup, group: 'Docker', Sec: SecDB },
-  { id: 'zfs', title: 'Panduan ZFS', icon: BookOpen, group: 'ZFS & disk', Sec: SecZfsGuide },
+  { id: 'zfs', title: 'Siapkan ZFS', icon: Wrench, group: 'ZFS & disk', Sec: SecZfsSetup },
   { id: 'pool', title: 'Pool & scrub', icon: Database, group: 'ZFS & disk', Sec: SecPools },
   { id: 'dataset', title: 'Dataset & snapshot', icon: Layers, group: 'ZFS & disk', Sec: SecDatasets },
+  { id: 'zvol', title: 'Zvol', icon: Box, group: 'ZFS & disk', Sec: SecZvols },
   { id: 'sanoid', title: 'Sanoid', icon: Camera, group: 'ZFS & disk', Sec: SecSanoid },
   { id: 'arc', title: 'Memori ARC', icon: MemoryStick, group: 'ZFS & disk', Sec: SecArc },
   { id: 'disk', title: 'Disk SMART', icon: HardDrive, group: 'ZFS & disk', Sec: SecDisks },
@@ -81,6 +83,9 @@ export function Admin() {
   const [err, setErr] = useState('')
   const cur = useHash()
   const { ask, dialog } = useConfirm()
+  const csrfRef = useRef('')
+  csrfRef.current = session?.csrf || ''
+  const { askSudo, sudoDialog } = useSudo(useCallback(() => csrfRef.current, []))
   const { push: pushToast, view: toastView } = useToasts()
   useNow(5000)
 
@@ -147,9 +152,9 @@ export function Admin() {
       act: makeAct(s, busy, setBusy, ask, note, async (code) => {
         if (code === 401) await loadSession()
         await Promise.all([loadStatus(), loadManage()])
-      }),
+      }, askSudo),
     }
-  }, [status, session, manage, busy, history, note, ask, loadStatus, loadManage, loadSession])
+  }, [status, session, manage, busy, history, note, ask, askSudo, loadStatus, loadManage, loadSession])
 
   const logout = async () => {
     await fetch('api/v1/logout', { method: 'POST' }).catch(() => {})
@@ -205,6 +210,7 @@ export function Admin() {
       )}
       {toastView}
       {dialog}
+      {sudoDialog}
     </AdminCtx.Provider>
   )
 }

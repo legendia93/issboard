@@ -2,7 +2,8 @@
 
 **Status: 🟡 rencana disetujui 12 Desember 2026 (K1–K4 sesuai usul, lihat
 bawah); 10E langkah 1–2 terbit sebagai `v0.10.0`, `get.sh` belum diuji
-di VM bersih.** Ditulis dari
+di VM bersih. 10B sebagian besar jadi (lihat "10B dikerjakan"), dengan
+mode sudo dan model job dari 10.0.** Ditulis dari
 arahan pemilik server hari itu:
 
 1. Menu **disk**: buat, ubah, hapus zpool & zvol — supaya issboard bisa dipakai
@@ -309,6 +310,36 @@ Arahan pemilik setelah uji di pc-dev, dikerjakan hari itu juga:
   di pc-dev. Hanya diambil selama bagian Container terbuka, dan butuh sesi.
 - Ikut ketemu: ubin Database di dashboard melebar keluar layar HP 360px
   (nama container tidak terpotong di sel tabel). Diperbaiki.
+
+## 10B dikerjakan (12 Desember 2026)
+
+Arahan pemilik: halaman "Panduan ZFS" yang berisi perintah untuk disalin
+terlalu panjang untuk diikuti — **ganti dengan tombol, penjelasan satu
+kalimat**. Panduan yang tersisa selalu bisa dilipat.
+
+- **Siapkan ZFS** (menggantikan Panduan ZFS): 4 langkah bernomor — pasang ZFS
+  (job + log langsung), periksa disk (kosongkan disk berpartisi; pool yang
+  masih sdX dipindah ke by-id dengan satu tombol), buat pool (centang disk
+  kosong, bentuk yang sah untuk jumlahnya, kapasitas & toleransi dihitung
+  sebelum kirim), impor pool lama. Satu lipatan menjelaskan ZFS · pool ·
+  dataset · zvol.
+- **Zvol**: daftar, buat (induk, ukuran, ukuran blok, tipis/dipesan),
+  perbesar (hanya naik), hapus.
+- **Pool & scrub**: per pool lipatan "lepas atau hapus pool" (+ pindah ke
+  by-id bila perlu).
+- **Mode sudo (K1)**: aksi kelas S dijawab 403 `sudo` → dialog kata sandi →
+  aksinya diulang otomatis; izin 10 menit, terikat sesi, hilang saat keluar.
+- **Model job**: `systemd-run --unit=issboard-job-<nama>`; status dari
+  `systemctl show`, log dari journal per InvocationID. Satu job dulu:
+  `zfs-install`.
+- Konfirmasi: buat pool & hancurkan pool ketik nama pool; kosongkan disk
+  ketik **nomor seri** (bukan sdX).
+- **Panduan Database & backup** diarahkan ulang ke backup R2 + B2 dengan
+  `contrib/backup-pg-restic.sh`, yang kini ikut paket di
+  `/usr/share/issboard/`.
+
+Belum: deteksi Secure Boot sebelum memasang, properti pool/zvol, uji di VM
+bersih dengan disk kosong sungguhan, layar Penyiapan, TOTP (K2).
 
 ## Urutan
 

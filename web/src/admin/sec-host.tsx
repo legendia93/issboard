@@ -9,7 +9,7 @@ import { RANK } from '@/lib/sections'
 import { findingsFor, worstLevel } from '@/lib/findings'
 import type { Container, Finding, Level, Pool } from '@/lib/types'
 import { useAdmin } from './ctx'
-import { ActBtn, BtnRow, FindingLines, Fold, FoldBody, KV, Note, SectionHead } from './ui'
+import { ActBtn, BtnRow, FindingLines, Fold, FoldBody, InlineFold, KV, Note, SectionHead } from './ui'
 
 /* ---------- container ---------- */
 /* Pemakaian resource per container (GET /api/v1/containers/stats). Diambil
@@ -412,8 +412,68 @@ function PoolCard({ p }: { p: Pool }) {
             </>
           )}
         </BtnRow>
+        <PoolOps p={p} kern={found.some((f) => f.key.startsWith('pool.devname.'))} />
       </FoldBody>
     </Fold>
+  )
+}
+
+/* Aksi jarang & berat untuk satu pool: pindah ke nomor seri, lepas (export),
+   hancurkan. Server menolak export/hancurkan selama ada container yang
+   me-mount isinya. */
+function PoolOps({ p, kern }: { p: Pool; kern: boolean }) {
+  const { act } = useAdmin()
+  const k = (op: string) => `pool.${op} ${p.name}`
+  const url = (op: string) => `api/v1/pools/${encodeURIComponent(p.name)}/${op}`
+  return (
+    <InlineFold label={kern ? "Nomor seri, lepas, atau hapus pool" : "Lepas atau hapus pool"}>
+      <div className="grid gap-3">
+        <BtnRow>
+          {kern ? (
+            <ActBtn
+              root
+              label="Pindah ke nomor seri"
+              k={k('byid')}
+              onClick={() =>
+                act(k('byid'), url('byid'), null, {
+                  title: `Pindahkan ${p.name} ke nomor seri?`,
+                  text: 'Pool dilepas lalu dipasang lagi — beberapa detik tidak bisa dipakai. Hentikan dulu container yang menulis ke pool ini.',
+                  okLabel: 'Pindahkan',
+                })
+              }
+            />
+          ) : null}
+          <ActBtn
+            root
+            label="Lepas (export)"
+            k={k('export')}
+            onClick={() =>
+              act(k('export'), url('export'), null, {
+                title: `Lepas ${p.name}?`,
+                text: 'Pool dilepas dari host ini tanpa menghapus data — dipakai sebelum memindah disk ke server lain. Pasang lagi lewat Siapkan ZFS → Pasang lagi pool lama.',
+                okLabel: 'Lepas',
+              })
+            }
+          />
+          <ActBtn
+            root
+            danger
+            label="Hancurkan pool"
+            k={k('destroy')}
+            onClick={() =>
+              act(k('destroy'), url('destroy'), null, {
+                title: `Hancurkan ${p.name}?`,
+                text: `Seluruh ${bytes(p.alloc_bytes)} data, dataset, zvol, dan snapshot di pool ini hilang permanen. Disk-nya menjadi kosong.`,
+                typeName: p.name,
+                okLabel: 'Hancurkan',
+                danger: true,
+              })
+            }
+          />
+        </BtnRow>
+        <Note>Lepas: data tetap ada di disk. Hancurkan: data hilang. Keduanya ditolak bila masih ada container yang memakai pool.</Note>
+      </div>
+    </InlineFold>
   )
 }
 
@@ -427,7 +487,13 @@ export function SecPools() {
       </SectionHead>
       {!pools.length ? (
         <Card className="p-4 md:p-5">
-          <Note>Tidak ada pool ZFS.</Note>
+          <Note>
+            Tidak ada pool ZFS. Buat di{' '}
+            <a href="#zfs" className="underline">
+              Siapkan ZFS
+            </a>
+            .
+          </Note>
         </Card>
       ) : (
         <div className="grid items-start gap-2 lg:grid-cols-2 lg:gap-4">

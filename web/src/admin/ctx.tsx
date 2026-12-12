@@ -141,6 +141,110 @@ function ConfirmDialog({ opts, onClose }: { opts: ConfirmOpts | null; onClose: (
   )
 }
 
+/* ---------- sudo ----------
+   Aksi yang tidak bisa dibatalkan atau setara root (pasang ZFS, buat/hapus
+   pool, kosongkan disk) meminta kata sandi diketik ulang; izinnya berlaku
+   10 menit. Server yang memutuskan (403 + sudo), dialog ini hanya menjawab. */
+export function useSudo(csrf: () => string) {
+  const [open, setOpen] = useState(false)
+  const resolver = useRef<(ok: boolean) => void>(() => {})
+  const ask = useCallback(
+    () =>
+      new Promise<boolean>((res) => {
+        resolver.current = res
+        setOpen(true)
+      }),
+    [],
+  )
+  const close = (ok: boolean) => {
+    resolver.current(ok)
+    setOpen(false)
+  }
+  return { askSudo: ask, sudoDialog: <SudoDialog open={open} csrf={csrf} onClose={close} /> }
+}
+
+function SudoDialog({ open, csrf, onClose }: { open: boolean; csrf: () => string; onClose: (ok: boolean) => void }) {
+  const ref = useRef<HTMLDialogElement>(null)
+  const [pw, setPw] = useState('')
+  const [err, setErr] = useState('')
+  const [sending, setSending] = useState(false)
+  useEffect(() => {
+    const d = ref.current
+    if (!d) return
+    if (open && !d.open) {
+      setPw('')
+      setErr('')
+      d.showModal()
+    } else if (!open && d.open) d.close()
+  }, [open])
+  const submit = async (e: React.FormEvent) => {
+    e.preventDefault()
+    if (!pw || sending) return
+    setSending(true)
+    try {
+      const r = await postJSON('api/v1/sudo', { password: pw }, csrf())
+      if (r.ok) onClose(true)
+      else {
+        setErr(r.error || 'gagal')
+        setPw('')
+      }
+    } catch (e) {
+      setErr((e as Error).message)
+    } finally {
+      setSending(false)
+    }
+  }
+  return (
+    <dialog
+      ref={ref}
+      aria-labelledby="sudo-title"
+      onCancel={(e) => {
+        e.preventDefault()
+        onClose(false)
+      }}
+      className="m-auto w-[min(26rem,calc(100vw-2rem))] rounded-xl border bg-card p-0 text-card-foreground shadow-[0_4px_16px_rgb(0_0_0/0.07)]"
+    >
+      {open ? (
+        <form className="grid gap-4 p-4 md:p-5" onSubmit={submit}>
+          <h2 id="sudo-title" className="text-lg font-semibold">
+            Ketik ulang kata sandi
+          </h2>
+          <p className="text-sm text-muted-foreground">Aksi ini mengubah disk atau sistem. Setelah ini, aksi sejenis tidak bertanya lagi selama 10 menit.</p>
+          <div className="grid gap-2">
+            <Label htmlFor="sudo-pw">Kata sandi issboard</Label>
+            <Input
+              id="sudo-pw"
+              type="password"
+              autoFocus
+              autoComplete="current-password"
+              value={pw}
+              aria-invalid={!!err || undefined}
+              aria-describedby={err ? 'sudo-err' : undefined}
+              onChange={(e) => {
+                setPw(e.target.value)
+                setErr('')
+              }}
+            />
+            {err ? (
+              <p id="sudo-err" className="text-sm text-crit">
+                {err}
+              </p>
+            ) : null}
+          </div>
+          <div className="flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
+            <Button variant="outline" onClick={() => onClose(false)}>
+              Batal
+            </Button>
+            <Button type="submit" aria-busy={sending || undefined}>
+              Lanjutkan
+            </Button>
+          </div>
+        </form>
+      ) : null}
+    </dialog>
+  )
+}
+
 /* ---------- toast ----------
    Hasil aksi terakhir, selalu terlihat di bagian mana pun. Kegagalan tinggal
    lebih lama: pesannya yang menjelaskan apa yang harus dilakukan. */
@@ -198,6 +302,7 @@ export function makeAct(
   ask: (o: ConfirmOpts) => Promise<boolean>,
   note: (ok: boolean, key: string, text: string) => void,
   after: (status: number) => Promise<void>,
+  askSudo: () => Promise<boolean>,
 ) {
   return async (key: string, path: string, body: unknown, confirm?: ConfirmOpts) => {
     if (busy.has(key)) return false
@@ -206,7 +311,12 @@ export function makeAct(
     let ok = false
     let status = 0
     try {
-      const r = await postJSON(path, body, session.csrf)
+      let r = await postJSON(path, body, session.csrf)
+      // Satu kali saja: kata sandi benar → ulangi aksinya; batal → berhenti diam.
+      if (r.status === 403 && r.sudo) {
+        if (!(await askSudo())) return false
+        r = await postJSON(path, body, session.csrf)
+      }
       status = r.status
       const out = (r.output || '').trim()
       ok = r.ok
