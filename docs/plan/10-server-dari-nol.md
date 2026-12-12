@@ -1,7 +1,8 @@
 # Fase 10 — Server dari nol
 
 **Status: 🟡 rencana disetujui 12 Desember 2026 (K1–K4 sesuai usul, lihat
-bawah); 10E langkah 1–2 di kode, belum ada rilis.** Ditulis dari
+bawah); 10E langkah 1–2 terbit sebagai `v0.10.0`, `get.sh` belum diuji
+di VM bersih.** Ditulis dari
 arahan pemilik server hari itu:
 
 1. Menu **disk**: buat, ubah, hapus zpool & zvol — supaya issboard bisa dipakai
