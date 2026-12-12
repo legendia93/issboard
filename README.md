@@ -165,7 +165,25 @@ mesin untuk memverifikasinya. Laporan dari yang sempat mencoba sangat dihargai.
 
 ## Memasang
 
-Jalur yang dianjurkan adalah paket `.deb`:
+Di Debian/Ubuntu (amd64, arm64, armhf), dari rilis GitHub — tanpa Go, Node,
+atau git:
+
+```bash
+curl -fsSLO https://github.com/legendia93/issboard/releases/latest/download/get.sh
+less get.sh                 # baca dulu: skrip ini jalan sebagai root
+sudo sh get.sh              # Debian tanpa sudo:  su -   lalu  sh get.sh
+```
+
+Skripnya mencocokkan checksum, memasang `.deb`, lalu langsung menanyakan kata
+sandi operator. **Itu satu-satunya saat root dibutuhkan**: sesudahnya semua
+aksi lewat halaman kelola, dan aksi root dikerjakan `issboard-helper`. Buka
+pertama kali lewat SSH tunnel, sebagai user biasa:
+
+```bash
+ssh -L 9955:127.0.0.1:9955 user@server   # lalu buka http://127.0.0.1:9955
+```
+
+Membangun paketnya sendiri dari repo:
 
 ```bash
 ./packaging/build-deb.sh                 # → dist/issboard_<versi>_<arch>.deb

@@ -1,0 +1,282 @@
+# Fase 10 — Server dari nol
+
+**Status: 🟡 rencana disetujui 12 Desember 2026 (K1–K4 sesuai usul, lihat
+bawah); 10E langkah 1–2 di kode, belum ada rilis.** Ditulis dari
+arahan pemilik server hari itu:
+
+1. Menu **disk**: buat, ubah, hapus zpool & zvol — supaya issboard bisa dipakai
+   sejak server masih kosong, bukan baru setelah ZFS disiapkan dengan tangan.
+2. Alur **Docker**: pasang Docker Engine, lalu bikin container/stack.
+3. **APT**: update, upgrade, cari, pasang, hapus paket.
+4. **Jaringan** dan semua yang perlu disetel saat menyiapkan server dari nol.
+5. **Rilis di GitHub**, supaya bisa dipasang di mesin mana pun — Linux, fokus
+   Debian dan turunannya.
+
+## Apa yang berubah dari dasar issboard
+
+Sampai fase 9, issboard menganggap host-nya **sudah jadi**: ZFS dan Docker
+sudah ada, dan tugasnya melihat lalu merawat. Fase ini membalik urutan itu:
+issboard dipasang **pertama**, lalu dipakai untuk menyiapkan sisanya.
+
+Tiga akibat yang harus diterima sadar, bukan ditemukan belakangan:
+
+1. **Login kelola jadi setara root, tanpa sisa.** Sejak fase 8 jaminan helper
+   adalah "daftar aksi tertutup, tanpa *jalankan perintah ini*". Memasang paket
+   apa saja (skrip `postinst` jalan sebagai root) dan menjalankan compose apa
+   saja (bisa me-mount `/`) mengakhiri jaminan itu. Daftar aksinya tetap
+   tertutup, tapi isinya sekarang mencakup hal yang setara shell root.
+   design.md §8 sudah memilih "batasi akses, bukan kemampuan" — fase ini
+   menagih separuh pertamanya. Lihat **10.0**.
+2. **Aksi bisa berjalan bermenit-menit.** Helper sekarang satu permintaan,
+   batas 60 detik. `apt full-upgrade` atau build DKMS ZFS jauh lebih lama.
+3. **Aksi bisa memutus jalan masuknya sendiri.** IP, firewall, dan SSH yang
+   salah setel membuat server tidak terjangkau dari HP — padahal dari HP itulah
+   server ini paling sering diurus.
+
+## 10.0 — Syarat sebelum aksi sistem (dikerjakan pertama)
+
+Sama seperti fase 7 di depan fase 8: ini bukan saran, tapi syarat.
+
+- **Kelas S (sistem)** untuk aksi yang setara root atau bisa memutus akses:
+  pasang/hapus paket, upgrade, compose stack, jaringan, firewall, SSH, buat/
+  hancurkan pool, hapus isi disk.
+- Kelas S meminta **kata sandi diketik ulang** (mode sudo, berlaku 10 menit),
+  bukan cukup sesi yang sudah terbuka di HP yang tergeletak.
+- **TOTP (2FA)** bawaan, opsional tapi dianjurkan keras saat issboard
+  dijangkau lewat Cloudflare Tunnel. ✅ *K1.*
+- Pilihan `system_actions_from:` di config — `any` / `loopback+tailnet`,
+  bawaan `any`, dengan peringatan selama TOTP mati. ✅ *K1.*
+- Kata sandi yang diketik ulang adalah **kata sandi issboard**, bukan kata
+  sandi root Linux. issboard tidak pernah meminta, menyimpan, atau meneruskan
+  kata sandi root.
+
+### Kapan root dibutuhkan
+
+**Hanya sekali, saat memasang.** Sesudah itu tidak pernah lagi, termasuk untuk
+aksi sistem — itu tugas `issboard-helper`, yang sudah root lewat systemd.
+
+| Saat | Butuh root? | Kenapa |
+|---|---|---|
+| memasang paket | ✅ | `apt install`, membuat user `issboard`, menyalakan unit |
+| membuat kata sandi pertama | ✅ — **di dalam langkah memasang** | `/etc/issboard/auth` milik root (0640 `root:issboard`); issboard sendiri tidak bisa menulisnya, dan itu disengaja |
+| membuka halaman pertama kali | ❌ | SSH tunnel sebagai user biasa ke `127.0.0.1:9955` |
+| semua aksi di halaman kelola | ❌ | lewat helper; kelas S meminta kata sandi issboard diketik ulang |
+| lupa kata sandi | ✅ | `issboard -set-password` lagi — sama seperti reset lewat konsol |
+
+Dulu kata sandinya perintah root **kedua** yang disebut di akhir keluaran
+pemasangan, dan langkah itulah yang paling gampang terlewat. `get.sh`
+sekarang menanyakannya langsung, lewat `/dev/tty`, selagi ia memang sedang
+memegang root dan terminal.
+
+Yang **sengaja tidak** dipakai: "pengunjung pertama jadi admin" ala Portainer.
+Di server yang dijangkau lewat tunnel, pengunjung pertama belum tentu
+pemiliknya.
+
+Debian yang dipasang dengan kata sandi root biasanya **tidak punya sudo**.
+Jalurnya `su -` (dengan minus — tanpa itu `/usr/sbin` tidak ada di PATH dan
+dpkg menolak jalan; `get.sh` membetulkan PATH-nya sendiri kalau lupa).
+
+### Model job untuk aksi yang lama
+
+Pola yang sudah ada di Pembersih (`aptJob` di `internal/ops/server.go`)
+dijadikan umum:
+
+- Helper menjalankan aksinya sebagai **unit sementara** lewat
+  `systemd-run --unit=issboard-job-<id> --collect`, lalu langsung menjawab
+  dengan id job. Argumennya tetap dirakit helper dari daftar tertutup.
+- UI membaca keadaan (`systemctl show`) dan keluarannya
+  (`journalctl -u issboard-job-<id> -o cat`) sampai selesai.
+- Satu job APT/dpkg pada satu waktu; kunci dpkg yang sibuk dilaporkan, bukan
+  ditunggu diam-diam.
+- **Job selamat dari restart issboard.** Penting, karena `apt upgrade` bisa
+  meng-upgrade issboard sendiri di tengah jalan.
+- Tetap nol proses saat tidak dipakai: setelah job selesai, tidak ada yang
+  tersisa selain catatannya di journal.
+
+### Layar "Penyiapan"
+
+Mesin tanpa ZFS/Docker sekarang tampil sebagai deretan error di `errors[]`.
+Untuk mesin yang memang baru, itu salah bingkai. Dashboard menampilkan daftar
+periksa: *ZFS belum terpasang · belum ada pool · Docker belum terpasang ·
+IP masih DHCP · SSH masih menerima kata sandi …*, masing-masing menaut ke
+bagian kelola yang mengurusnya. Begitu semuanya beres, daftar itu hilang dan
+dashboard kembali seperti sekarang.
+
+## 10A — APT
+
+| Aksi | Kelas | Catatan |
+|---|---|---|
+| `apt-get update` | A | job; tampilkan repo yang gagal |
+| daftar yang bisa di-upgrade | baca | `apt list --upgradable`, tandai paket keamanan |
+| `upgrade` / `full-upgrade` | S | job; selalu **simulasi dulu** (`-s`), tampilkan yang akan dipasang/dihapus, baru konfirmasi |
+| cari paket | baca | `apt-cache search` + `policy`; tanpa root |
+| pasang paket | S | nama harus ada sebagai kandidat di `apt-cache policy` (daftar-putih dari sistem, bukan regex) |
+| hapus paket | S | nama harus terpasang (`dpkg-query`); simulasi dulu |
+| `reboot-required` | baca | dari `/var/run/reboot-required.pkgs`, menaut ke Reboot yang sudah ada |
+| unattended-upgrades | B | nyala/mati + pilih keamanan saja / semua |
+
+Aturan yang dikunci test:
+
+- `DEBIAN_FRONTEND=noninteractive`, `--force-confold`: tidak ada dialog yang
+  menunggu selamanya di unit tanpa terminal, dan berkas config yang sudah
+  disunting tidak ditimpa.
+- Simulasi yang menghapus paket **Essential**, `Priority: required`,
+  `openssh-server`, `zfsutils-linux`, `docker*`, atau issboard sendiri
+  **ditolak**, bukan cuma diberi peringatan. Satu `apt remove` yang menarik
+  ikut `openssh-server` di server tanpa layar adalah perjalanan ke lokasi.
+- **Repo**: daftar tertutup yang dikenal — Debian `contrib`/`non-free`,
+  `backports`, repo resmi Docker. Bukan isian URL bebas: repo sembarang adalah
+  jalan memasukkan paket bertanda-tangan siapa saja.
+
+## 10B — Disk & ZFS dari nol
+
+### Disk
+
+Daftar disk dari `lsblk -J -O` + `/dev/disk/by-id`, dengan status per disk:
+**kosong · ada partisi/tanda tangan · anggota pool · ter-mount · disk sistem**.
+Status itulah yang menentukan tombol apa yang muncul.
+
+| Aksi | Kelas | Catatan |
+|---|---|---|
+| pasang ZFS | S | Debian: aktifkan `contrib`, `linux-headers-$(uname -r)`, `zfs-dkms`, `zfsutils-linux` — build DKMS bermenit-menit, jadi job. Ubuntu: cukup `zfsutils-linux`. **Secure Boot** butuh pendaftaran MOK di layar fisik — dideteksi (`mokutil --sb-state`) dan disebut sebelum mulai |
+| hapus tanda tangan disk (`wipefs -a`) | **C** | hanya disk berstatus "ada partisi" yang tidak ter-mount, bukan anggota pool, bukan disk sistem; konfirmasi ketik **nomor seri** disk |
+| buat pool | S | pilih disk lewat by-id (bukan `sdX`, yang berubah urutan saat boot); tata letak mirror / raidz1 / raidz2 / stripe. Bawaan: `ashift=12`, `compression=lz4`, `atime=off`, `autotrim=on` untuk SSD. Stripe diberi peringatan yang sama dengan temuan "tidak redundan" yang sudah ada |
+| impor / ekspor pool | S | jalan pulang setelah instal ulang OS: pool lama tinggal diimpor |
+| hancurkan pool | **C** | ditolak kalau ada dataset yang dipakai container atau ter-mount sedang dipakai; konfirmasi ketik nama pool |
+| properti pool | B | daftar tertutup: `autotrim`, `comment`, `autoexpand` |
+
+### Zvol
+
+| Aksi | Kelas | Catatan |
+|---|---|---|
+| buat zvol | B | `zfs create -V <ukuran> [-s] -o volblocksize=…`; induk lewat daftar-putih seperti `ds.create` |
+| perbesar | B | **hanya naik.** Mengecilkan zvol memotong filesystem di dalamnya |
+| properti | B | daftar `ds.set` yang ada + `volsize` |
+| hapus zvol | **C** | ditolak kalau `/sys/block/zdN/holders` tidak kosong atau ter-mount; konfirmasi ketik nama |
+
+Sengaja **belum**: menambah vdev ke pool (tidak bisa dibatalkan untuk raidz),
+enkripsi native (penanganan passphrase saat boot belum dirancang), ganti disk
+rusak (`zpool replace`) — yang terakhir sangat berguna dan jadi kandidat
+pertama sesudah fase ini.
+
+## 10C — Docker & stack
+
+**Pasang Docker Engine** (S, job). Dua jalur: paket Debian (`docker.io`,
+`docker-compose`, ditandatangani Debian, tanpa repo luar) atau repo resmi
+Docker (`docker-ce`, `docker-compose-plugin`, versi lebih baru). Dua-duanya
+ditawarkan, bawaannya paket Debian. ✅ *K3.*
+
+Setelah terpasang, helper menulis `/etc/docker/daemon.json` dengan bawaan
+yang aman untuk server:
+
+- `log-driver: local` dengan batas ukuran — log container yang tumbuh tanpa
+  batas adalah cara paling umum disk server penuh.
+- `data-root` boleh dipindah ke dataset ZFS khusus (`<pool>/docker`), dipilih
+  saat pemasangan, bukan dipindah belakangan.
+- Menambahkan user `issboard` ke grup `docker`, seperti yang sudah diandalkan
+  fase 8.
+
+**Stack = satu proyek compose di satu folder**, bawaannya
+`/srv/stacks/<nama>/compose.yaml` — dan kalau ada pool, folder itu dataset
+sendiri (`<pool>/stacks/<nama>`), supaya snapshot per stack langsung bisa.
+
+| Aksi | Kelas | Catatan |
+|---|---|---|
+| buat stack (sunting `compose.yaml` + `.env`) | S | divalidasi `docker compose config` sebelum disimpan |
+| `up -d` / `pull` / `down` / restart | S / B | job |
+| log per service | baca | `docker compose logs --tail` |
+| hapus stack | **C** | `down` tanpa `-v`; folder & dataset tidak ikut dihapus |
+
+Container per stack di halaman kelola (sudah ada sejak `89bc191`) memakai
+label `com.docker.compose.project` — stack buatan issboard otomatis tampil di
+sana.
+
+## 10D — Jaringan & dasar host
+
+Urutan di layar Penyiapan mengikuti urutan orang menyiapkan server:
+
+| Bagian | Isi | Kelas |
+|---|---|---|
+| identitas | hostname (`hostnamectl`), zona waktu (`timedatectl`), sinkron NTP | B |
+| jaringan | per antarmuka: DHCP / IP statis, gateway, DNS | S + **pulihkan otomatis** |
+| SSH | kunci `authorized_keys`; matikan login sandi & root — **hanya kalau sudah ada satu kunci** | S + pulihkan otomatis |
+| firewall | nftables: daftar port masuk yang dibuka | S + pulihkan otomatis |
+| pengguna | buat user admin + grup `sudo` | S |
+| pembaruan | unattended-upgrades (lihat 10A) | B |
+| swap | zram atau swapfile (bukan di ZFS) | B |
+| locale | `locale-gen` | B |
+
+**Backend jaringan dideteksi, bukan diasumsikan.** Debian server memakai
+ifupdown (`/etc/network/interfaces`), Debian desktop NetworkManager, Ubuntu
+netplan. issboard membaca ketiganya, dan menulis lewat yang memang dipakai
+host itu. Urutan dukungan tulis: ifupdown, lalu NetworkManager, lalu netplan.
+✅ *K4.*
+
+**Pulihkan otomatis** (pola `netplan try` / checkpoint Cockpit), wajib untuk
+jaringan, SSH, dan firewall:
+
+1. Simpan salinan config lama.
+2. Pasang timer `systemd-run --on-active=120` yang mengembalikan salinan itu.
+3. Terapkan perubahan.
+4. UI menyambung lagi (ke alamat baru kalau IP berubah) dan menampilkan
+   tombol **Pertahankan**. Tombol itu membatalkan timer.
+5. Kalau tidak ada yang menekan dalam 2 menit — karena memang sudah tidak
+   terjangkau — config lama kembali sendiri.
+
+Firewall juga **selalu menyisakan** port SSH dan jalan masuk issboard saat
+itu; aturan yang menutup keduanya ditolak di helper, bukan cuma diperingatkan
+di UI.
+
+## 10E — Rilis di GitHub
+
+Repo `legendia93/issboard` sudah publik; yang belum ada adalah **rilis** yang
+bisa dipasang orang lain tanpa Go dan Node.
+
+1. **GitHub Actions**: `go test ./...` di tiap push; tag `v*` membangun `.deb`
+   dan tarball untuk `amd64`, `arm64`, `armhf` lewat `packaging/` yang sudah
+   ada, lalu mengunggahnya ke GitHub Release bersama `SHA256SUMS`.
+2. **Pasang satu baris**, dengan jalur yang bisa diperiksa dulu:
+   ```bash
+   curl -fsSLO https://github.com/legendia93/issboard/releases/latest/download/get.sh
+   less get.sh && sudo sh get.sh
+   ```
+   `packaging/get.sh`: mendeteksi arsitektur, mengunduh `.deb`, mencocokkan
+   `SHA256SUMS`, lalu `apt install`, lalu menanyakan kata sandi (lihat
+   "Kapan root dibutuhkan"). Di akhir ia mencetak cara membuka issboard
+   pertama kali **tanpa** membukanya ke jaringan (SSH tunnel ke
+   `127.0.0.1:9955`). Versi terbaru dibaca dari alihan `/releases/latest`,
+   bukan API GitHub yang dibatasi 60 permintaan/jam per IP.
+   `install.sh` di akar repo tetap untuk memasang dari sumber.
+3. **Repo apt di GitHub Pages** (bertanda tangan) supaya issboard ikut
+   ter-upgrade lewat fitur APT-nya sendiri. Sesudah 1–2 berjalan.
+4. **Matriks uji**: Debian 12 & 13, Ubuntu 24.04, di VM bersih — bukan cuma
+   di mesin ini. Fase 5 membuktikan pemasangan di mesin lain selalu menemukan
+   cacat yang tidak muncul di mesin pengembangan.
+5. **Bahasa**: README Inggris dengan tautan ke versi Indonesia; UI dua bahasa
+   menyusul, bukan syarat rilis pertama. ✅ *K2.*
+
+## Urutan
+
+| Langkah | Isi | Bergantung pada |
+|---|---|---|
+| 1 | 10.0 — kelas S, mode sudo, model job, layar Penyiapan | — |
+| 2 | 10E 1–2 — Actions + rilis + `install.sh` | — (bisa paralel dengan 1) |
+| 3 | 10A — APT | 1 |
+| 4 | 10B — disk, pasang ZFS, pool, zvol | 1, 3 (pasang ZFS lewat APT) |
+| 5 | 10C — Docker & stack | 1, 3, sebaiknya 4 |
+| 6 | 10D — jaringan & dasar host | 1 |
+| 7 | 10E 3–5 — repo apt, matriks uji, bahasa | 2 |
+
+Tiap langkah dipasang di host sungguhan **dan** di satu VM Debian bersih
+sebelum langkah berikutnya — fitur "dari nol" yang hanya diuji di mesin yang
+sudah jadi belum teruji sama sekali.
+
+## Keputusan (disetujui 12 Desember 2026)
+
+- **K1 — pengaman aksi sistem.** Mode sudo (ketik ulang kata sandi issboard)
+  wajib untuk kelas S; TOTP opsional tapi disarankan di layar; kelas S
+  bawaannya boleh dari mana saja, dengan peringatan selama TOTP mati.
+- **K2 — bahasa rilis publik.** README Inggris + tautan ke versi Indonesia;
+  UI dua bahasa menyusul.
+- **K3 — sumber Docker.** Dua-duanya ditawarkan, bawaan paket Debian.
+- **K4 — backend jaringan.** ifupdown, lalu NetworkManager, lalu netplan.

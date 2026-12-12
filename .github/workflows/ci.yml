@@ -1,0 +1,23 @@
+name: ci
+
+on:
+  push:
+    branches: [master]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+      - run: go vet ./...
+      - run: go test ./...
+      # Pemasang dijalankan sebagai root di server orang; kesalahan sintaks di
+      # sana baru ketahuan saat sudah terlambat.
+      - run: sh -n packaging/get.sh install.sh packaging/build-deb.sh packaging/build-tarball.sh

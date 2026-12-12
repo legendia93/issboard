@@ -1,0 +1,50 @@
+# Tag v* → .deb + tarball untuk amd64, arm64, armhf, SHA256SUMS, dan get.sh
+# di satu GitHub Release.
+#
+#   git tag -a v1.0.0 -m "issboard 1.0.0" && git push origin v1.0.0
+#
+# web/dist ikut di-commit, jadi build-nya tanpa Node — sama seperti di mesin
+# mana pun.
+name: release
+
+on:
+  push:
+    tags: ["v*"]
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+      - run: go test ./...
+
+      - name: build
+        env:
+          # armhf Debian = ARMv7 hard-float.
+          GOARM: "7"
+        run: |
+          VERSION="${GITHUB_REF_NAME#v}"
+          export VERSION
+          for a in amd64 arm64 armhf; do ARCH=$a ./packaging/build-deb.sh; done
+          for a in amd64 arm64 arm; do GOARCH=$a ./packaging/build-tarball.sh; done
+          cp packaging/get.sh dist/get.sh
+          cd dist && sha256sum ./*.deb ./*.tar.gz get.sh | sed 's# \./# #' > SHA256SUMS
+          cat SHA256SUMS
+
+      - name: publish
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          pre=""
+          case "$GITHUB_REF_NAME" in *-*) pre="--prerelease" ;; esac
+          gh release create "$GITHUB_REF_NAME" $pre --verify-tag --generate-notes \
+            --title "issboard ${GITHUB_REF_NAME#v}" \
+            dist/*.deb dist/*.tar.gz dist/get.sh dist/SHA256SUMS
