@@ -1,4 +1,4 @@
-import { BrickWall, Box, CalendarClock, Clock, FileCode, KeyRound, Network, Package, Ship, Camera, Container, Database, DatabaseBackup, Eraser, HardDrive, History, Layers, LayoutDashboard, MemoryStick, Power, Settings, Wrench } from 'lucide-react'
+import { ArrowLeftRight, BrickWall, Box, Languages, CalendarClock, Clock, FileCode, KeyRound, Network, Package, Ship, Camera, Container, Database, DatabaseBackup, Eraser, HardDrive, History, Layers, LayoutDashboard, MemoryStick, Power, Settings, Wrench } from 'lucide-react'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { AppHeader } from '@/components/AppHeader'
 import { PageSkeleton } from '@/components/Skeleton'
@@ -13,6 +13,7 @@ import type { Manage, Session, Status } from '@/lib/types'
 import { AdminCtx, type HistoryItem, makeAct, useConfirm, useSudo, useToasts } from './ctx'
 import { SecApt } from './sec-apt'
 import { CheckpointBanner, SecFirewall, SecIdentity, SecNetwork, SecSSH } from './sec-net'
+import { SecLocale, SecSwap } from './sec-base'
 import { SecDockerSetup, SecStacks } from './sec-docker'
 import { SecDatasets } from './sec-dataset'
 import { SecDB } from './sec-db'
@@ -54,6 +55,8 @@ const SECTIONS = [
   { id: 'jaringan', title: 'Jaringan', icon: Network, group: 'Sistem', Sec: SecNetwork },
   { id: 'ssh', title: 'SSH', icon: KeyRound, group: 'Sistem', Sec: SecSSH },
   { id: 'firewall', title: 'Firewall', icon: BrickWall, group: 'Sistem', Sec: SecFirewall },
+  { id: 'swap', title: 'Swap', icon: ArrowLeftRight, group: 'Sistem', Sec: SecSwap },
+  { id: 'locale', title: 'Locale', icon: Languages, group: 'Sistem', Sec: SecLocale },
   { id: 'jadwal', title: 'Jadwal', icon: CalendarClock, group: 'Host', Sec: SecSchedule },
   { id: 'pembersih', title: 'Pembersih', icon: Eraser, group: 'Host', Sec: SecCleaner },
   { id: 'reboot', title: 'Reboot', icon: Power, group: 'Host', Sec: SecReboot },

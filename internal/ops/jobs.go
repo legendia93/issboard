@@ -34,6 +34,8 @@ func RunJob(name string, args ...string) int {
 		err = runDockerJob(args)
 	case NetJob:
 		err = runNetJob(args)
+	case BaseJob:
+		err = runBaseJob(args)
 	}
 	if err != nil {
 		fmt.Printf("\n✗ GAGAL: %v\n", err)

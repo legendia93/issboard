@@ -211,6 +211,12 @@ func (e *Executor) handle(ctx context.Context, req Request) (string, error) {
 		return e.sysKey(ctx, req, req.Action == SysKeyAdd)
 	case SysKeep:
 		return e.sysKeep(ctx)
+	case SysBase:
+		return e.sysBase(ctx)
+	case SysSwap:
+		return e.sysSwap(ctx, req)
+	case SysLocale:
+		return e.sysLocale(ctx, req)
 	case SysRevertNow:
 		return e.sysRevertNow(ctx)
 

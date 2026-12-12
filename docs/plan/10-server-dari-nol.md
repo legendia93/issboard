@@ -517,8 +517,30 @@ dan hostname, lewat systemd-run, karena `/home`, `/root`, dan `/etc/hosts`
 tidak terlihat dari sandbox).
 
 Sengaja **belum**: menulis lewat NetworkManager/netplan, IPv6, membuat user
-admin + grup sudo, swap, locale, dan layar Penyiapan (daftar centang dari
-nol). TOTP (10.0) juga belum.
+admin + grup sudo, dan layar Penyiapan (daftar centang dari nol). TOTP
+(10.0) juga belum. Swap dan locale menyusul di hari yang sama (bawah).
+
+**Swap & locale** (B, job `issboard-job-base`):
+
+- **Swap**: zram lewat `systemd-zram-generator` (paket dipasang bila
+  belum ada; setengah RAM, maks. 4 GiB, zstd, prioritas 100). issboard
+  hanya menulis dan menghapus `zram-generator.conf` buatannya sendiri
+  (penanda `# dikelola issboard`). Swapfile `/swapfile` 1–64 GiB, hanya
+  di root ext4/xfs, menyisakan 2 GiB ruang kosong, lalu dicatat di
+  `/etc/fstab`. Root di ZFS atau btrfs ditolak dengan anjuran zram. Hapus =
+  `swapoff`, baris fstab dibuang, lalu berkasnya dihapus. Ditolak kalau
+  isinya kira-kira tidak muat di RAM. `swapoff` yang gagal tidak menghapus
+  apa pun.
+- **Locale**: daftar dari `/usr/share/i18n/SUPPORTED` (UTF-8 saja, plus
+  `C.UTF-8`). Paket `locales` dipasang bila belum ada. Debian membuka
+  baris di `/etc/locale.gen` lalu menjalankan `locale-gen`, Ubuntu
+  menjalankan `locale-gen <nama>`. "Jadikan bawaan" = `update-locale
+  LANG=…`, berlaku untuk login berikutnya. Halaman memperingatkan kalau
+  LANG bawaan belum dibuat (sumber `perl: warning: Setting locale
+  failed`).
+
+Belum diuji di host: zram di Debian 13 dan Ubuntu 24.04, dan `fallocate`
+di xfs.
 
 Belum diuji di host atau VM. Yang perlu dibuktikan: `ifdown`/`ifup` lewat
 job tanpa memutus sesi lebih dari sesaat, timer revert yang benar-benar

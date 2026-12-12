@@ -8,6 +8,7 @@ package api
 
 import (
 	"net/http"
+	"strconv"
 	"strings"
 	"time"
 	"unicode"
@@ -210,5 +211,76 @@ func demoSystem() ops.SysState {
 			}},
 		Firewall: ops.FwState{Installed: true, Config: ops.FwConfig{Ports: []ops.FwPort{}},
 			Must: []ops.FwPort{{Proto: "tcp", Port: 22}, {Proto: "tcp", Port: 9955}}},
+	}
+}
+
+// ---------- swap & locale (B) ----------
+
+func (s *Server) handleSystemBase(w http.ResponseWriter, r *http.Request) {
+	if s.conf().Demo {
+		writeJSON(w, http.StatusOK, demoBase())
+		return
+	}
+	s.helperJSON(w, r, ops.Request{Action: ops.SysBase})
+}
+
+func (s *Server) actSysSwap(r *http.Request, actor string) (string, error) {
+	var b struct {
+		Kind  string `json:"kind"`  // zram | file
+		Value string `json:"value"` // on|off (zram), GiB|off (file)
+	}
+	if err := decode(r, &b); err != nil {
+		return "", err
+	}
+	switch b.Kind {
+	case "zram":
+		if b.Value != "on" && b.Value != "off" {
+			return "", bad("zram: on atau off")
+		}
+	case "file":
+		if b.Value != "off" {
+			n, err := strconv.Atoi(b.Value)
+			if err != nil || n < ops.SwapMinGiB || n > ops.SwapMaxGiB {
+				return "", bad("ukuran swapfile %d–%d GiB", ops.SwapMinGiB, ops.SwapMaxGiB)
+			}
+		}
+	default:
+		return "", bad("jenis swap: zram atau file")
+	}
+	if s.conf().Demo {
+		return demoOut(ops.SysSwap, b.Kind+" "+b.Value), nil
+	}
+	return s.helper(r, ops.Request{Action: ops.SysSwap, Target: b.Kind, Name: b.Value, Actor: actor})
+}
+
+func (s *Server) actSysLocale(r *http.Request, actor string) (string, error) {
+	var b struct {
+		Locale string `json:"locale"`
+		Mode   string `json:"mode"` // add | default
+	}
+	if err := decode(r, &b); err != nil {
+		return "", err
+	}
+	if !ops.ValidLocale(b.Locale) {
+		return "", bad("locale tidak sah: %q (contoh id_ID.UTF-8)", b.Locale)
+	}
+	if b.Mode != "add" && b.Mode != "default" {
+		return "", bad("mode: add atau default")
+	}
+	if s.conf().Demo {
+		return demoOut(ops.SysLocale, b.Locale+" "+b.Mode), nil
+	}
+	return s.helper(r, ops.Request{Action: ops.SysLocale, Target: b.Locale, Name: b.Mode, Actor: actor})
+}
+
+func demoBase() ops.BaseState {
+	return ops.BaseState{
+		MemTotal: 8 << 30,
+		Swaps:    []ops.SwapDev{},
+		RootFS:   "ext4", RootFree: 41 << 30, ZramInstalled: false,
+		Lang:         "en_US.UTF-8",
+		Generated:    []string{"C.UTF-8", "en_US.UTF-8"},
+		Supported:    []string{"C.UTF-8", "en_GB.UTF-8", "en_US.UTF-8", "id_ID.UTF-8", "ms_MY.UTF-8"},
+		LocaleGenBin: true,
 	}
 }

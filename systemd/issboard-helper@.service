@@ -22,7 +22,9 @@
 # zona waktu, NTP; kunci SSH & hostname lewat `issboard-helper host` (systemd-run);
 # jaringan ifupdown, drop-in sshd, dan firewall nftables sebagai job
 # issboard-job-net, dengan checkpoint di /etc/issboard/checkpoint dan timer
-# issboard-revert yang menjalankan `issboard-helper revert` setelah 120 detik.
+# issboard-revert yang menjalankan `issboard-helper revert` setelah 120 detik;
+# swap (zram-generator.conf milik issboard, /swapfile + fstab) dan locale
+# (locale-gen, update-locale) sebagai job issboard-job-base.
 # Tiap target dicocokkan dengan daftar dari sistem sebelum apa pun dijalankan.
 #
 # ⚠️ Unit ini punya mount namespace sendiri (ProtectSystem). Karena itu

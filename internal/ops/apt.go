@@ -685,6 +685,7 @@ func (e *Executor) aptBusy(ctx context.Context, except string) string {
 		{JobPrefix + "zfs-install.service", "pemasangan ZFS"},
 		{JobPrefix + DockerJob + ".service", "pemasangan Docker"},
 		{JobPrefix + "backup-init.service", "penyiapan backup (memasang restic)"},
+		{JobPrefix + BaseJob + ".service", "penyiapan swap/locale"},
 		{"apt-daily.service", "apt-daily (pembaruan daftar otomatis)"},
 		{"apt-daily-upgrade.service", "apt-daily-upgrade (pembaruan otomatis)"},
 		{"unattended-upgrades.service", "unattended-upgrades"},

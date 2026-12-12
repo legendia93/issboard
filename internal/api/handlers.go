@@ -134,6 +134,9 @@ func (s *Server) Routes(static http.Handler) http.Handler {
 	mux.HandleFunc("POST /api/v1/system/firewall", s.mutateS("sys.firewall", s.actSysFirewall))
 	mux.HandleFunc("POST /api/v1/system/keep", s.mutate("sys.keep", s.actSysKeep))
 	mux.HandleFunc("POST /api/v1/system/revert", s.mutate("sys.revert", s.actSysRevert))
+	mux.HandleFunc("GET /api/v1/system/base", s.authed(s.handleSystemBase))
+	mux.HandleFunc("POST /api/v1/system/swap", s.mutate("sys.swap", s.actSysSwap))
+	mux.HandleFunc("POST /api/v1/system/locale", s.mutate("sys.locale", s.actSysLocale))
 
 	// Fase 10C: Docker & stack. up/pull/hapus/simpan/baca .env = kelas S.
 	mux.HandleFunc("GET /api/v1/docker", s.authed(s.handleDocker))
