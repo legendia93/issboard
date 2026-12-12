@@ -45,6 +45,24 @@ func main() {
 		os.Exit(0)
 	}
 
+	// Fase 10D: `revert` (timer issboard-revert, atau "Pulihkan sekarang") dan
+	// `host <perintah>` (kunci SSH, nama host) — keduanya lewat systemd-run di
+	// namespace host, bukan lewat socket.
+	if len(os.Args) == 2 && os.Args[1] == "revert" {
+		if err := ops.Revert(); err != nil {
+			log.Printf("revert: %v", err)
+			os.Exit(1)
+		}
+		os.Exit(0)
+	}
+	if len(os.Args) >= 3 && os.Args[1] == "host" {
+		if err := ops.HostCmd(os.Args[2:]); err != nil {
+			log.Printf("host: %v", err)
+			os.Exit(1)
+		}
+		os.Exit(0)
+	}
+
 	// Permintaan biasa beberapa ratus byte; stack.save membawa isi
 	// compose.yaml + .env (maks 80 KiB, bisa dua kali lipat setelah di-escape JSON).
 	line, err := bufio.NewReader(io.LimitReader(os.Stdin, 256<<10)).ReadBytes('\n')
@@ -61,9 +79,9 @@ func main() {
 		ctx, cancel := context.WithTimeout(context.Background(), 50*time.Second)
 		// Dicatat SEBELUM dijalankan, bukan cuma sesudah: kalau prosesnya
 		// terbunuh di tengah jalan, jejak bahwa aksinya diminta tetap ada.
-		log.Printf("audit: mulai aksi=%s target=%q name=%q prop=%q=%q props=%v value=%d persist=%t rekursif=%t paket=%v oleh=%q",
+		log.Printf("audit: mulai aksi=%s target=%q name=%q prop=%q=%q props=%v value=%d persist=%t rekursif=%t paket=%v port=%v oleh=%q",
 			req.Action, req.Target, req.Name, req.Prop, req.PropValue, auditProps(req),
-			req.Value, req.Persist, req.Recursive, req.Packages, req.Actor)
+			req.Value, req.Persist, req.Recursive, req.Packages, req.Ports, req.Actor)
 		resp = ops.NewExecutor().Handle(ctx, req)
 		cancel()
 		hasil := "ok"

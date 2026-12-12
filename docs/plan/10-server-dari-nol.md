@@ -3,8 +3,8 @@
 **Status: 🟡 rencana disetujui 12 Desember 2026 (K1–K4 sesuai usul, lihat
 bawah); 10E langkah 1–2 terbit sebagai `v0.10.0`, `get.sh` belum diuji
 di VM bersih. 10B sebagian besar jadi (lihat "10B dikerjakan"), dengan
-mode sudo dan model job dari 10.0. 10A dan 10C ditulis (lihat "10A
-dikerjakan", "10C dikerjakan"), belum dipasang di host.** Ditulis dari
+mode sudo dan model job dari 10.0. 10A, 10C, dan 10D ditulis (lihat "10A
+dikerjakan", "10C dikerjakan", "10D dikerjakan"), belum dipasang di host.** Ditulis dari
 arahan pemilik server hari itu:
 
 1. Menu **disk**: buat, ubah, hapus zpool & zvol — supaya issboard bisa dipakai
@@ -471,6 +471,59 @@ Belum diuji di host atau VM. Yang perlu dibuktikan: `docker compose config`
 di dalam sandbox helper (`DOCKER_CONFIG=/tmp/.docker`), `stack-install`
 lewat systemd-run, pemasangan dari repo resmi di Debian 13 dan Ubuntu 24.04,
 dan issboard yang tersambung lagi sesudah `try-restart`.
+
+## 10D dikerjakan (12 Desember 2026)
+
+Empat bagian baru di kelompok **Sistem**:
+
+- **Nama & waktu** (B): hostname (`hostnamectl`, baris `127.0.1.1` di
+  `/etc/hosts` ikut diganti), zona waktu (dicocokkan dengan
+  `timedatectl list-timezones`), dan sinkron NTP.
+- **Jaringan** (S + pulihkan otomatis): per antarmuka DHCP atau IP statis
+  (IPv4/prefix 8–30, gateway harus di subnet yang sama, maks. 3 DNS).
+  Backend dideteksi: ifupdown, NetworkManager, netplan, systemd-networkd.
+  **Yang ditulis baru ifupdown**, dan hanya blok `iface X inet` miliknya.
+  Blok `inet6`, komentar, dan baris lain tidak disentuh. Antarmuka yang
+  diatur backend lain, atau yang ditulis di `interfaces.d`, tampil tanpa
+  tombol.
+- **SSH**: tambah/hapus kunci `authorized_keys` per pengguna login (S,
+  tanpa timer; kunci DSA dan kunci berisi opsi ditolak, folder `.ssh`
+  bertaut simbolik ditolak). Cara masuk (S + pulihkan otomatis) ditulis ke
+  drop-in `sshd_config.d/00-issboard.conf`: login sandi, root
+  (`prohibit-password`/`no`/`yes`). Mematikan login sandi **ditolak di
+  helper** kalau belum ada satu pun kunci untuk pengguna sudo atau root.
+  `sshd -t` dulu, baru reload.
+- **Firewall** (S + pulihkan otomatis): tabel nftables sendiri `inet
+  issboard` di `/etc/issboard/firewall.nft`, di-include dari
+  `/etc/nftables.conf`. Kebijakan drop untuk masuk, kecuali established,
+  lo, ICMP, opsi "semua dari tailscale0", dan port yang dibuka. Port SSH
+  (dari `sshd -T`) dan port `issboard.socket` **selalu disertakan helper**,
+  apa pun isi permintaannya. `nft -c` dulu. Kalau ada ufw/firewalld,
+  halaman memperingatkan.
+
+**Pulihkan otomatis** sesuai rencana: berkas yang akan diubah disalin ke
+`/etc/issboard/checkpoint` (manifest 0640 root:issboard), lalu timer
+transien `issboard-revert` (`--on-active=120`) dipasang **sebelum**
+perubahan. Kalau timer gagal, perubahan dibatalkan. Hanya satu checkpoint
+pada satu waktu. Spanduk hitung mundur tampil di semua bagian Kelola,
+dengan tombol **Pertahankan** dan **Pulihkan sekarang**, serta tautan ke
+alamat baru bila IP berganti. Pertahankan menghentikan timer dulu, baru
+menghapus salinan. Perubahan jaringan, SSH, dan firewall jalan sebagai job
+`issboard-job-net`. Kalau job gagal di tengah, salinan langsung
+dikembalikan.
+
+Subperintah helper baru: `revert` (dipanggil timer) dan `host` (kunci SSH
+dan hostname, lewat systemd-run, karena `/home`, `/root`, dan `/etc/hosts`
+tidak terlihat dari sandbox).
+
+Sengaja **belum**: menulis lewat NetworkManager/netplan, IPv6, membuat user
+admin + grup sudo, swap, locale, dan layar Penyiapan (daftar centang dari
+nol). TOTP (10.0) juga belum.
+
+Belum diuji di host atau VM. Yang perlu dibuktikan: `ifdown`/`ifup` lewat
+job tanpa memutus sesi lebih dari sesaat, timer revert yang benar-benar
+mengembalikan IP lama saat alamat baru tak terjangkau, `sshd -T` di dalam
+sandbox, dan nftables yang tetap aktif setelah reboot.
 
 ## Urutan
 

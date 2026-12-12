@@ -123,6 +123,18 @@ func (s *Server) Routes(static http.Handler) http.Handler {
 	mux.HandleFunc("POST /api/v1/reboot/cancel", s.mutate("reboot.cancel", s.actRebootCancel))
 	mux.HandleFunc("POST /api/v1/sanoid/run", s.mutate("sanoid.run", s.actSanoid))
 
+	// Fase 10D: jaringan & dasar host. IP/SSH/firewall = kelas S + checkpoint.
+	mux.HandleFunc("GET /api/v1/system", s.authed(s.handleSystem))
+	mux.HandleFunc("GET /api/v1/system/checkpoint", s.authed(s.handleCheckpoint))
+	mux.HandleFunc("POST /api/v1/system/identity", s.mutate("sys.identity", s.actSysIdentity))
+	mux.HandleFunc("POST /api/v1/system/net", s.mutateS("sys.net", s.actSysNet))
+	mux.HandleFunc("POST /api/v1/system/ssh", s.mutateS("sys.ssh", s.actSysSSH))
+	mux.HandleFunc("POST /api/v1/system/ssh/keys", s.mutateS("sys.key.add", s.actSysKey(true)))
+	mux.HandleFunc("POST /api/v1/system/ssh/keys/remove", s.mutateS("sys.key.del", s.actSysKey(false)))
+	mux.HandleFunc("POST /api/v1/system/firewall", s.mutateS("sys.firewall", s.actSysFirewall))
+	mux.HandleFunc("POST /api/v1/system/keep", s.mutate("sys.keep", s.actSysKeep))
+	mux.HandleFunc("POST /api/v1/system/revert", s.mutate("sys.revert", s.actSysRevert))
+
 	// Fase 10C: Docker & stack. up/pull/hapus/simpan/baca .env = kelas S.
 	mux.HandleFunc("GET /api/v1/docker", s.authed(s.handleDocker))
 	mux.HandleFunc("POST /api/v1/docker/install", s.mutateS("docker.install", s.actDockerInstall))

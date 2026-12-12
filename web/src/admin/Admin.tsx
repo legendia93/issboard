@@ -1,4 +1,4 @@
-import { Box, CalendarClock, FileCode, Package, Ship, Camera, Container, Database, DatabaseBackup, Eraser, HardDrive, History, Layers, LayoutDashboard, MemoryStick, Power, Settings, Wrench } from 'lucide-react'
+import { BrickWall, Box, CalendarClock, Clock, FileCode, KeyRound, Network, Package, Ship, Camera, Container, Database, DatabaseBackup, Eraser, HardDrive, History, Layers, LayoutDashboard, MemoryStick, Power, Settings, Wrench } from 'lucide-react'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { AppHeader } from '@/components/AppHeader'
 import { PageSkeleton } from '@/components/Skeleton'
@@ -12,6 +12,7 @@ import { countBySection } from '@/lib/sections'
 import type { Manage, Session, Status } from '@/lib/types'
 import { AdminCtx, type HistoryItem, makeAct, useConfirm, useSudo, useToasts } from './ctx'
 import { SecApt } from './sec-apt'
+import { CheckpointBanner, SecFirewall, SecIdentity, SecNetwork, SecSSH } from './sec-net'
 import { SecDockerSetup, SecStacks } from './sec-docker'
 import { SecDatasets } from './sec-dataset'
 import { SecDB } from './sec-db'
@@ -49,6 +50,10 @@ const SECTIONS = [
   { id: 'disk', title: 'Disk SMART', icon: HardDrive, group: 'ZFS & disk', Sec: SecDisks },
   // Fase 10: menyiapkan sistem dari nol (jaringan menyusul di kelompok ini).
   { id: 'apt', title: 'Paket (APT)', icon: Package, group: 'Sistem', Sec: SecApt },
+  { id: 'nama', title: 'Nama & waktu', icon: Clock, group: 'Sistem', Sec: SecIdentity },
+  { id: 'jaringan', title: 'Jaringan', icon: Network, group: 'Sistem', Sec: SecNetwork },
+  { id: 'ssh', title: 'SSH', icon: KeyRound, group: 'Sistem', Sec: SecSSH },
+  { id: 'firewall', title: 'Firewall', icon: BrickWall, group: 'Sistem', Sec: SecFirewall },
   { id: 'jadwal', title: 'Jadwal', icon: CalendarClock, group: 'Host', Sec: SecSchedule },
   { id: 'pembersih', title: 'Pembersih', icon: Eraser, group: 'Host', Sec: SecCleaner },
   { id: 'reboot', title: 'Reboot', icon: Power, group: 'Host', Sec: SecReboot },
@@ -211,6 +216,7 @@ export function Admin() {
               <code>systemctl status issboard-helper.socket</code>.
             </Alert>
           ) : null}
+          <CheckpointBanner />
           {status ? <Sec /> : <PageSkeleton blocks={[240, 176]} />}
         </AdminShell>
       )}

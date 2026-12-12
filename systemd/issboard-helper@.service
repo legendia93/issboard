@@ -18,7 +18,11 @@
 # sebagai job issboard-job-apt (systemd-run, di luar sandbox ini); fase 10C:
 # pasang Docker (job), stack compose — `docker compose config/logs` di sini,
 # berkas stack ditulis `issboard-helper stack-install` lewat systemd-run, dan
-# up/pull/down/restart sebagai job issboard-job-stack.
+# up/pull/down/restart sebagai job issboard-job-stack; fase 10D: hostname,
+# zona waktu, NTP; kunci SSH & hostname lewat `issboard-helper host` (systemd-run);
+# jaringan ifupdown, drop-in sshd, dan firewall nftables sebagai job
+# issboard-job-net, dengan checkpoint di /etc/issboard/checkpoint dan timer
+# issboard-revert yang menjalankan `issboard-helper revert` setelah 120 detik.
 # Tiap target dicocokkan dengan daftar dari sistem sebelum apa pun dijalankan.
 #
 # ⚠️ Unit ini punya mount namespace sendiri (ProtectSystem). Karena itu

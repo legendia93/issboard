@@ -197,6 +197,23 @@ func (e *Executor) handle(ctx context.Context, req Request) (string, error) {
 		}
 		return e.startJob(ctx, "zfs-install")
 
+	case SysStatus:
+		return e.sysStatus(ctx)
+	case SysIdentity:
+		return e.sysIdentity(ctx, req)
+	case SysNet:
+		return e.sysNet(ctx, req)
+	case SysSSH:
+		return e.sysSSH(ctx, req)
+	case SysFirewall:
+		return e.sysFirewall(ctx, req)
+	case SysKeyAdd, SysKeyDel:
+		return e.sysKey(ctx, req, req.Action == SysKeyAdd)
+	case SysKeep:
+		return e.sysKeep(ctx)
+	case SysRevertNow:
+		return e.sysRevertNow(ctx)
+
 	case DockerStatus:
 		return e.dockerStatus(ctx)
 	case DockerInstall:

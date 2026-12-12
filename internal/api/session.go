@@ -211,7 +211,7 @@ func auditTarget(path string, body []byte) string {
 		return ""
 	}
 	var parts []string
-	for _, k := range []string{"device", "dataset", "parent", "name", "zvol", "layout", "snapshot", "prop", "value", "op", "component", "mode"} {
+	for _, k := range []string{"device", "dataset", "parent", "name", "zvol", "layout", "snapshot", "prop", "value", "op", "component", "mode", "iface", "address", "gateway", "user", "fingerprint", "what", "root_login"} {
 		if v, ok := b[k].(string); ok && v != "" {
 			parts = append(parts, k+"="+v)
 		}

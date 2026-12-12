@@ -109,6 +109,8 @@ type Request struct {
 	// KeepEnv: stack.save memakai .env yang sudah ada (halaman tidak
 	// membukanya) — bukan menghapusnya.
 	KeepEnv bool `json:"keep_env,omitempty"`
+	// Ports: sys.firewall — "tcp:443", lewat ParseFwPort.
+	Ports []string `json:"ports,omitempty"`
 	// Backup: backup.save / backup.dbenv. Memuat rahasia — SENGAJA tidak
 	// ikut dicatat di log audit helper.
 	Backup *BackupConfig `json:"backup,omitempty"`

@@ -162,3 +162,56 @@ func TestStackKelasS(t *testing.T) {
 		t.Errorf("up dengan sudo: HTTP %d %s", w.Code, w.Body)
 	}
 }
+
+// Jaringan & dasar host (10D): IP, SSH, kunci, firewall = kelas S; nama
+// host/zona waktu dan Pertahankan cukup sesi.
+func TestSystemKelasS(t *testing.T) {
+	cfg := config.Default()
+	cfg.AuthFile = filepath.Join(t.TempDir(), "auth")
+	cfg.HelperSocket = filepath.Join(t.TempDir(), "tidak-ada.sock")
+	h, _ := auth.HashPasswordIter("kata-sandi-uji-1", 1000)
+	if err := auth.Save(cfg.AuthFile, auth.Credentials{User: "admin", Hash: h, Secret: auth.NewSecret()}, -1); err != nil {
+		t.Fatal(err)
+	}
+	hd := srv(cfg)
+	ck, csrf, _ := login(t, hd, "admin", "kata-sandi-uji-1")
+	hdr := map[string]string{"Cookie": ck, "X-CSRF-Token": csrf}
+	for _, c := range []struct{ path, body string }{
+		{"/api/v1/system/net", `{"iface":"enp1s0","mode":"dhcp"}`},
+		{"/api/v1/system/ssh", `{"password":false,"root_login":"no"}`},
+		{"/api/v1/system/ssh/keys", `{"user":"admin","key":"ssh-ed25519 AAAA"}`},
+		{"/api/v1/system/ssh/keys/remove", `{"user":"admin","fingerprint":"SHA256:x"}`},
+		{"/api/v1/system/firewall", `{"enabled":true}`},
+	} {
+		if w := post(hd, c.path, c.body, hdr); w.Code != http.StatusForbidden || !strings.Contains(w.Body.String(), `"sudo": true`) {
+			t.Errorf("%s tanpa sudo: HTTP %d %s", c.path, w.Code, w.Body)
+		}
+	}
+	for _, c := range []struct{ path, body string }{
+		{"/api/v1/system/identity", `{"what":"timezone","value":"Asia/Jakarta"}`},
+		{"/api/v1/system/keep", ``},
+	} {
+		if w := post(hd, c.path, c.body, hdr); w.Code != http.StatusServiceUnavailable {
+			t.Errorf("%s: HTTP %d %s", c.path, w.Code, w.Body)
+		}
+	}
+	if w := post(hd, "/api/v1/system/identity", `{"what":"hostname","value":"Bad_Name"}`, hdr); w.Code != http.StatusBadRequest {
+		t.Errorf("nama host sembarang: HTTP %d", w.Code)
+	}
+	w := post(hd, "/api/v1/sudo", `{"password":"kata-sandi-uji-1"}`, hdr)
+	for _, c := range w.Result().Cookies() {
+		if c.Name == sudoCookie {
+			hdr["Cookie"] = ck + "; " + c.Name + "=" + c.Value
+		}
+	}
+	for _, c := range []struct{ path, body string }{
+		{"/api/v1/system/net", `{"iface":"enp1s0","mode":"static","address":"192.168.1.10/24","gateway":"10.0.0.1"}`},
+		{"/api/v1/system/net", `{"iface":"enp1s0;reboot","mode":"dhcp"}`},
+		{"/api/v1/system/ssh/keys", `{"user":"admin","key":"command=\"x\" ssh-ed25519 AAAA"}`},
+		{"/api/v1/system/firewall", `{"enabled":true,"ports":["tcp:22;drop"]}`},
+	} {
+		if w := post(hd, c.path, c.body, hdr); w.Code != http.StatusBadRequest {
+			t.Errorf("%s %s: HTTP %d %s", c.path, c.body, w.Code, w.Body)
+		}
+	}
+}

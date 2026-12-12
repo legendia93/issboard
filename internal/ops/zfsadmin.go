@@ -26,7 +26,7 @@ import (
 const JobPrefix = "issboard-job-"
 
 var jobNames = map[string]bool{"zfs-install": true, "backup-init": true, "backup-run": true, "backup-uji": true, AptJob: true,
-	StackJob: true, DockerJob: true}
+	StackJob: true, DockerJob: true, NetJob: true}
 
 func ValidJob(name string) bool { return jobNames[name] }
 
