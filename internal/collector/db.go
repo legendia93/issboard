@@ -140,6 +140,10 @@ type PGStack struct {
 }
 
 type BackupInfo struct {
+	// Off: host ini tidak mengatur ISSBOARD_BACKUP_STATUS (/etc/issboard/db.env).
+	// Pemeriksaan backup mati seluruhnya — diam, bukan merah. Nilai nolnya
+	// (false) berarti "diatur", supaya cache lama tetap dibaca seperti dulu.
+	Off    bool          `json:"off,omitempty"`
 	Source string        `json:"source"`
 	Error  string        `json:"error,omitempty"`
 	Status *BackupStatus `json:"status"`

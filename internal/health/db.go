@@ -84,6 +84,9 @@ func evalDB(r collector.DBReport, now time.Time) []Finding {
 func evalBackup(r collector.DBReport, now time.Time) []Finding {
 	var f []Finding
 	b := r.Backup
+	if b.Off {
+		return nil
+	}
 
 	// Cakupan: setiap container Postgres yang ada harus ada di daftar backup.
 	// Hanya bila daftar container dan daftar backup sama-sama terbaca —

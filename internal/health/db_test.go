@@ -1,6 +1,7 @@
 package health
 
 import (
+	"strings"
 	"testing"
 	"time"
 
@@ -113,5 +114,20 @@ func TestBackupBasiGagalDanUjiPulih(t *testing.T) {
 	r.Backup.Status, r.Backup.Error = nil, "status.json: Permission denied"
 	if f := punyaKunci(evalDB(r, now), "backup.status"); f == nil || f.Level != Crit {
 		t.Fatal("status backup tak terbaca harus merah")
+	}
+}
+
+// Host yang tidak mengatur lokasi status backup: aturan backup diam
+// seluruhnya. Dulu skrip menebak jalur milik satu host, dan setiap host lain
+// mendapat "Status backup tidak terbaca" berlevel kritis di menit pertama.
+func TestBackupTidakDiaturDiam(t *testing.T) {
+	now := time.Now()
+	r := dbSehat(now)
+	r.Backup = collector.BackupInfo{Off: true}
+	r.Containers = append(r.Containers, collector.PGContainer{Name: "baru-db", State: "running", Running: true, MaxConnections: 100, Reserved: 3})
+	for _, f := range evalDB(r, now) {
+		if strings.HasPrefix(f.Key, "backup.") {
+			t.Fatalf("backup tidak diatur tidak boleh menghasilkan temuan, dapat %+v", f)
+		}
 	}
 }

@@ -256,6 +256,29 @@ bisa dipasang orang lain tanpa Go dan Node.
 5. **Bahasa**: README Inggris dengan tautan ke versi Indonesia; UI dua bahasa
    menyusul, bukan syarat rilis pertama. ✅ *K2.*
 
+## Uji pertama `get.sh`: meister, 12 Desember 2026
+
+Debian 13 tanpa ZFS, dengan Docker, belum pernah dipasangi issboard. Pemilik
+menjalankan `sudo sh get.sh` dari rilis `v0.10.0`.
+
+**Yang bekerja:** unduh dan checksum, `apt install`, user `issboard` (+ grup
+`docker`), lima unit aktif, `issboard.service` tetap `static`, pertanyaan kata
+sandi di akhir, dan `/etc/issboard/auth` `0640 root:issboard`. `/api/v1/health`
+200. ZFS yang tidak ada dilaporkan di `errors[]`, bukan mati.
+
+**Cacat yang ditemukan: vonis kritis di menit pertama.** Tiga temuan kritis
+di mesin yang sehat, dan satu di antaranya palsu: **"Status backup tidak
+terbaca"**. `libexec/issboard-db-collect` menebak jalur skrip backup milik
+host produksi, yang tertulis mati di skrip — dan tidak ada di mesin lain mana
+pun. Pemeriksaan "kode bersih dari nama host" sebelum rilis hanya mencari di
+berkas berekstensi, jadi skrip tanpa ekstensi itu terlewat. Diperbaiki di
+0.10.1: tanpa `ISSBOARD_BACKUP_STATUS` di `/etc/issboard/db.env`, bagian backup
+ditulis `off`, aturannya diam, dan kartu Backup tidak tampil. Dua temuan
+kritis lainnya benar: dua container Postgres dev yang memang berhenti.
+
+Persis pola fase 5: cacat yang tidak mungkin muncul di mesin tempat fiturnya
+ditulis.
+
 ## Urutan
 
 | Langkah | Isi | Bergantung pada |

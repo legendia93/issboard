@@ -45,7 +45,7 @@ type SecId = (typeof SECTIONS)[number]['id']
 
 function useHash(): SecId {
   const read = () => {
-    // #dataset/tank-main/prod → bagian "dataset"; sisanya milik bagian itu.
+    // #dataset/kolam/prod → bagian "dataset"; sisanya milik bagian itu.
     const h = location.hash.slice(1).split('/')[0]
     return (SECTIONS.find((x) => x.id === h)?.id || 'container') as SecId
   }

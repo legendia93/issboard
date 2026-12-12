@@ -139,7 +139,7 @@ export function Dashboard() {
               {d.db?.present ? (
                 <>
                   <DbTile db={d.db} worst={worst} className="lg:col-span-2" />
-                  <BackupTile db={d.db} findings={coverNotes} className="lg:col-span-2" />
+                  {d.db.backup.off ? null : <BackupTile db={d.db} findings={coverNotes} className="lg:col-span-2" />}
                 </>
               ) : null}
             </>

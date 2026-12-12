@@ -138,6 +138,16 @@ function BackupCard({ db }: { db: DBReport }) {
   const st = b.status
   const run = st?.lastRun
   const rt = st?.restoreTest
+  if (b.off) {
+    return (
+      <Card className="p-4 md:p-5">
+        <p className="text-sm">Pemeriksaan backup mati — lokasi status backup belum diatur.</p>
+        <Note>
+          Isi <code>ISSBOARD_BACKUP_STATUS</code> (dan opsional <code>ISSBOARD_BACKUP_LIB</code>) di /etc/issboard/db.env untuk menyalakannya.
+        </Note>
+      </Card>
+    )
+  }
   if (b.error || !run) {
     return (
       <Card className="p-4 md:p-5">

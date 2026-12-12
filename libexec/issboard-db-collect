@@ -15,7 +15,10 @@
 #                bisa menandai container Postgres yang tidak ikut dibackup.
 #
 #   issboard-db-collect [berkas-keluaran]
-#   env: ISSBOARD_BACKUP_STATUS, ISSBOARD_BACKUP_LIB (lihat bawaan di bawah)
+#   env: ISSBOARD_BACKUP_STATUS, ISSBOARD_BACKUP_LIB — dari /etc/issboard/db.env
+#        (EnvironmentFile issboard-db.service). Tanpa ISSBOARD_BACKUP_STATUS
+#        bagian backup ditulis "off": issboard tidak menebak lokasi skrip
+#        backup milik host mana pun, dan aturan backup diam.
 import datetime as dt
 import json
 import os
@@ -25,14 +28,11 @@ import sys
 import tempfile
 
 OUT = sys.argv[1] if len(sys.argv) > 1 else "/var/cache/issboard/db.json"
-# Lokasi netral sejak 9C (/tank-main/prod/db). Lokasi lama di storage app pertama hanya cadangan selama
-# peralihan: dipakai bila berkas baru belum ada. ISSBOARD_BACKUP_STATUS menimpa keduanya.
-BACKUP_STATUS = os.environ.get("ISSBOARD_BACKUP_STATUS", "")
-BACKUP_STATUS_PATHS = [BACKUP_STATUS] if BACKUP_STATUS else [
-    "/tank-main/prod/db/status.json",
-    "/tank-main/prod/panoto/storage/platform/backup/status.json",
-]
-BACKUP_LIB = os.environ.get("ISSBOARD_BACKUP_LIB", "/tank-main/prod/db/backup-lib.sh")
+# Tidak ada lokasi bawaan: jalur skrip backup itu milik host, bukan milik
+# issboard. Bawaan yang menunjuk ke jalur satu host berarti temuan kritis
+# palsu di semua host lain.
+BACKUP_STATUS = os.environ.get("ISSBOARD_BACKUP_STATUS", "").strip()
+BACKUP_LIB = os.environ.get("ISSBOARD_BACKUP_LIB", "").strip()
 TIMEOUT = 2
 
 # Satu kueri, satu baris JSON. Hanya baca: pengaturan, pg_stat_activity, ukuran database.
@@ -138,7 +138,12 @@ def containers():
 
 
 def pg_stacks():
-    """PG_STACKS=( "nama:container:superuser" ... ) dari backup-lib.sh, tanpa menjalankannya."""
+    """PG_STACKS=( "nama:container:superuser" ... ) dari backup-lib.sh, tanpa menjalankannya.
+
+    Tanpa ISSBOARD_BACKUP_LIB: (None, "") — daftar tidak diketahui, aturan
+    "container tanpa backup" diam, dan itu bukan galat."""
+    if not BACKUP_LIB:
+        return None, ""
     try:
         src = open(BACKUP_LIB, encoding="utf-8").read()
     except OSError as e:
@@ -151,7 +156,9 @@ def pg_stacks():
 
 
 def backup():
-    path = next((p for p in BACKUP_STATUS_PATHS if os.path.exists(p)), BACKUP_STATUS_PATHS[0])
+    if not BACKUP_STATUS:
+        return {"off": True, "source": "", "status": None, "pg_stacks": None}
+    path = BACKUP_STATUS
     b = {"source": path, "error": "", "status": None, "pg_stacks": None, "lib_error": ""}
     try:
         with open(path, encoding="utf-8") as f:

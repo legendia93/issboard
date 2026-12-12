@@ -10,6 +10,10 @@ After=docker.service
 
 [Service]
 Type=oneshot
+# Opsional: ISSBOARD_BACKUP_STATUS (status.json skrip backup host) dan
+# ISSBOARD_BACKUP_LIB (berkas berisi PG_STACKS). Tanpa berkas ini pemeriksaan
+# backup mati; Postgres tetap dipantau.
+EnvironmentFile=-/etc/issboard/db.env
 ExecStart=/usr/local/libexec/issboard-db-collect
 Nice=10
 # Satu putaran normalnya < 1 detik; lebih dari ini ada container yang macet.

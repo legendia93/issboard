@@ -17,6 +17,13 @@ smart_cache: /var/cache/issboard/smart.json
 # Container Postgres & status backup (fase 9C). Ditulis issboard-db.timer
 # sebagai root tiap menit; issboard hanya membacanya. Tidak ada = bagian
 # Database tidak tampil.
+#
+# Status BACKUP sengaja tidak diatur di sini dan tidak punya lokasi bawaan:
+# yang menulisnya adalah skrip backup milik host Anda. Untuk menyalakannya,
+# buat /etc/issboard/db.env (dibaca issboard-db.service):
+#   ISSBOARD_BACKUP_STATUS=/jalur/ke/status.json   # wajib untuk pemeriksaan backup
+#   ISSBOARD_BACKUP_LIB=/jalur/ke/backup-lib.sh    # opsional: PG_STACKS → cakupan
+# Tanpa berkas itu kartu Backup tidak tampil dan tidak ada temuan backup.
 # db_cache: /var/cache/issboard/db.json
 
 # Dibaca read-only untuk daftar container.

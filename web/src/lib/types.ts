@@ -171,6 +171,8 @@ export interface DBReport {
   error?: string
   containers: PGContainer[] | null
   backup: {
+    /** host tidak mengatur ISSBOARD_BACKUP_STATUS: pemeriksaan backup mati */
+    off?: boolean
     source: string
     error?: string
     status: BackupStatus | null
