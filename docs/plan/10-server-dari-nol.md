@@ -279,6 +279,37 @@ kritis lainnya benar: dua container Postgres dev yang memang berhenti.
 Persis pola fase 5: cacat yang tidak mungkin muncul di mesin tempat fiturnya
 ditulis.
 
+## Kelola dirombak sebelum 10A (12 Desember 2026)
+
+Arahan pemilik setelah uji di pc-dev, dikerjakan hari itu juga:
+
+- **Dashboard jadi bagian pertama kelola**, sejajar dengan menu lain — bukan
+  tombol di bar atas. Komponen dashboard yang sama (`embedded`), tanpa kepala
+  halamannya sendiri. Halaman `/` tetap ada untuk pengunjung tanpa login.
+- **Menu dikelompokkan**: Ringkasan · Docker · ZFS & disk · Host · issboard.
+  Kelompok baru dari fase 10 (APT, jaringan) masuk sebagai kelompok sendiri.
+- **Panduan DB & backup**: apa yang dideteksi otomatis, label
+  `issboard.postgres`, bentuk `status.json`, `db.env`, `PG_STACKS` — tiap
+  langkah menunjukkan keadaan host itu. Di depan selama backup belum diatur,
+  di belakang (terlipat) sesudahnya.
+- **Panduan ZFS**: pasang, kenali disk lewat by-id, buat pool, dataset, zvol,
+  sanoid, scrub, ARC. Contoh `zpool create` diisi dua disk host itu yang
+  benar-benar bebas — **bukan** disk sistem: versi pertamanya menyarankan
+  NVMe sistem pc-dev sebagai "disk belum masuk pool", ketahuan dari
+  tangkapan layar sebelum commit. Sejak itu tiap disk diberi `in_use`
+  (ter-mount, swap, holders LVM/LUKS/RAID).
+- **Temuan baru `pool.devname.*`** (perhatian): anggota pool bernama `sdX` /
+  `nvmeXnY`. ZFS tetap menemukan disknya lewat label, tapi nama itu bisa
+  tertukar antar boot — saat mengganti disk rusak, yang dicabut bisa disk
+  yang sehat. Perbaikannya `zpool export` + `zpool import -d /dev/disk/by-id`.
+  ⚠️ Host yang pool-nya dibuat dengan sdX akan melihat temuan ini begitu
+  upgrade.
+- **Stats per container dan per app** (stack compose): CPU, RAM tanpa page
+  cache, jaringan, disk, proses — angkanya dicocokkan dengan `docker stats`
+  di pc-dev. Hanya diambil selama bagian Container terbuka, dan butuh sesi.
+- Ikut ketemu: ubin Database di dashboard melebar keluar layar HP 360px
+  (nama container tidak terpotong di sel tabel). Diperbaiki.
+
 ## Urutan
 
 | Langkah | Isi | Bergantung pada |

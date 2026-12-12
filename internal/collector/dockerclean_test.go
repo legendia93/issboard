@@ -12,7 +12,7 @@ func TestKeepMatch(t *testing.T) {
 		"rclone/rclone:latest":       "rclone/*",
 		"alpine:3.20":                "alpine",
 		"postgres:15-alpine":         "postgres:*",
-		"local/app-a:v0.87":         "",
+		"local/app-a:v0.87":          "",
 		"alpinelinux/build:1":        "",
 		"localhost:5000/alpine:3":    "",
 		"prom/snmp-exporter:v0.26.0": "",

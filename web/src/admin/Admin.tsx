@@ -1,4 +1,4 @@
-import { CalendarClock, Camera, Container, Database, DatabaseBackup, Eraser, HardDrive, History, Layers, LayoutDashboard, MemoryStick, Power, Settings } from 'lucide-react'
+import { BookOpen, CalendarClock, Camera, Container, Database, DatabaseBackup, Eraser, HardDrive, History, Layers, LayoutDashboard, MemoryStick, Power, Settings } from 'lucide-react'
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { AppHeader } from '@/components/AppHeader'
 import { PageSkeleton } from '@/components/Skeleton'
@@ -18,7 +18,11 @@ import { SecReboot } from './sec-reboot'
 import { AdminShell, type NavItem } from './Shell'
 import { SecContainers, SecDisks, SecPools } from './sec-host'
 import { SecSettings } from './sec-settings'
+import { SecZfsGuide } from './sec-zfs'
 import { SecArc, SecHistory, SecSanoid, SecSchedule } from './sec-system'
+import { Dashboard } from '@/dashboard/Dashboard'
+
+const SecDashboard = () => <Dashboard embedded />
 
 const REFRESH_MS = 15000
 
@@ -27,18 +31,21 @@ const REFRESH_MS = 15000
    di-bookmark, tombol kembali bekerja). Halaman sendiri, bukan laci di atas
    dashboard: aksi butuh ruang untuk menjelaskan akibatnya. */
 const SECTIONS = [
-  { id: 'container', title: 'Container', icon: Container, group: 'Host', Sec: SecContainers },
-  { id: 'pool', title: 'Pool & scrub', icon: Database, group: 'Host', Sec: SecPools },
-  { id: 'dataset', title: 'Dataset & snapshot', icon: Layers, group: 'Host', Sec: SecDatasets },
-  { id: 'disk', title: 'Disk SMART', icon: HardDrive, group: 'Host', Sec: SecDisks },
-  { id: 'db', title: 'Database & backup', icon: DatabaseBackup, group: 'Host', Sec: SecDB },
-  { id: 'arc', title: 'Memori ARC', icon: MemoryStick, group: 'Host', Sec: SecArc },
-  { id: 'sanoid', title: 'Sanoid', icon: Camera, group: 'Sistem', Sec: SecSanoid },
-  { id: 'jadwal', title: 'Jadwal', icon: CalendarClock, group: 'Sistem', Sec: SecSchedule },
-  { id: 'pembersih', title: 'Pembersih', icon: Eraser, group: 'Sistem', Sec: SecCleaner },
-  { id: 'reboot', title: 'Reboot', icon: Power, group: 'Sistem', Sec: SecReboot },
-  { id: 'pengaturan', title: 'Pengaturan', icon: Settings, group: 'Sistem', Sec: SecSettings },
-  { id: 'riwayat', title: 'Riwayat aksi', icon: History, group: 'Sistem', Sec: SecHistory },
+  // Pintu masuk kelola: gambaran yang sama dengan dashboard, tanpa pindah halaman.
+  { id: 'dashboard', title: 'Dashboard', icon: LayoutDashboard, group: 'Ringkasan', Sec: SecDashboard },
+  { id: 'container', title: 'Container', icon: Container, group: 'Docker', Sec: SecContainers },
+  { id: 'db', title: 'Database & backup', icon: DatabaseBackup, group: 'Docker', Sec: SecDB },
+  { id: 'zfs', title: 'Panduan ZFS', icon: BookOpen, group: 'ZFS & disk', Sec: SecZfsGuide },
+  { id: 'pool', title: 'Pool & scrub', icon: Database, group: 'ZFS & disk', Sec: SecPools },
+  { id: 'dataset', title: 'Dataset & snapshot', icon: Layers, group: 'ZFS & disk', Sec: SecDatasets },
+  { id: 'sanoid', title: 'Sanoid', icon: Camera, group: 'ZFS & disk', Sec: SecSanoid },
+  { id: 'arc', title: 'Memori ARC', icon: MemoryStick, group: 'ZFS & disk', Sec: SecArc },
+  { id: 'disk', title: 'Disk SMART', icon: HardDrive, group: 'ZFS & disk', Sec: SecDisks },
+  { id: 'jadwal', title: 'Jadwal', icon: CalendarClock, group: 'Host', Sec: SecSchedule },
+  { id: 'pembersih', title: 'Pembersih', icon: Eraser, group: 'Host', Sec: SecCleaner },
+  { id: 'reboot', title: 'Reboot', icon: Power, group: 'Host', Sec: SecReboot },
+  { id: 'pengaturan', title: 'Pengaturan', icon: Settings, group: 'issboard', Sec: SecSettings },
+  { id: 'riwayat', title: 'Riwayat aksi', icon: History, group: 'issboard', Sec: SecHistory },
 ] as const
 
 type SecId = (typeof SECTIONS)[number]['id']
@@ -47,7 +54,7 @@ function useHash(): SecId {
   const read = () => {
     // #dataset/kolam/prod → bagian "dataset"; sisanya milik bagian itu.
     const h = location.hash.slice(1).split('/')[0]
-    return (SECTIONS.find((x) => x.id === h)?.id || 'container') as SecId
+    return (SECTIONS.find((x) => x.id === h)?.id || 'dashboard') as SecId
   }
   const [cur, setCur] = useState(read)
   useEffect(() => {
@@ -184,6 +191,7 @@ export function Admin() {
           host={status?.host?.hostname}
           demo={status?.demo}
           updated={updated}
+          wide={cur === 'dashboard'}
           onLogout={logout}
         >
           {manage?.helper === false ? (

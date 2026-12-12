@@ -388,6 +388,8 @@ adalah satu-satunya tempat hal itu bisa ketahuan.
 | `POST /api/v1/datasets` | `{"parent", "name", "props": {...}}` |
 | `POST /api/v1/datasets/props` | `{"dataset", "prop", "value"}`; `inherit` untuk kembali mewarisi |
 | `POST /api/v1/sanoid/run` | nyalakan `sanoid.service` |
+| `GET /api/v1/disks` | disk fisik + nama `/dev/disk/by-id` + anggota pool mana + sedang dipakai atau tidak (dari sysfs, tanpa root, tanpa membangunkan disk); butuh sesi |
+| `GET /api/v1/containers/stats` | CPU, RAM, jaringan, disk, proses per container yang jalan (Docker stats, ~1 detik); butuh sesi |
 | `GET /api/v1/settings` | pengaturan aplikasi + asalnya, keadaan kanal notifikasi (tanpa nilai rahasia); butuh sesi |
 | `POST /api/v1/settings/notify` | `{"values": {"ISSBOARD_TELEGRAM_CHAT_ID": "…"}}`; `""` = hapus |
 | `POST /api/v1/settings/notify/test` | kirim satu pesan uji lewat agent |

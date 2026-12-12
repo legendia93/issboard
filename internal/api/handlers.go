@@ -97,6 +97,8 @@ func (s *Server) Routes(static http.Handler) http.Handler {
 	mux.HandleFunc("POST /api/v1/cleaner/volume", s.mutate("clean.volume", s.actCleanVolume))
 	mux.HandleFunc("POST /api/v1/cleaner/prune/{what}", s.mutate("clean.prune", s.actCleanPrune))
 	mux.HandleFunc("GET /api/v1/reboot", s.authed(s.handleReboot))
+	mux.HandleFunc("GET /api/v1/disks", s.authed(s.handleDisks))
+	mux.HandleFunc("GET /api/v1/containers/stats", s.authed(s.handleContainerStats))
 	mux.HandleFunc("POST /api/v1/reboot/schedule", s.mutate("reboot.schedule", s.actRebootSchedule))
 	mux.HandleFunc("POST /api/v1/reboot/cancel", s.mutate("reboot.cancel", s.actRebootCancel))
 	mux.HandleFunc("POST /api/v1/sanoid/run", s.mutate("sanoid.run", s.actSanoid))

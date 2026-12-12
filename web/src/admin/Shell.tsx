@@ -1,7 +1,6 @@
-import { LayoutDashboard, LogOut, Menu, Moon, PanelLeft, Server, Sun, X } from 'lucide-react'
+import { LogOut, Menu, Moon, PanelLeft, Server, Sun, X } from 'lucide-react'
 import { useEffect, useRef, useState } from 'react'
 import { Badge } from '@/components/ui/badge'
-import { buttonVariants } from '@/components/ui/button'
 import { IconButton } from '@/components/IconButton'
 import { cn } from '@/lib/format'
 import { isDark, toggleTheme } from '@/lib/theme'
@@ -60,6 +59,7 @@ export function AdminShell({
   host,
   demo,
   updated,
+  wide: wideMain,
   onLogout,
   children,
 }: {
@@ -70,6 +70,8 @@ export function AdminShell({
   host?: string
   demo?: boolean
   updated?: string
+  /** bagian yang butuh lebar penuh (Dashboard: grid 4 kolom) */
+  wide?: boolean
   onLogout: () => void
   children: React.ReactNode
 }) {
@@ -104,7 +106,7 @@ export function AdminShell({
         data-state={open ? 'open' : 'collapsed'}
       >
         <div className="p-2">
-          <a href="./" title={open ? undefined : 'issboard — dashboard'} className="flex h-12 items-center gap-2 rounded-md p-2 hover:bg-accent">
+          <a href="#dashboard" title={open ? undefined : 'issboard — dashboard'} className="flex h-12 items-center gap-2 rounded-md p-2 hover:bg-accent">
             <span className="flex size-8 shrink-0 items-center justify-center rounded-lg bg-primary text-primary-foreground">
               <Server className="size-4" aria-hidden />
             </span>
@@ -122,14 +124,6 @@ export function AdminShell({
         </nav>
 
         <div className="grid gap-1 border-t p-2">
-          <a
-            href="./"
-            title={open ? undefined : 'Dashboard'}
-            className="flex h-8 items-center gap-2 rounded-md px-2 text-sm text-foreground/80 hover:bg-accent hover:text-foreground [&>svg]:size-4 [&>svg]:shrink-0"
-          >
-            <LayoutDashboard aria-hidden />
-            {open ? <span>Dashboard</span> : <span className="sr-only">Dashboard</span>}
-          </a>
           <button
             type="button"
             onClick={onLogout}
@@ -195,11 +189,6 @@ export function AdminShell({
                 {updated}
               </span>
             ) : null}
-            {/* Jalan pulang ke dashboard selalu di bar atas — bukan lewat Keluar. */}
-            <a href="./" aria-label="Dashboard" title="Dashboard" className={buttonVariants({ variant: 'ghost', size: 'sm', className: 'h-11 gap-2 px-3 md:h-9' })}>
-              <LayoutDashboard aria-hidden />
-              <span className="hidden sm:inline">Dashboard</span>
-            </a>
             <IconButton label={themeLabel} onClick={() => setDark(toggleTheme())}>
               {dark ? <Sun /> : <Moon />}
             </IconButton>
@@ -210,7 +199,12 @@ export function AdminShell({
             </span>
           </div>
         </header>
-        <main className="mx-auto w-full max-w-[1100px] flex-1 px-4 pb-[calc(2.5rem+env(safe-area-inset-bottom))] pt-5 md:px-6 md:pb-10 md:pt-6">
+        <main
+          className={cn(
+            'mx-auto w-full flex-1 px-4 pb-[calc(2.5rem+env(safe-area-inset-bottom))] pt-5 md:px-6 md:pb-10 md:pt-6',
+            wideMain ? 'max-w-[1440px]' : 'max-w-[1100px]',
+          )}
+        >
           {children}
         </main>
       </div>
@@ -304,17 +298,12 @@ function Drawer({
         <nav aria-label="Bagian kelola" className="min-h-0 flex-1 overflow-y-auto">
           <NavGroups items={items} cur={cur} badges={badges} open big />
         </nav>
-        {/* Keluar sudah ada di bar atas; di sini cukup jalan ke dashboard. */}
-        <div className="flex items-center gap-2 border-t p-2">
-          <a
-            href="./"
-            className="flex h-10 flex-1 items-center gap-3 rounded-md px-2 text-sm text-foreground/80 hover:bg-accent hover:text-foreground [&>svg]:size-4"
-          >
-            <LayoutDashboard aria-hidden />
-            Dashboard
-          </a>
-          {user ? <span className="truncate pr-2 text-xs text-muted-foreground">{user}</span> : null}
-        </div>
+        {/* Dashboard ada di daftar bagian; Keluar di bar atas. */}
+        {user ? (
+          <p className="truncate border-t px-4 py-3 text-xs text-muted-foreground">
+            Masuk sebagai <span className="font-medium text-foreground">{user}</span>
+          </p>
+        ) : null}
       </div>
     </dialog>
   )

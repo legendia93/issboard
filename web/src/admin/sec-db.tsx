@@ -1,4 +1,5 @@
 import { Badge } from '@/components/ui/badge'
+import { Code, Guide, Have, More, Step } from './guide'
 import { Card } from '@/components/ui/card'
 import { StatusDot } from '@/components/StatusDot'
 import { connPct, major, newestMajor, totalBytes, usable } from '@/dashboard/db'
@@ -142,9 +143,7 @@ function BackupCard({ db }: { db: DBReport }) {
     return (
       <Card className="p-4 md:p-5">
         <p className="text-sm">Pemeriksaan backup mati — lokasi status backup belum diatur.</p>
-        <Note>
-          Isi <code>ISSBOARD_BACKUP_STATUS</code> (dan opsional <code>ISSBOARD_BACKUP_LIB</code>) di /etc/issboard/db.env untuk menyalakannya.
-        </Note>
+        <Note>Ikuti langkah 2 dan 3 di panduan di atas untuk menyalakannya.</Note>
       </Card>
     )
   }
@@ -267,6 +266,127 @@ function BackupCard({ db }: { db: DBReport }) {
   )
 }
 
+
+const STATUS_EXAMPLE = `{
+  "updatedAt": "2026-12-12T02:10:00+07:00",
+  "lastRun": {
+    "date": "2026-12-12",
+    "startedAt": "2026-12-12T02:00:00+07:00",
+    "finishedAt": "2026-12-12T02:10:00+07:00",
+    "ok": true,
+    "stacks": [
+      { "name": "app", "ok": true, "databases": 2, "bytes": 123456789 }
+    ],
+    "targets": [
+      { "name": "luar-mesin", "state": "ok" }
+    ]
+  },
+  "restoreTest": {
+    "at": "2026-12-01T03:00:00+07:00", "source": "luar-mesin", "ok": true
+  }
+}`
+
+/* Panduan: apa yang dideteksi otomatis, dan apa yang harus diisi supaya
+   pemeriksaan backup jalan. Tiap langkah menunjukkan keadaan host ini. */
+function DbGuide({ db }: { db?: DBReport }) {
+  const cs = db?.containers || []
+  const off = !db || !!db.backup.off
+  return (
+    <Guide
+      title="Panduan: supaya Database & backup terisi"
+      intro="issboard tidak membuat backup dan tidak memegang kata sandi database. Ia membaca dua hal: container Postgres lewat Docker (otomatis), dan berkas status yang ditulis skrip backup Anda (harus diatur)."
+    >
+      <Step n={1} title="Container Postgres — otomatis" done={cs.length > 0}>
+        <p>
+          Tiap menit <code>issboard-db.timer</code> (root) mencari container yang nama image-nya mengandung <code>postgres</code>, lalu menjalankan satu kueri
+          baca-saja di dalamnya: <code>docker exec … psql -U $POSTGRES_USER -d postgres</code>, batas 2 detik. Tidak perlu kata sandi — kueri lewat socket
+          lokal di dalam container.
+        </p>
+        <Have ok={cs.length > 0}>
+          {cs.length > 0 ? `${cs.length} container Postgres ditemukan di host ini.` : 'Belum ada container Postgres yang ditemukan.'}
+        </Have>
+        <More label="Image lain (PostGIS, Timescale) atau container yang mau dikecualikan">
+          <div className="grid gap-2">
+            <p>
+              Atur lewat label. <code>"true"</code> untuk image yang namanya tidak mengandung <code>postgres</code>; <code>"false"</code> untuk yang tidak perlu
+              dipantau — misalnya database dev yang memang sering dimatikan, supaya tidak muncul sebagai "Postgres mati".
+            </p>
+            <Code label="compose.yaml">{`services:
+  db:
+    image: postgis/postgis:17-3.5
+    labels:
+      issboard.postgres: "true"    # atau "false" untuk mengecualikan`}</Code>
+            <p>
+              Lalu <code>docker compose up -d</code>. Label hanya terbaca setelah container dibuat ulang.
+            </p>
+          </div>
+        </More>
+      </Step>
+
+      <Step n={2} title="Skrip backup Anda menulis berkas status" done={off ? undefined : !db?.backup.error}>
+        <p>
+          Setiap selesai backup, skrip menulis satu berkas JSON. Bentuk minimal yang dibaca issboard (kolom lain diabaikan; waktu dalam RFC 3339):
+        </p>
+        <Code label="contoh: /srv/backup/status.json">{STATUS_EXAMPLE}</Code>
+        <More label="Aturan yang dinilai dari berkas ini">
+          <ul className="grid list-disc gap-1 pl-5">
+            <li>
+              <code>lastRun.finishedAt</code> lebih dari 26 jam lalu → <b className="text-crit">kritis</b> (backup basi)
+            </li>
+            <li>
+              <code>lastRun.ok: false</code> → <b className="text-crit">kritis</b>; stack yang gagal disebut dari <code>stacks[].ok</code> +{' '}
+              <code>message</code>
+            </li>
+            <li>
+              <code>targets[].state</code>: <code>ok</code> aman, <code>skip</code> → perhatian, lainnya → kritis (kirim ke luar mesin gagal)
+            </li>
+            <li>
+              <code>restoreTest</code> tidak ada → perhatian; <code>ok: false</code> → kritis; lebih dari 40 hari → perhatian
+            </li>
+            <li>
+              opsional <code>repos[]</code> dengan <code>bytes</code> dan <code>quotaBytes</code>: ≥80% perhatian, ≥95% kritis
+            </li>
+          </ul>
+        </More>
+      </Step>
+
+      <Step n={3} title="Beri tahu issboard lokasi berkasnya" done={!off}>
+        <p>Satu-satunya pengaturan, sebagai root di server:</p>
+        <Code>{`sudo tee /etc/issboard/db.env >/dev/null <<'EOF'
+ISSBOARD_BACKUP_STATUS=/srv/backup/status.json
+EOF
+sudo systemctl start issboard-db.service`}</Code>
+        <Have ok={!off}>
+          {off ? (
+            'Belum diatur — pemeriksaan backup mati, kartu Backup tidak tampil di dashboard.'
+          ) : (
+            <>
+              Diatur: <code>{db?.backup.source}</code>
+              {db?.backup.error ? <span className="text-crit"> — {db.backup.error}</span> : null}
+            </>
+          )}
+        </Have>
+      </Step>
+
+      <Step n={4} title="Opsional: cakupan — container mana yang dibackup" done={db?.backup.pg_stacks ? true : undefined}>
+        <p>
+          Kalau skrip backup Anda punya daftar stack dalam berkas shell, issboard bisa menandai container Postgres yang <b>tidak</b> ikut dibackup. Berkasnya
+          hanya dibaca, tidak pernah dijalankan.
+        </p>
+        <Code label="contoh: /srv/backup/backup-lib.sh">{`PG_STACKS=(
+  "app:app-db:postgres"       # nama:container:superuser
+  "billing:billing-db:postgres"
+)`}</Code>
+        <Code>{`echo 'ISSBOARD_BACKUP_LIB=/srv/backup/backup-lib.sh' | sudo tee -a /etc/issboard/db.env
+sudo systemctl start issboard-db.service`}</Code>
+        <Have ok={!!db?.backup.pg_stacks}>
+          {db?.backup.pg_stacks ? `${db.backup.pg_stacks.length} stack di daftar backup.` : 'Belum diatur — aturan "Postgres tanpa backup" diam.'}
+        </Have>
+      </Step>
+    </Guide>
+  )
+}
+
 export function SecDB() {
   const { status } = useAdmin()
   const db = status?.db
@@ -280,6 +400,9 @@ export function SecDB() {
             pernah menjalankan perintah di container.
           </Note>
         </Card>
+        <div className="mt-5">
+          <DbGuide />
+        </div>
       </>
     )
   }
@@ -294,6 +417,13 @@ export function SecDB() {
         {db.stale ? <span className="font-medium text-warn">basi, {relTime(db.written_at)}</span> : relTime(db.written_at)}
         ); hanya baca.
       </SectionHead>
+
+      {/* Belum lengkap diatur: panduan di depan. Sudah jalan: di belakang, sebagai rujukan. */}
+      {db.backup.off ? (
+        <div className="mb-6">
+          <DbGuide db={db} />
+        </div>
+      ) : null}
 
       <h2 className="mb-3 text-lg font-semibold tracking-tight">Backup</h2>
       <BackupCard db={db} />
@@ -318,6 +448,12 @@ export function SecDB() {
           ))}
         </div>
       )}
+
+      {!db.backup.off ? (
+        <InlineFold label="Panduan pengaturan" className="mt-8">
+          <DbGuide db={db} />
+        </InlineFold>
+      ) : null}
     </>
   )
 }

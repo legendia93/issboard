@@ -79,7 +79,7 @@ func DemoSnapshot() Snapshot {
 				Fragmentation: 31,
 				ScanLine:      "scrub repaired 0B in 09:12:44 with 0 errors on " + ctime(now.Add(-52*24*time.Hour)),
 				Mirrored:      false,
-				Devices:       []string{"ata-DEMO-DISK-C", "ata-DEMO-DISK-D"},
+				Devices:       []string{"sdc", "sdd"},
 			},
 			{
 				// Belum pernah di-scrub, dan sudah mencatat error checksum.

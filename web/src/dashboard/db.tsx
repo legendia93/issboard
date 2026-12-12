@@ -65,7 +65,9 @@ export function DbTile({ db, worst, className }: { db: DBReport; worst: Worst; c
               const down = !c.running || !!c.error
               return (
                 <tr key={c.name} className="h-9 sm:h-11">
-                  <td className="py-1 pl-4 pr-2">
+                  {/* HP: kolom nama yang mengalah (max-w-0 + w-full) supaya truncate
+                      bekerja — sel tabel tidak memotong teks tanpa batas lebar. */}
+                  <td className="py-1 pl-4 pr-2 max-sm:w-full max-sm:max-w-0">
                     <span className="flex min-w-0 items-center gap-2">
                       <StatusDot level={worst.get(c.name) || (down ? 'crit' : 'ok')} />
                       <span className="truncate font-mono font-medium" title={c.image}>

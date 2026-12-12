@@ -123,6 +123,25 @@ func evalPools(pools []collector.Pool) []Finding {
 					p.Name, len(p.Devices)), p.Name})
 		}
 
+		// Nama kernel (sdX, nvmeXnY) bukan identitas disk: urutannya bisa
+		// tertukar saat boot, saat disk ditambah, atau saat kabel pindah port.
+		// ZFS sendiri tetap menemukan disknya lewat label, tapi saat satu disk
+		// rusak, "sdc" di zpool status belum tentu disk yang sama dengan sdc
+		// hari ini — dan yang dicabut bisa disk yang sehat. Nama by-id memuat
+		// model dan nomor seri, yang tercetak di label fisik disknya.
+		var kern []string
+		for _, d := range p.Devices {
+			if collector.KernelDiskName.MatchString(strings.TrimPrefix(d, "/dev/")) {
+				kern = append(kern, d)
+			}
+		}
+		if len(kern) > 0 {
+			f = append(f, Finding{Warn, "pool.devname." + p.Name,
+				"Pool memakai nama disk sdX, bukan by-id",
+				fmt.Sprintf("%s: %s — urutan nama ini bisa berubah antar boot; pindah ke /dev/disk/by-id (lihat Panduan ZFS)",
+					p.Name, strings.Join(kern, ", ")), p.Name})
+		}
+
 		if n := p.ReadErr + p.WriteErr + p.CksumErr; n > 0 {
 			f = append(f, Finding{Crit, "pool.errors." + p.Name,
 				"Pool mencatat error I/O",

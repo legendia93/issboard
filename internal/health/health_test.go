@@ -25,20 +25,21 @@ func TestEvaluateDataDemo(t *testing.T) {
 	fs := Evaluate(collector.DemoSnapshot())
 
 	wajib := []string{
-		"pool.stripe.pool-arsip", // stripe tanpa redundansi
-		"db.conn.app-db",         // 112/147 slot (9C)
-		"backup.missing.baru-db", // Postgres di luar PG_STACKS
-		"backup.orphan.lama",     // PG_STACKS menunjuk container hilang
-		"pool.full.pool-arsip",   // 92% terpakai
-		"pool.health.pool-uji",   // DEGRADED
-		"pool.errors.pool-uji",   // checksum error
-		"pool.scrub.pool-uji",    // belum pernah di-scrub
-		"smart.realloc./dev/sdc", // 88 reallocated
-		"smart.pending./dev/sdd", // pending sector
-		"smart.temp./dev/sdd",    // 52 °C
-		"ctr.down.pencadang",     // exited
-		"ctr.nonet.pekerja",      // Up tanpa network
-		"ctr.unhealthy.cache",    // healthcheck gagal
+		"pool.stripe.pool-arsip",  // stripe tanpa redundansi
+		"pool.devname.pool-arsip", // anggota pool bernama sdX
+		"db.conn.app-db",          // 112/147 slot (9C)
+		"backup.missing.baru-db",  // Postgres di luar PG_STACKS
+		"backup.orphan.lama",      // PG_STACKS menunjuk container hilang
+		"pool.full.pool-arsip",    // 92% terpakai
+		"pool.health.pool-uji",    // DEGRADED
+		"pool.errors.pool-uji",    // checksum error
+		"pool.scrub.pool-uji",     // belum pernah di-scrub
+		"smart.realloc./dev/sdc",  // 88 reallocated
+		"smart.pending./dev/sdd",  // pending sector
+		"smart.temp./dev/sdd",     // 52 °C
+		"ctr.down.pencadang",      // exited
+		"ctr.nonet.pekerja",       // Up tanpa network
+		"ctr.unhealthy.cache",     // healthcheck gagal
 		"ctr.exposed.basis-data.*:5432->5432/tcp",
 		"snap.uncovered.pool-cepat/media",  // 84 GiB tanpa kebijakan apa pun
 		"snap.stale.pool-cepat/basis-data", // per jam, terakhir 5 jam lalu
@@ -496,6 +497,24 @@ func TestHumanBytes(t *testing.T) {
 	} {
 		if got := humanBytes(c.n); got != c.mau {
 			t.Errorf("%d: mau %q, dapat %q", c.n, c.mau, got)
+		}
+	}
+}
+
+// Nama kernel di anggota pool → temuan; by-id, wwn, dan partisi by-id tidak.
+func TestPoolNamaDiskKernel(t *testing.T) {
+	base := collector.Pool{Name: "kolam", Health: "ONLINE", Mirrored: true, ScanLine: "scrub repaired 0B in 01:00:00 with 0 errors on " + time.Now().Format("Mon Jan _2 15:04:05 2006")}
+	cases := map[string]bool{
+		"sda": true, "sdab": true, "sdb1": true, "nvme0n1": true, "nvme0n1p3": true, "/dev/vdb": true,
+		"ata-WDC_WD80EFAX_ABC123": false, "ata-WDC_WD80EFAX_ABC123-part1": false,
+		"wwn-0x5000c500a1b2c3d4": false, "nvme-Samsung_SSD_980_S1": false, "sda-cache": false,
+	}
+	for dev, want := range cases {
+		p := base
+		p.Devices = []string{dev, "ata-LAIN_XYZ"}
+		got := punyaKunci(evalPools([]collector.Pool{p}), "pool.devname.kolam") != nil
+		if got != want {
+			t.Errorf("%q: temuan=%v, seharusnya %v", dev, got, want)
 		}
 	}
 }

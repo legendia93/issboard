@@ -1,8 +1,10 @@
 import { ChevronDown } from 'lucide-react'
+import { createContext, useContext, useState } from 'react'
 import { Badge } from '@/components/ui/badge'
 import { Card } from '@/components/ui/card'
 import { StatusDot } from '@/components/StatusDot'
-import { bytes, poolShape, scrubText } from '@/lib/format'
+import { getJSON, usePoll } from '@/lib/api'
+import { bytes, cn, poolShape, scrubText } from '@/lib/format'
 import { RANK } from '@/lib/sections'
 import { findingsFor, worstLevel } from '@/lib/findings'
 import type { Container, Finding, Level, Pool } from '@/lib/types'
@@ -10,8 +12,96 @@ import { useAdmin } from './ctx'
 import { ActBtn, BtnRow, FindingLines, Fold, FoldBody, KV, Note, SectionHead } from './ui'
 
 /* ---------- container ---------- */
+/* Pemakaian resource per container (GET /api/v1/containers/stats). Diambil
+   hanya selama bagian ini terbuka, tiap 10 detik; tiap panggilan menunggu
+   satu siklus sampel Docker (~1 detik). */
+interface CStats {
+  name: string
+  project?: string
+  cpu_pct: number
+  mem_bytes: number
+  mem_limit: number
+  net_rx: number
+  net_tx: number
+  blk_read: number
+  blk_write: number
+  pids: number
+  error?: string
+}
+const StatsCtx = createContext<Map<string, CStats>>(new Map())
+const pct = (n: number) => (n >= 10 ? n.toFixed(0) : n.toFixed(1)) + '%'
+
+function sumStats(list: (CStats | undefined)[]) {
+  let cpu = 0
+  let mem = 0
+  let n = 0
+  for (const s of list) {
+    if (!s || s.error) continue
+    cpu += s.cpu_pct
+    mem += s.mem_bytes
+    n++
+  }
+  return { cpu, mem, n }
+}
+
+function UsageLine({ cpu, mem, className }: { cpu: number; mem: number; className?: string }) {
+  return (
+    <span className={cn('tabular-nums text-xs text-muted-foreground', className)}>
+      CPU {pct(cpu)} · RAM {bytes(mem)}
+    </span>
+  )
+}
+
+/* Peringkat app (stack) menurut RAM, dengan batang terhadap RAM host. */
+function UsageByApp({ groups, stats, memTotal, cores }: { groups: { name: string; list: Container[] }[]; stats: Map<string, CStats>; memTotal: number; cores: number }) {
+  const rows = groups
+    .map((g) => ({ name: g.name || 'Tanpa stack', ...sumStats(g.list.map((c) => stats.get(c.name))) }))
+    .filter((r) => r.n > 0)
+    .sort((a, b) => b.mem - a.mem)
+  if (!rows.length) return null
+  const tot = sumStats([...stats.values()])
+  const max = Math.max(...rows.map((r) => r.mem), 1)
+  return (
+    <Card className="mb-4 grid gap-3 p-4 md:p-5">
+      <div className="flex flex-wrap items-baseline gap-x-3 gap-y-1">
+        <h2 className="text-base font-semibold tracking-tight">Pemakaian per app</h2>
+        <span className="text-sm tabular-nums text-muted-foreground">
+          total CPU {pct(tot.cpu)}
+          {cores ? ` dari ${cores * 100}%` : ''} · RAM {bytes(tot.mem)}
+          {memTotal ? ` dari ${bytes(memTotal)} (${Math.round((tot.mem / memTotal) * 100)}%)` : ''}
+        </span>
+      </div>
+      <ul className="grid gap-2">
+        {rows.map((r) => (
+          <li key={r.name} className="grid gap-1">
+            <div className="flex items-baseline gap-2 text-sm">
+              <span className="min-w-0 flex-1 truncate font-mono font-medium">{r.name}</span>
+              <UsageLine cpu={r.cpu} mem={r.mem} />
+            </div>
+            <div className="h-1.5 overflow-hidden rounded-full bg-muted" aria-hidden>
+              <div className="h-full rounded-full bg-primary/70" style={{ width: `${Math.max(2, (r.mem / (memTotal || max)) * 100)}%` }} />
+            </div>
+          </li>
+        ))}
+      </ul>
+      <Note>CPU 100% = satu inti penuh. RAM tanpa page cache, sama seperti docker stats. Diperbarui tiap 10 detik selama halaman ini terbuka.</Note>
+    </Card>
+  )
+}
+
 export function SecContainers() {
   const { status } = useAdmin()
+  const [stats, setStats] = useState<Map<string, CStats>>(new Map())
+  const [statsErr, setStatsErr] = useState('')
+  usePoll(async () => {
+    try {
+      const r = await getJSON<{ stats: CStats[]; error?: string }>('api/v1/containers/stats')
+      setStats(new Map(r.stats.map((x) => [x.name, x])))
+      setStatsErr(r.error || '')
+    } catch (e) {
+      setStatsErr((e as Error).message)
+    }
+  }, 10000)
   // Temuan container (ctr.*) per nama: titik ikut tingkat temuan terburuk,
   // dan judul temuannya ditulis di baris itu — "Up 6 days" yang abu-abu
   // padahal tanpa network adalah persis kegagalan yang ingin ditangkap.
@@ -57,11 +147,15 @@ export function SecContainers() {
             {groups.length} stack · {cs.length} container · {jalan} jalan · {cs.length - jalan} berhenti
             {nIssues ? <span className="font-medium text-warn"> · {nIssues} bermasalah</span> : null}
           </p>
-          <div className="grid gap-2">
-            {groups.map((g) => (
-              <StackGroup key={g.name || '_'} name={g.name} list={g.list} issues={issues} worstOf={worstOf} />
-            ))}
-          </div>
+          {statsErr ? <p className="mb-3 text-sm text-warn">Pemakaian resource tidak terbaca: {statsErr}</p> : null}
+          <UsageByApp groups={groups} stats={stats} memTotal={status?.host?.mem_total_bytes || 0} cores={status?.system?.cpu_cores || 0} />
+          <StatsCtx.Provider value={stats}>
+            <div className="grid gap-2">
+              {groups.map((g) => (
+                <StackGroup key={g.name || '_'} name={g.name} list={g.list} issues={issues} worstOf={worstOf} />
+              ))}
+            </div>
+          </StatsCtx.Provider>
         </>
       )}
     </>
@@ -84,6 +178,8 @@ function StackGroup({
   issues: Map<string, Finding[]>
   worstOf: (n: string) => Level | undefined
 }) {
+  const stats = useContext(StatsCtx)
+  const use = sumStats(list.map((c) => stats.get(c.name)))
   const up = list.filter((c) => c.state === 'running').length
   const bad = list.filter((c) => issues.has(c.name)).length
   const worst = list.map((c) => worstOf(c.name)).reduce<Level | undefined>((w, l) => (l && (!w || RANK[l] > RANK[w]) ? l : w), undefined)
@@ -98,6 +194,7 @@ function StackGroup({
       aside={
         <>
           {bad ? <Badge variant={worst === 'crit' ? 'crit' : 'warn'}>{bad} bermasalah</Badge> : null}
+          {use.n ? <UsageLine cpu={use.cpu} mem={use.mem} className="max-sm:hidden" /> : null}
           <span className="text-sm tabular-nums text-muted-foreground">
             {up}/{list.length}
             <span className="sr-only"> jalan</span>
@@ -115,12 +212,15 @@ function StackGroup({
 }
 
 function CtrRow({ c, found, level }: { c: Container; found: Finding[]; level: Level | 'off' }) {
-  const { act } = useAdmin()
+  const { act, status } = useAdmin()
+  const hostMem = status?.host?.mem_total_bytes || 0
   const state = (c.state || '').toLowerCase()
   const running = state === 'running' || state === 'restarting' || state === 'paused'
   const k = (op: string) => `container.${op} ${c.name}`
   const url = (op: string) => `api/v1/containers/${encodeURIComponent(c.name)}/${op}`
   const ports = c.published_ports || []
+  const st = useContext(StatsCtx).get(c.name)
+  const use = st && !st.error ? st : undefined
   return (
     <li>
       <details className="group/ctr">
@@ -132,6 +232,7 @@ function CtrRow({ c, found, level }: { c: Container; found: Finding[]; level: Le
               <span className="min-w-0 flex-1 truncate font-mono text-sm font-medium">{c.name}</span>
               <span className="shrink-0 text-xs text-muted-foreground">{shortStatus(c)}</span>
             </span>
+            {use ? <UsageLine cpu={use.cpu_pct} mem={use.mem_bytes} /> : null}
             <FindingLines found={found} />
           </span>
           <ChevronDown className="mt-1 size-4 shrink-0 text-muted-foreground transition-transform group-open/ctr:rotate-180" aria-hidden />
@@ -141,6 +242,22 @@ function CtrRow({ c, found, level }: { c: Container; found: Finding[]; level: Le
             rows={[
               ['Image', <span className="break-all font-mono">{c.image}</span>],
               ['Status', c.status || state],
+              ...(use
+                ? ([
+                    ['CPU', `${pct(use.cpu_pct)} · ${use.pids} proses`],
+                    [
+                      'RAM',
+                      // Tanpa batas, limit cgroup = RAM host: tidak perlu disebut.
+                      use.mem_limit && hostMem && use.mem_limit < hostMem * 0.98
+                        ? `${bytes(use.mem_bytes)} dari batas ${bytes(use.mem_limit)} (${Math.round((use.mem_bytes / use.mem_limit) * 100)}%)`
+                        : `${bytes(use.mem_bytes)} · tanpa batas`,
+                    ],
+                    ['Jaringan', `terima ${bytes(use.net_rx)} · kirim ${bytes(use.net_tx)} (sejak mulai)`],
+                    ['Disk', `baca ${bytes(use.blk_read)} · tulis ${bytes(use.blk_write)} (sejak mulai)`],
+                  ] as [string, React.ReactNode][])
+                : st?.error
+                  ? ([['Pemakaian', <span className="text-warn">{st.error}</span>]] as [string, React.ReactNode][])
+                  : []),
               ...(ports.length ? [['Port terbuka', <span className="font-mono">{ports.join(' ')}</span>] as [string, React.ReactNode]] : []),
               ...(c.networks?.length ? [['Network', <span className="font-mono">{c.networks.join(', ')}</span>] as [string, React.ReactNode]] : []),
               ...found.filter((f) => f.detail).map((f) => [f.title, f.detail] as [string, React.ReactNode]),

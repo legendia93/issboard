@@ -30,8 +30,12 @@ const HISTORY_MS = 60000
    HP: Status lebih dulu, lalu KPI 2 kolom, Pool, Disk.
 
    Vonis TIDAK dihitung di sini: aturannya di internal/health (Go), dipakai
-   juga oleh agent untuk notifikasi. Halaman ini hanya menggambar hasilnya. */
-export function Dashboard() {
+   juga oleh agent untuk notifikasi. Halaman ini hanya menggambar hasilnya.
+
+   embedded: bagian pertama halaman kelola. Tanpa kepala halaman sendiri —
+   kepala, tema, dan jalan keluar milik shell kelola; info sistem dan tombol
+   rentang grafik pindah ke baris kecil di atas grid. */
+export function Dashboard({ embedded }: { embedded?: boolean } = {}) {
   const [d, setD] = useState<Status | null>(null)
   const [hist, setHist] = useState<History | null>(null)
   const [err, setErr] = useState('')
@@ -92,27 +96,40 @@ export function Dashboard() {
   const updated = err ? `Gagal memuat: ${err}` : d ? `Diperbarui ${relTime(d.collected_at)}` : 'Memuat…'
   const rangeTitle = range === 'coarse' ? 'Grafik 24 jam: 48 titik berjarak 30 menit' : 'Grafik 1 jam: 60 titik berjarak 1 menit'
 
+  const rangeBtn = (
+    <Button
+      variant="outline"
+      size="sm"
+      title={rangeTitle}
+      aria-label={`Rentang grafik: ${range === 'coarse' ? '24 jam' : '1 jam'}. ${rangeTitle}`}
+      onClick={() => setRange(range === 'coarse' ? 'fine' : 'coarse')}
+    >
+      <span className="sm:hidden">{range === 'coarse' ? '24j' : '1j'}</span>
+      <span className="max-sm:hidden">{range === 'coarse' ? '24 jam' : '1 jam'}</span>
+    </Button>
+  )
+
   return (
     <SparkCtx.Provider value={{ hist, range }}>
+      {embedded ? (
+        <div className="mb-3 flex items-center gap-3">
+          <div className="min-w-0 flex-1">
+            <SystemInfo sys={d?.system} h={d?.host} />
+          </div>
+          {rangeBtn}
+        </div>
+      ) : (
       <AppHeader host={d?.host?.hostname} demo={d?.demo} updated={updated} wide sub={<SystemInfo sys={d?.system} h={d?.host} />}>
-        <Button
-          variant="outline"
-          size="sm"
-          title={rangeTitle}
-          aria-label={`Rentang grafik: ${range === 'coarse' ? '24 jam' : '1 jam'}. ${rangeTitle}`}
-          onClick={() => setRange(range === 'coarse' ? 'fine' : 'coarse')}
-        >
-          <span className="sm:hidden">{range === 'coarse' ? '24j' : '1j'}</span>
-          <span className="max-sm:hidden">{range === 'coarse' ? '24 jam' : '1 jam'}</span>
-        </Button>
+        {rangeBtn}
         {/* Halaman sendiri di tab yang sama: dashboard tetap halaman baca. */}
         <a className={buttonVariants({ variant: 'outline', size: 'sm' })} href="admin.html">
           <Settings2 aria-hidden />
           <span className="max-sm:sr-only">Kelola</span>
         </a>
       </AppHeader>
+      )}
 
-      <main className="mx-auto max-w-[1440px] px-3 pb-8 pt-3 sm:px-4 md:px-6 md:pt-4">
+      <main className={embedded ? '' : 'mx-auto max-w-[1440px] px-3 pb-8 pt-3 sm:px-4 md:px-6 md:pt-4'}>
         <h1 className="sr-only">Kesehatan host</h1>
         <div className="grid gap-3 sm:gap-4 md:grid-cols-2 lg:grid-cols-4">
           {/* ≥1024px: ubin kanan atas yang mengisi tinggi grid KPI dan menggulung
