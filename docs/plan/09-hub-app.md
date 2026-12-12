@@ -99,10 +99,10 @@ Satu bentuk untuk semua app, supaya issboard tidak tahu detail tiap app.
 | Langkah | Isi | Status |
 |---|---|---|
 | **9A** | Revamp UI: Vite + React + Tailwind + shadcn di `web/`, hasil build di-embed. Fitur sama dengan sekarang (dashboard, kelola, login, pengaturan). Lolos 375px & 1280px. Mode demo tetap jalan. | ✅ terpasang 11 Des 2026 (`+33`), tata letak dirombak lagi hari yang sama (`+40`) — lihat "Hasil 9A" |
-| **9B** | Kontrak `/api/ops/summary` + token. Dipasang di app pertama dulu, lalu app lain. issboard: config daftar app (id, url loopback, token), kartu app + daftar yang perlu ditindak + tautan ke master. | ✅ terpasang 11 Des 2026: Panoto (`+42`), aksflow, ngiri; lookna tanpa kartu — lihat "Hasil 9B" |
-| **9C** | Backup & database **semua container Postgres** di issboard (lihat bagian "Database & backup semua container"): cache dari timer host, status backup dipindah ke folder netral, container tanpa backup = merah. Lalu hapus halaman backup/DB dari master app. || ✅ 11 Des 2026: issboard `+46`/`+48`, status backup di `/tank-main/prod/db/status.json`, Panoto v0.86 tanpa halaman Backup (Monitor DB dipangkas) — lihat "Hasil 9C" |
-| **9D** | `issboard-agent` ikut memanggil `/api/ops/summary`: app tidak menjawab / `crit` / `todo` baru → notifikasi (Telegram), dengan aturan ulang yang sama dengan alert host. | ✅ 11 Des 2026: `+49` terpasang, Panoto v0.87; temuan `app.*` + masa tahan 2 menit; alarm koneksi Panoto dimatikan (K-286) — lihat "Hasil 9D" |
-| **9E** | Publikasi lewat Cloudflare Tunnel (tanpa Access): lihat terbuka, kelola & rincian app wajib login; `CF-Connecting-IP` untuk rate limit dari alamat tunnel saja; issboard bisa dijangkau `cloudflared` tanpa membuka loopback ke jaringan lain; Tailscale tetap. | ✅ 11 Des 2026: `sitabumi.my.id` lewat `cloudflared` host → `127.0.0.1:9955`; header frame `+51` — lihat "Hasil 9E" |
+| **9B** | Kontrak `/api/ops/summary` + token. Dipasang di app pertama dulu, lalu app lain. issboard: config daftar app (id, url loopback, token), kartu app + daftar yang perlu ditindak + tautan ke master. | ✅ terpasang 11 Des 2026: App-A (`+42`), app-b, app-c; lookna tanpa kartu — lihat "Hasil 9B" |
+| **9C** | Backup & database **semua container Postgres** di issboard (lihat bagian "Database & backup semua container"): cache dari timer host, status backup dipindah ke folder netral, container tanpa backup = merah. Lalu hapus halaman backup/DB dari master app. || ✅ 11 Des 2026: issboard `+46`/`+48`, status backup di `/kolam/prod/db/status.json`, App-A v0.86 tanpa halaman Backup (Monitor DB dipangkas) — lihat "Hasil 9C" |
+| **9D** | `issboard-agent` ikut memanggil `/api/ops/summary`: app tidak menjawab / `crit` / `todo` baru → notifikasi (Telegram), dengan aturan ulang yang sama dengan alert host. | ✅ 11 Des 2026: `+49` terpasang, App-A v0.87; temuan `app.*` + masa tahan 2 menit; alarm koneksi App-A dimatikan (K-286) — lihat "Hasil 9D" |
+| **9E** | Publikasi lewat Cloudflare Tunnel (tanpa Access): lihat terbuka, kelola & rincian app wajib login; `CF-Connecting-IP` untuk rate limit dari alamat tunnel saja; issboard bisa dijangkau `cloudflared` tanpa membuka loopback ke jaringan lain; Tailscale tetap. | ✅ 11 Des 2026: `dash.contoh.example` lewat `cloudflared` host → `127.0.0.1:9955`; header frame `+51` — lihat "Hasil 9E" |
 
 ## Database & backup semua container (9C)
 
@@ -224,7 +224,7 @@ utama** (warna tetap).
 - **Harga satu layar:** dengan 4 app, grid 1280×800 selesai di ±984px (sebelumnya
   696px), HP 375×667 ±975px (sebelumnya 637px) — baris app tidak muat di layar
   pertama. Diterima sementara; dicek ulang dengan data nyata setelah terpasang.
-- **App pertama (Panoto):** endpoint di repo app memakai ringkasan dasbor
+- **App pertama (App-A):** endpoint di repo app memakai ringkasan dasbor
   master-nya; cek `wa` & `db` (pool + galat koneksi milik app), todo antrean
   konfirmasi, masa tenggang, email (email `ok`: kabar, tidak menaikkan vonis).
   Backup & DB instance **tidak** dikirim app (9C, dibaca dari host). Endpoint
@@ -241,7 +241,7 @@ utama** (warna tetap).
   overflow; dengan satu app grid selesai di 807px (HP) dan 854px (1280).
   Tampilan setelah masuk (rincian + tautan master) belum dicek di host — butuh
   kata sandi operator.
-- **App kedua (aksflow, 11 Des 2026):** endpoint dari DB master app: cek WA master,
+- **App kedua (app-b, 11 Des 2026):** endpoint dari DB master app: cek WA master,
   Telegram, tugas sistem yang sedang gagal; todo pembayaran diklaim, pembelian situs
   lunas belum di-provision, request upgrade/add-on, langganan habis ≤ 7 hari (kuning
   hanya bila ≤ 3 hari). Panel master app itu **tidak punya URL per halaman**, jadi
@@ -250,17 +250,17 @@ utama** (warna tetap).
   200 (±10 ms); dashboard 375×667 & 1280×800 tanpa galat konsol/overflow, grid
   selesai di 848px (HP) dan 854px (1280) — dua app di baris yang sama, tinggi tidak
   bertambah di desktop.
-- **App ketiga (ngiri, 11 Des 2026):** isi **sengaja sempit** atas arahan pemilik —
+- **App ketiga (app-c, 11 Des 2026):** isi **sengaja sempit** atas arahan pemilik —
   app itu platform UMKM, jadi kartu master hanya memuat yang cuma bisa ditindak admin
   platform dan berhenti jalan bila didiamkan: cek WA gateway (terputus, atau OTP tidak
   lewat WA = merah) dan kurir menunggu verifikasi (kuning). Pesanan & toko tidak masuk
   (urusan toko). Port baru `127.0.0.1` saja. Terbukti di host: 401 / 404 tunnel /
   200 (±30 ms).
-- **lookna tidak dapat kartu** (pemilik, 11 Des 2026).
+- **app-d tidak dapat kartu** (pemilik, 11 Des 2026).
 - **Pelajaran isi kartu:** ukurannya "hanya admin yang bisa menindak, dan sesuatu
   berhenti jalan bila didiamkan" — bukan meniru dasbor master app. Kartu yang hampir
   selalu "sehat" itu memang tujuannya.
-- **Terbukti dengan tiga app:** `/api/v1/apps` Panoto 32 ms, aksflow 7 ms, ngiri 19 ms.
+- **Terbukti dengan tiga app:** `/api/v1/apps` App-A 32 ms, app-b 7 ms, app-c 19 ms.
   1280×800: tiga kartu satu baris, grid tetap selesai di 854px; 375×667: 889px. Tanpa
   galat konsol/overflow. Tampilan setelah masuk belum dicek (butuh sandi operator).
 
@@ -303,14 +303,14 @@ utama** (warna tetap).
   cakupan 4/4. Dashboard 375×667 & 1280×800 tanpa galat/overflow; grid 1280
   selesai di 1092px (dari 854px), HP 1290px — dicek ulang bersama baris app.
 - **Pindah lokasi status & halaman master (sore yang sama):** skrip backup host
-  menulis `/tank-main/prod/db/status.json` (netral; isi sama, dicek dengan menulis
+  menulis `/kolam/prod/db/status.json` (netral; isi sama, dicek dengan menulis
   ke berkas uji). Pengumpul membaca lokasi itu, dengan lokasi lama di storage app
-  pertama sebagai cadangan peralihan (`+48`). Panoto v0.86 (K-285 di repo app):
+  pertama sebagai cadangan peralihan (`+48`). App-A v0.86 (K-285 di repo app):
   halaman & API Backup dihapus, Dashboard master tanpa kartu backup, Monitor DB
   dipangkas ke data yang hanya diketahui app (pemakaian untuk alarm, role/pool,
   galat koneksi, DB per usaha + yatim). Alarm koneksi app tetap sampai 9D.
 
-## Hasil 9D (11 Desember 2026, terpasang `+49`, Panoto v0.87)
+## Hasil 9D (11 Desember 2026, terpasang `+49`, App-A v0.87)
 
 - **Agent memanggil app.** Tiap siklus `issboard-agent` membaca `apps_file`
   (berkas yang sama dengan kartu app) dan memanggil semua `/api/ops/summary`
@@ -333,28 +333,28 @@ utama** (warna tetap).
 - **Daftar app tidak terbaca** → siklus dianggap belum tuntas (`Settled=false`):
   temuan app yang "hilang" tidak diumumkan pulih.
 - **Alarm koneksi DB.** `db.conn.<container>` (9C) sudah lewat agent untuk semua
-  container. Panoto (K-286 di repo app): `db-watch` berhenti mengirim alarm
+  container. App-A (K-286 di repo app): `db-watch` berhenti mengirim alarm
   persen koneksi; galat pool/53300/DB tak terjangkau tetap dikirim app seketika.
-  Cek `db` di summary Panoto kini memakai galat **5 menit terakhir** — sebelumnya
+  Cek `db` di summary App-A kini memakai galat **5 menit terakhir** — sebelumnya
   "sejak server jalan", yang lewat 9D akan jadi KRITIS diingatkan tiap hari
   sampai server di-restart.
-- **Terpasang:** `+49` di iss, agent membaca `apps.conf` tanpa galat; deploy
-  Panoto v0.87 (container restart) tidak mengirim pesan apa pun — masa tahan
+- **Terpasang:** `+49` di host, agent membaca `apps.conf` tanpa galat; deploy
+  App-A v0.87 (container restart) tidak mengirim pesan apa pun — masa tahan
   bekerja. Catatan: paket .deb memasang agent di `/usr/bin/issboard-agent`,
   bukan `/usr/local/bin` seperti unit di repo.
 
 ## Hasil 9E (11 Desember 2026)
 
-- **Jalur:** `https://sitabumi.my.id` → `cloudflared` **di host** (systemd,
+- **Jalur:** `https://dash.contoh.example` → `cloudflared` **di host** (systemd,
   `--token-file /etc/cloudflared/token`, hostname diatur pemilik di dashboard
-  Cloudflare) → `127.0.0.1:9955`. Bukan container `cloudflared` di `ssn_gateway`:
+  Cloudflare) → `127.0.0.1:9955`. Bukan container `cloudflared` di `net_gateway`:
   issboard tetap loopback saja, dan jalurnya tidak ikut mati saat Docker
   bermasalah. Tailscale tetap jalur cadangan.
-- **Diuji dari luar (meister, lewat internet):**
+- **Diuji dari luar (pc-dev, lewat internet):**
   - tanpa login: dashboard & `/api/v1/status` terbuka (keputusan 7); kartu app
     tanpa `masterUrl`/`items`/`url`; `/api/v1/settings` 401; aksi kelola 401;
   - login dari `Origin` lain → 403; `/api/ops/summary` di domain ini → 404;
-  - satu login salah tercatat `ip=<alamat publik meister>`, bukan 127.0.0.1 —
+  - satu login salah tercatat `ip=<alamat publik pc-dev>`, bukan 127.0.0.1 —
     pembatas login dihitung per pengunjung (`CF-Connecting-IP`, dipercaya hanya
     dari loopback);
   - `/api/v1/*` `no-store` + `cf-cache-status: DYNAMIC`; aset ber-hash

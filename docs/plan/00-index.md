@@ -37,7 +37,7 @@ Ditetapkan 18 Agustus 2026:
 | 6 | [`06-kebijakan-snapshot.md`](06-kebijakan-snapshot.md) — cakupan & umur snapshot | ✅ selesai |
 | 7 | [`07-autentikasi.md`](07-autentikasi.md) — syarat sebelum endpoint bermutasi | ✅ di kode, belum dipasang |
 | 8 | [`08-panel-zfs.md`](08-panel-zfs.md) — panel kelola: container, scrub, SMART, ARC, jadwal, dataset, snapshot, sanoid | 🟡 di kode, belum dipasang; kelas C sengaja terbatas |
-| 9 | [`09-hub-app.md`](09-hub-app.md) — pintu depan: kartu app + yang perlu ditindak, backup & DB semua app, UI shadcn + aksen Nothing OS, Cloudflare Tunnel (lihat terbuka, kelola login) | 🟡 9A terpasang (11 Des 2026, tata letak grid `+40`); 9B ✅ (Panoto, aksflow, ngiri; 11 Des 2026); 9C ✅ (`+46`/`+48`, 11 Des 2026); 9D ✅ (11 Des 2026); 9E ✅ (`sitabumi.my.id`, 11 Des 2026) |
+| 9 | [`09-hub-app.md`](09-hub-app.md) — pintu depan: kartu app + yang perlu ditindak, backup & DB semua app, UI shadcn + aksen Nothing OS, Cloudflare Tunnel (lihat terbuka, kelola login) | 🟡 9A terpasang (11 Des 2026, tata letak grid `+40`); 9B ✅ (App-A, app-b, app-c; 11 Des 2026); 9C ✅ (`+46`/`+48`, 11 Des 2026); 9D ✅ (11 Des 2026); 9E ✅ (`dash.contoh.example`, 11 Des 2026) |
 | 10 | [`10-server-dari-nol.md`](10-server-dari-nol.md) — dipasang di server kosong: APT, disk & zpool/zvol, pasang Docker + stack, jaringan & dasar host, rilis GitHub | 🟡 rencana disetujui (12 Des 2026); 10E 1–2 ✅ rilis `v0.10.0` (12 Des 2026); `get.sh` belum diuji di VM bersih |
 
 Enam fase pertama sudah selesai, dan issboard **sudah berjalan di host

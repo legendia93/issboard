@@ -125,7 +125,7 @@ salinan data; ini hasil lawan mesinnya sendiri:
 | | |
 |---|---|
 | `snap_policy.present` | `true` — berkasnya terbaca dari dalam `ProtectSystem=strict`, tanpa penyesuaian unit |
-| Temuan snapshot | **1**, `snap.uncovered.tank-main/media` |
+| Temuan snapshot | **1**, `snap.uncovered.kolam/media` |
 | Temuan palsu | **0** — enam dataset harian berumur 10,5 jam, tidak satu pun ditandai |
 | Dataset wadah (98 KB, 122 KB, 114 KB) | diam, sesuai ambang |
 | Dashboard vs agent | sepakat; keduanya memakai `internal/health` yang sama |
@@ -147,6 +147,6 @@ alatnya lebih dulu sebelum memeriksa yang diukur.
 - Format kebijakan selain sanoid (`zfs-auto-snapshot`, `zrepl`) belum dibaca.
 - `syncoid` / replikasi ke luar mesin belum diperiksa sama sekali: snapshot
   yang ada tapi tidak pernah pergi ke mana-mana tetap satu disk dari hilang.
-- **`tank-main/media` menunggu keputusan**, bukan menunggu kode: masuk
+- **`kolam/media` menunggu keputusan**, bukan menunggu kode: masuk
   `sanoid.conf` atau `snapshot_exempt`. Temuan yang tidak diputuskan akan jadi
   kebisingan yang dilewati mata — persis hal yang aturan ini ada untuk cegah.

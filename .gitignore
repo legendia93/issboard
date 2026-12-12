@@ -23,3 +23,7 @@ issboard.yaml
 # docs/konteks-lokal/ — jangan diubah jadi jalur absolut.
 konteks-lokal/
 dashboard-iss.md
+
+# bytecode Python dari skrip libexec — pernah ter-commit tak sengaja
+__pycache__/
+*.pyc

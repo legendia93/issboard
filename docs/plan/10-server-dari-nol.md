@@ -256,7 +256,7 @@ bisa dipasang orang lain tanpa Go dan Node.
 5. **Bahasa**: README Inggris dengan tautan ke versi Indonesia; UI dua bahasa
    menyusul, bukan syarat rilis pertama. ✅ *K2.*
 
-## Uji pertama `get.sh`: meister, 12 Desember 2026
+## Uji pertama `get.sh`: pc-dev, 12 Desember 2026
 
 Debian 13 tanpa ZFS, dengan Docker, belum pernah dipasangi issboard. Pemilik
 menjalankan `sudo sh get.sh` dari rilis `v0.10.0`.

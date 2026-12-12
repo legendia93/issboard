@@ -12,7 +12,7 @@ func TestKeepMatch(t *testing.T) {
 		"rclone/rclone:latest":       "rclone/*",
 		"alpine:3.20":                "alpine",
 		"postgres:15-alpine":         "postgres:*",
-		"local/panoto:v0.87":         "",
+		"local/app-a:v0.87":         "",
 		"alpinelinux/build:1":        "",
 		"localhost:5000/alpine:3":    "",
 		"prom/snmp-exporter:v0.26.0": "",
@@ -25,15 +25,15 @@ func TestKeepMatch(t *testing.T) {
 
 const dfJSON = `{
  "Images":[
-  {"Id":"sha256:aa","RepoTags":["local/panoto:v0.88"],"Size":400,"Created":1},
-  {"Id":"sha256:bb","RepoTags":["local/panoto:v0.87"],"Size":390,"Created":1},
+  {"Id":"sha256:aa","RepoTags":["local/app-a:v0.88"],"Size":400,"Created":1},
+  {"Id":"sha256:bb","RepoTags":["local/app-a:v0.87"],"Size":390,"Created":1},
   {"Id":"sha256:cc","RepoTags":["restic/restic:0.18.1"],"Size":40,"Created":1},
   {"Id":"sha256:dd","RepoTags":["<none>:<none>"],"Size":10,"Created":1},
   {"Id":"sha256:ee","RepoTags":["victoriametrics/victoria-metrics:v1"],"Size":20,"Created":1},
   {"Id":"sha256:ff","RepoTags":["alpine:3"],"Size":8,"Created":1}
  ],
  "Containers":[
-  {"Names":["/panoto-app-1"],"Image":"local/panoto:v0.88","ImageID":"sha256:aa","State":"running","Status":"Up"},
+  {"Names":["/app-a-app-1"],"Image":"local/app-a:v0.88","ImageID":"sha256:aa","State":"running","Status":"Up"},
   {"Names":["/sekali"],"Image":"alpine:3","ImageID":"sha256:ff","State":"exited","Status":"Exited (0)","SizeRw":5}
  ],
  "Volumes":[

@@ -321,6 +321,6 @@ tempat lahirnya temuan "stripe, bukan mirror" yang sudah ada di dashboard ini â€
 - **Sanoid: baca saja, atau jalankan?** Menyunting `sanoid.conf` dari dashboard
   berarti issboard menulis berkas milik program lain. Alternatif yang lebih
   aman: tunjukkan potongan config yang **perlu ditambahkan**, biar orangnya
-  yang menempel. Itu menyelesaikan `tank-main/media` tanpa satu pun jalur tulis.
+  yang menempel. Itu menyelesaikan `kolam/media` tanpa satu pun jalur tulis.
 - **Panel ini menjangkau host lain atau tidak?** Sampai sekarang issboard
   single-host dan itu keputusan sadar.
