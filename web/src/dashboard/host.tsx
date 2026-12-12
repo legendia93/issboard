@@ -52,7 +52,7 @@ function Verdict({ d, tone = 'hero' }: { d: Status | null; tone?: Tone }) {
   if (v.level === 'ok')
     return (
       <div className="mt-2">
-        <p className={cn('font-dot text-5xl leading-none', t.ok)}>Sehat</p>
+        <p className={cn('font-dot text-5xl leading-none lg:text-4xl', t.ok)}>Sehat</p>
         <p className={cn('mt-2 text-sm', t.muted)}>Tidak ada yang perlu diurus.</p>
       </div>
     )
@@ -94,7 +94,7 @@ export function StatusTile({ d, className }: { d: Status | null; className?: str
       aria-label="Status host"
       className={cn('flex min-h-0 min-w-0 flex-col rounded-xl bg-hero text-hero-foreground shadow-xs', className)}
     >
-      <div className="px-5 pb-3 pt-4">
+      <div className="px-5 pb-3 pt-4 lg:pb-2.5 lg:pt-3">
         <p className="text-sm font-medium text-hero-muted">Status host</p>
         <Verdict d={d} />
       </div>
@@ -176,8 +176,11 @@ export function StatusFab({ d, updated, failed, className }: { d: Status | null;
 function VNum({ n, text, cls, muted }: { n: number; text: string; cls: string; muted: string }) {
   return (
     <span className="flex items-baseline gap-2">
-      <span className={cn('text-5xl font-semibold leading-none tabular-nums', cls)}>{n}</span>
-      <span className={cn('text-sm', muted)}>perlu {text}</span>
+      <span className={cn('text-5xl font-semibold leading-none tabular-nums lg:text-3xl', cls)}>{n}</span>
+      <span className={cn('text-sm', muted)}>
+        <span className="lg:hidden">perlu </span>
+        {text}
+      </span>
     </span>
   )
 }
@@ -259,7 +262,7 @@ function Kpi({ label, value, unit, unitClass, sub, meter, spark, level, open, se
   return (
     <div
       className={cn(
-        'flex min-w-0 flex-col rounded-xl border bg-card px-2.5 py-2 shadow-xs sm:p-4',
+        'flex min-w-0 flex-col rounded-xl border bg-card px-2.5 py-2 shadow-xs sm:p-4 lg:px-4 lg:py-3',
         level === 'warn' && 'border-warn',
         level === 'crit' && 'border-crit',
       )}
@@ -273,12 +276,20 @@ function Kpi({ label, value, unit, unitClass, sub, meter, spark, level, open, se
       >
         {label}
       </button>
-      <BigStat value={value} unit={unit} unitClass={unitClass} className="mt-1 sm:mt-1.5" />
+      {/* ≥1024px: grafik kecil di samping angka, bukan di bawahnya — ubin jadi
+          sepertiga lebih pendek. HP dan tablet tidak berubah. */}
+      <div className="flex items-end gap-2">
+        <BigStat value={value} unit={unit} unitClass={unitClass} className="mt-1 sm:mt-1.5 lg:[&>span:first-child]:text-2xl" />
+        {spark ? <Spark spec={spark} className="ml-auto mt-0 hidden h-6 w-20 shrink-0 lg:block xl:w-24" /> : null}
+      </div>
       {meter ? <Meter {...meter} /> : null}
       {/* HP: cukup angka + bar; keterangan dan grafik mulai dari 640px. */}
-      {sub ? <p className="mt-1.5 truncate text-xs text-muted-foreground max-sm:hidden">{sub}</p> : null}
-      {children}
-      {spark ? <Spark spec={spark} className="mt-auto h-7 pt-2 max-sm:hidden" /> : null}
+      {/* ≥1024px: keterangan dan tautan (mis. "4 bermasalah") sebaris. */}
+      <div className="flex flex-1 flex-col lg:mt-1.5 lg:flex-none lg:flex-row lg:items-baseline lg:gap-2">
+        {sub ? <p className="mt-1.5 min-w-0 truncate text-xs text-muted-foreground max-sm:hidden lg:mt-0">{sub}</p> : null}
+        {children}
+      </div>
+      {spark ? <Spark spec={spark} className="mt-auto h-7 pt-2 max-sm:hidden lg:hidden" /> : null}
     </div>
   )
 }
@@ -380,7 +391,7 @@ export function KpiTiles({
         <a
           href="admin.html#container"
           className={cn(
-            'mt-auto inline-flex items-center gap-1 self-start pt-1 text-xs font-medium hover:underline sm:pt-2',
+            'mt-auto inline-flex shrink-0 items-center gap-1 self-start pt-1 text-xs font-medium hover:underline sm:pt-2 lg:ml-auto lg:mt-0 lg:pt-0',
             ctrIssues ? 'text-warn' : 'text-muted-foreground',
           )}
         >

@@ -1,0 +1,1 @@
+import{B as e,I as t,S as n,t as r,z as i}from"./Dashboard-BjQicqU4.js";var a=e(),o=i(),s=n();location.hash===`#kelola`&&location.replace(`admin.html`),t(),(0,o.createRoot)(document.getElementById(`root`)).render((0,s.jsx)(a.StrictMode,{children:(0,s.jsx)(r,{})}));
