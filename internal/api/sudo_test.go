@@ -64,3 +64,50 @@ func TestMutateSMemintaKataSandi(t *testing.T) {
 		t.Errorf("nama disk sembarang: HTTP %d %s", w.Code, w.Body)
 	}
 }
+
+// APT (10A): pasang/hapus/upgrade/komponen = kelas S; update dan pembaruan
+// otomatis cukup sesi. Nama paket yang mirip opsi apt ditolak sebelum helper.
+func TestAptKelasS(t *testing.T) {
+	cfg := config.Default()
+	cfg.AuthFile = filepath.Join(t.TempDir(), "auth")
+	cfg.HelperSocket = filepath.Join(t.TempDir(), "tidak-ada.sock")
+	h, _ := auth.HashPasswordIter("kata-sandi-uji-1", 1000)
+	if err := auth.Save(cfg.AuthFile, auth.Credentials{User: "admin", Hash: h, Secret: auth.NewSecret()}, -1); err != nil {
+		t.Fatal(err)
+	}
+	hd := srv(cfg)
+	ck, csrf, _ := login(t, hd, "admin", "kata-sandi-uji-1")
+	hdr := map[string]string{"Cookie": ck, "X-CSRF-Token": csrf}
+
+	for _, c := range []struct{ path, body string }{
+		{"/api/v1/apt/run", `{"op":"install","packages":["jq"]}`},
+		{"/api/v1/apt/run", `{"op":"upgrade"}`},
+		{"/api/v1/apt/component", `{"component":"non-free"}`},
+	} {
+		w := post(hd, c.path, c.body, hdr)
+		if w.Code != http.StatusForbidden || !strings.Contains(w.Body.String(), `"sudo": true`) {
+			t.Errorf("%s %s tanpa sudo: HTTP %d %s", c.path, c.body, w.Code, w.Body)
+		}
+	}
+	for _, c := range []struct{ path, body string }{
+		{"/api/v1/apt/update", ``},
+		{"/api/v1/apt/unattended", `{"mode":"security"}`},
+	} {
+		// Lolos pagar → sampai ke helper yang tidak ada (503).
+		if w := post(hd, c.path, c.body, hdr); w.Code != http.StatusServiceUnavailable {
+			t.Errorf("%s: HTTP %d %s", c.path, w.Code, w.Body)
+		}
+	}
+	w := post(hd, "/api/v1/sudo", `{"password":"kata-sandi-uji-1"}`, hdr)
+	for _, c := range w.Result().Cookies() {
+		if c.Name == sudoCookie {
+			hdr["Cookie"] = ck + "; " + c.Name + "=" + c.Value
+		}
+	}
+	for _, body := range []string{`{"op":"install","packages":["-o"]}`, `{"op":"install","packages":[]}`,
+		`{"op":"rm","packages":["jq"]}`, `{"op":"upgrade","packages":["jq"]}`} {
+		if w := post(hd, "/api/v1/apt/run", body, hdr); w.Code != http.StatusBadRequest {
+			t.Errorf("%s: HTTP %d %s", body, w.Code, w.Body)
+		}
+	}
+}

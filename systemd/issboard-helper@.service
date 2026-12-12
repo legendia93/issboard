@@ -12,7 +12,10 @@
 # /var dan /usr hanya-baca di sini; serta shutdown -r +N / shutdown -c
 # (reboot terjadwal, selalu bisa dibatalkan); fase 10: pasang ZFS, buat/impor/
 # ekspor/hancurkan pool, kosongkan disk, zvol, dan pengaturan backup database
-# (/etc/issboard/backup.env + db.env, timer issboard-backup, job backup).
+# (/etc/issboard/backup.env + db.env, timer issboard-backup, job backup);
+# fase 10A: APT — simulasi (apt-get -s) di sini, sedangkan update/upgrade/
+# pasang/hapus paket, komponen repo Debian, dan unattended-upgrades jalan
+# sebagai job issboard-job-apt (systemd-run, di luar sandbox ini).
 # Tiap target dicocokkan dengan daftar dari sistem sebelum apa pun dijalankan.
 #
 # ⚠️ Unit ini punya mount namespace sendiri (ProtectSystem). Karena itu

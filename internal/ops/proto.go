@@ -99,6 +99,9 @@ type Request struct {
 	// Sparse + BlockSize: zvol.create.
 	Sparse    bool   `json:"sparse,omitempty"`
 	BlockSize string `json:"block_size,omitempty"`
+	// Packages: apt.plan / apt.run (pasang, hapus). Lewat ValidatePkgs, lalu
+	// dicocokkan dengan apt-cache policy / dpkg-query.
+	Packages []string `json:"packages,omitempty"`
 	// Backup: backup.save / backup.dbenv. Memuat rahasia — SENGAJA tidak
 	// ikut dicatat di log audit helper.
 	Backup *BackupConfig `json:"backup,omitempty"`

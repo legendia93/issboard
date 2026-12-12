@@ -15,7 +15,7 @@ import (
 
 // RunJob mengembalikan kode keluar. Nama job sudah lewat ValidJob di helper
 // yang menyalakannya, dan dicek lagi di sini.
-func RunJob(name string) int {
+func RunJob(name string, args ...string) int {
 	if !ValidJob(name) {
 		fmt.Printf("job tidak dikenal: %q\n", name)
 		return 2
@@ -26,6 +26,8 @@ func RunJob(name string) int {
 		err = installZFS()
 	case "backup-init", "backup-run", "backup-uji":
 		err = runBackupJob(name)
+	case AptJob:
+		err = runAptJob(args)
 	}
 	if err != nil {
 		fmt.Printf("\n✗ GAGAL: %v\n", err)
@@ -83,7 +85,7 @@ func installZFS() error {
 		}
 	} else if id == "debian" || strings.Contains(like, "debian") {
 		step("menyalakan komponen contrib (tempat ZFS di Debian)")
-		changed, err := enableContrib()
+		changed, err := enableComponent("contrib")
 		if err != nil {
 			return err
 		}
@@ -121,36 +123,12 @@ func installZFS() error {
 	return sh("zpool", "version")
 }
 
-// enableContrib menambahkan "contrib" ke sumber APT Debian yang memuat
-// "main" tapi belum memuat contrib — format deb822 (debian.sources) maupun
-// sources.list lama. Berkas aslinya dicadangkan sekali.
-func enableContrib() ([]string, error) {
-	var changed []string
-	for _, f := range []string{"/etc/apt/sources.list.d/debian.sources", "/etc/apt/sources.list"} {
-		b, err := os.ReadFile(f)
-		if err != nil {
-			continue
-		}
-		out, ok := addContrib(string(b), strings.HasSuffix(f, ".sources"))
-		if !ok {
-			continue
-		}
-		if _, err := os.Stat(f + ".issboard-bak"); os.IsNotExist(err) {
-			if err := os.WriteFile(f+".issboard-bak", b, 0o644); err != nil {
-				return changed, err
-			}
-		}
-		if err := writeAtomic(f, []byte(out), 0o644); err != nil {
-			return changed, err
-		}
-		changed = append(changed, f)
-	}
-	return changed, nil
-}
+// addContrib: addComponent untuk "contrib" (tempat ZFS di Debian).
+func addContrib(src string, deb822 bool) (string, bool) { return addComponent(src, deb822, "contrib") }
 
-// addContrib: murni teks, supaya bisa diuji. deb822: baris "Components:".
+// addComponent: murni teks, supaya bisa diuji. deb822: baris "Components:".
 // Lama: baris "deb …"/"deb-src …" yang bukan komentar.
-func addContrib(src string, deb822 bool) (string, bool) {
+func addComponent(src string, deb822 bool, comp string) (string, bool) {
 	lines := strings.Split(src, "\n")
 	changed := false
 	for i, l := range lines {
@@ -171,8 +149,8 @@ func addContrib(src string, deb822 bool) (string, bool) {
 			}
 			words = strings.Fields(t)
 		}
-		if contains(words, "main") && !contains(words, "contrib") {
-			lines[i] = strings.TrimRight(l, " \t") + " contrib"
+		if contains(words, "main") && !contains(words, comp) {
+			lines[i] = strings.TrimRight(l, " \t") + " " + comp
 			changed = true
 		}
 	}

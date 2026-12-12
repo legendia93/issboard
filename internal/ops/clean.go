@@ -205,6 +205,9 @@ func compareVersions(a, b string) int {
 // Nama unitnya tetap: systemd menolak menyalakan unit kedua dengan nama yang
 // sama selama yang pertama masih jalan, jadi dua dpkg tidak pernah berebut.
 func (e *Executor) aptJob(ctx context.Context, what string, cmd ...string) (string, error) {
+	if busy := e.aptBusy(ctx, aptUnit); busy != "" {
+		return "", fmt.Errorf("%s — tunggu sampai selesai", busy)
+	}
 	args := append([]string{"--collect", "--quiet", "--unit=" + aptUnit,
 		"-E", "DEBIAN_FRONTEND=noninteractive", "-E", "LC_ALL=C"}, cmd...)
 	if _, err := e.Run(ctx, "systemd-run", args...); err != nil {

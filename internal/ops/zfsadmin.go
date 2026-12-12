@@ -25,7 +25,7 @@ import (
 // JobPrefix: nama unit sementara. Nama job adalah daftar tertutup.
 const JobPrefix = "issboard-job-"
 
-var jobNames = map[string]bool{"zfs-install": true, "backup-init": true, "backup-run": true, "backup-uji": true}
+var jobNames = map[string]bool{"zfs-install": true, "backup-init": true, "backup-run": true, "backup-uji": true, AptJob: true}
 
 func ValidJob(name string) bool { return jobNames[name] }
 
@@ -33,7 +33,10 @@ func ValidJob(name string) bool { return jobNames[name] }
 // sementara, TANPA menunggu. RemainAfterExit menahan unitnya setelah selesai
 // supaya hasil (sukses/gagal) masih bisa dibaca halaman; sisa run lama
 // dibersihkan dulu. Unit yang masih berjalan = tolak, bukan jalankan dua kali.
-func (e *Executor) startJob(ctx context.Context, name string) (string, error) {
+//
+// args: hanya untuk job apt — dirakit aptRun dari nilai yang sudah lolos
+// validasi, dan diperiksa lagi oleh job itu sendiri.
+func (e *Executor) startJob(ctx context.Context, name string, args ...string) (string, error) {
 	if !ValidJob(name) {
 		return "", fmt.Errorf("job tidak dikenal: %q", name)
 	}
@@ -48,10 +51,11 @@ func (e *Executor) startJob(ctx context.Context, name string) (string, error) {
 	if err != nil {
 		return "", err
 	}
-	if _, err := e.Run(ctx, "systemd-run", "--no-block", "--quiet", "--unit="+unit,
+	run := append([]string{"--no-block", "--quiet", "--unit=" + unit,
 		"--property=Type=oneshot", "--property=RemainAfterExit=yes",
 		"-E", "DEBIAN_FRONTEND=noninteractive", "-E", "LC_ALL=C",
-		self, "job", name); err != nil {
+		self, "job", name}, args...)
+	if _, err := e.Run(ctx, "systemd-run", run...); err != nil {
 		return "", err
 	}
 	return name + " berjalan", nil

@@ -3,7 +3,8 @@
 **Status: 🟡 rencana disetujui 12 Desember 2026 (K1–K4 sesuai usul, lihat
 bawah); 10E langkah 1–2 terbit sebagai `v0.10.0`, `get.sh` belum diuji
 di VM bersih. 10B sebagian besar jadi (lihat "10B dikerjakan"), dengan
-mode sudo dan model job dari 10.0.** Ditulis dari
+mode sudo dan model job dari 10.0. 10A ditulis (lihat "10A dikerjakan"),
+belum dipasang di host.** Ditulis dari
 arahan pemilik server hari itu:
 
 1. Menu **disk**: buat, ubah, hapus zpool & zvol — supaya issboard bisa dipakai
@@ -355,7 +356,62 @@ kalimat**. Panduan yang tersisa selalu bisa dilipat.
   maupun helper (field `backup` sengaja tidak dicatat) — keduanya dikunci test.
 
 Belum: deteksi Secure Boot sebelum memasang, properti pool/zvol, uji di VM
-bersih dengan disk kosong sungguhan, layar Penyiapan, TOTP (K2).
+bersih dengan disk kosong sungguhan, layar Penyiapan, TOTP (K1).
+
+## 10A dikerjakan (12 Desember 2026)
+
+Bagian baru **Paket (APT)** di kelompok menu **Sistem**:
+
+- **Pembaruan**: daftar yang bisa di-upgrade (yang keamanan diurutkan
+  di atas dan diberi tanda), paket yang ditahan, kapan daftar terakhir
+  diperbarui, dan peringatan `reboot-required` yang menaut ke Reboot.
+  Tombol *Perbarui daftar* (A), *Upgrade…* dan *Full-upgrade…* (S).
+- **Cari & pasang**: `apt-cache search` (nama persis di atas), status
+  terpasang/kandidat, lalu *Pasang…* atau *Hapus…* (S).
+- **Pembaruan otomatis** (B): Mati · Keamanan saja · Semua pembaruan
+  stabil. Paket unattended-upgrades dipasang kalau belum ada. Yang ditulis
+  hanya berkas milik issboard: `21issboard-auto-upgrades` dan
+  `52issboard-unattended` (`#clear` lalu `Origins-Pattern` per distro).
+  `50unattended-upgrades` milik paket tidak disentuh.
+- **Komponen repo Debian** (S): contrib · non-free · non-free-firmware.
+  Hanya bisa dinyalakan, dan berkas lama dicadangkan `.issboard-bak`.
+
+Cara kerjanya:
+
+- **Simulasi dulu, selalu.** Tombol operasi paket hanya mengambil rencana
+  (`apt-get -s`, argumen persis sama dengan yang nanti dijalankan) dan
+  menampilkan apa yang dipasang, di-upgrade, dan **dihapus**. *Jalankan*
+  baru muncul sesudahnya. Job menyimulasikan **lagi** tepat sebelum apt
+  sungguhan, karena di antaranya bisa terjadi `apt update` lain.
+- **Pagar penghapusan**, diperiksa pada setiap paket yang ikut terhapus
+  (termasuk yang tertarik dependensi): Essential, `Priority: required`,
+  openssh-server, zfsutils-linux, zfs-dkms, `docker*`, issboard, kernel
+  yang sedang berjalan, backend jaringan (ifupdown, network-manager,
+  netplan.io), dan jalan masuk (cloudflared, tailscale). Hasilnya
+  **ditolak**, bukan diberi peringatan. apt sendiri dijalankan tanpa
+  `--allow-remove-essential`.
+- **Nama paket**: harus lolos `ValidPkgName`. Akhiran `-` untuk pasang dan
+  `+` untuk hapus ditolak, karena apt membacanya sebagai kebalikannya. Untuk
+  pasang, nama harus punya kandidat di `apt-cache policy`. Untuk hapus, harus
+  berstatus `ii` di dpkg. Maksimal 20 paket sekali jalan.
+- **Satu job**: semua operasi lewat `issboard-job-apt`. Sebelum mulai,
+  helper memeriksa Pembersih APT, pemasangan ZFS, penyiapan backup,
+  apt-daily, dan apt-daily-upgrade. Sebaliknya, Pembersih dan pemasang ZFS
+  juga menolak selama job apt berjalan. Kunci dpkg yang dipegang proses lain
+  (`DPkg::Lock::Timeout=0`) dilaporkan dengan jelas.
+- `DEBIAN_FRONTEND=noninteractive`, `--force-confdef --force-confold`,
+  `NEEDRESTART_MODE=l`: needrestart di Ubuntu tidak boleh me-restart Docker
+  (dan semua container-nya) sendiri di tengah upgrade.
+- `apt update` menutup lognya dengan ringkasan **repo yang gagal**.
+
+Sengaja **belum**: repo backports dan repo resmi Docker (masuk bersama
+10C), memasang dari backports (`-t`), komponen Ubuntu (universe/multiverse),
+`purge` (sisa config tetap dibuang lewat Pembersih).
+
+Belum diuji di host atau VM sungguhan. Yang perlu dibuktikan di sana:
+`apt-get -s` di dalam sandbox helper (/var hanya-baca, `Debug::NoLocking`),
+upgrade yang ikut meng-upgrade issboard sendiri, dan `#clear` di
+apt.conf.d terhadap `50unattended-upgrades` Debian dan Ubuntu.
 
 ## Urutan
 

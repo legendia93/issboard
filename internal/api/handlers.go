@@ -123,6 +123,15 @@ func (s *Server) Routes(static http.Handler) http.Handler {
 	mux.HandleFunc("POST /api/v1/reboot/cancel", s.mutate("reboot.cancel", s.actRebootCancel))
 	mux.HandleFunc("POST /api/v1/sanoid/run", s.mutate("sanoid.run", s.actSanoid))
 
+	// Fase 10A: APT. Update = A, pembaruan otomatis = B, sisanya kelas S.
+	mux.HandleFunc("GET /api/v1/apt", s.authed(s.handleApt))
+	mux.HandleFunc("GET /api/v1/apt/search", s.authed(s.handleAptSearch))
+	mux.HandleFunc("GET /api/v1/apt/plan", s.authed(s.handleAptPlan))
+	mux.HandleFunc("POST /api/v1/apt/update", s.mutate("apt.update", s.actAptUpdate))
+	mux.HandleFunc("POST /api/v1/apt/run", s.mutateS("apt.run", s.actAptRun))
+	mux.HandleFunc("POST /api/v1/apt/component", s.mutateS("apt.component", s.actAptComponent))
+	mux.HandleFunc("POST /api/v1/apt/unattended", s.mutate("apt.unattended", s.actAptUnattended))
+
 	mux.HandleFunc("GET /api/v1/settings", s.authed(s.handleSettings))
 	mux.HandleFunc("POST /api/v1/settings/notify", s.mutate("settings.notify", s.actNotifySet))
 	mux.HandleFunc("POST /api/v1/settings/notify/test", s.mutate("settings.notify.test", s.actNotifyTest))

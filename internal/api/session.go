@@ -211,10 +211,19 @@ func auditTarget(path string, body []byte) string {
 		return ""
 	}
 	var parts []string
-	for _, k := range []string{"device", "dataset", "parent", "name", "zvol", "layout", "snapshot", "prop", "value"} {
+	for _, k := range []string{"device", "dataset", "parent", "name", "zvol", "layout", "snapshot", "prop", "value", "op", "component", "mode"} {
 		if v, ok := b[k].(string); ok && v != "" {
 			parts = append(parts, k+"="+v)
 		}
+	}
+	if ps, ok := b["packages"].([]any); ok && len(ps) > 0 {
+		var names []string
+		for _, p := range ps {
+			if n, ok := p.(string); ok {
+				names = append(names, n)
+			}
+		}
+		parts = append(parts, "packages="+strings.Join(names, ","))
 	}
 	return strings.Join(parts, " ")
 }

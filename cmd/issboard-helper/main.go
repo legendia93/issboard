@@ -31,8 +31,8 @@ func main() {
 	// `issboard-helper job <nama>`: pekerjaan panjang (fase 10B), dinyalakan
 	// helper sendiri lewat systemd-run sebagai unit sementara. Bukan lewat
 	// socket: stdout di sini adalah journal unit itu.
-	if len(os.Args) == 3 && os.Args[1] == "job" {
-		os.Exit(ops.RunJob(os.Args[2]))
+	if len(os.Args) >= 3 && os.Args[1] == "job" {
+		os.Exit(ops.RunJob(os.Args[2], os.Args[3:]...))
 	}
 
 	// Permintaan sah tidak pernah lebih dari beberapa ratus byte.
@@ -50,9 +50,9 @@ func main() {
 		ctx, cancel := context.WithTimeout(context.Background(), 50*time.Second)
 		// Dicatat SEBELUM dijalankan, bukan cuma sesudah: kalau prosesnya
 		// terbunuh di tengah jalan, jejak bahwa aksinya diminta tetap ada.
-		log.Printf("audit: mulai aksi=%s target=%q name=%q prop=%q=%q props=%v value=%d persist=%t rekursif=%t oleh=%q",
+		log.Printf("audit: mulai aksi=%s target=%q name=%q prop=%q=%q props=%v value=%d persist=%t rekursif=%t paket=%v oleh=%q",
 			req.Action, req.Target, req.Name, req.Prop, req.PropValue, auditProps(req),
-			req.Value, req.Persist, req.Recursive, req.Actor)
+			req.Value, req.Persist, req.Recursive, req.Packages, req.Actor)
 		resp = ops.NewExecutor().Handle(ctx, req)
 		cancel()
 		hasil := "ok"

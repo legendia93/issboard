@@ -192,7 +192,24 @@ func (e *Executor) handle(ctx context.Context, req Request) (string, error) {
 		return e.rebootCancel(ctx)
 
 	case ZFSInstall:
+		if busy := e.aptBusy(ctx, JobPrefix+"zfs-install"); busy != "" {
+			return "", fmt.Errorf("%s — tunggu sampai selesai", busy)
+		}
 		return e.startJob(ctx, "zfs-install")
+
+	case AptStatus:
+		return e.aptStatus(ctx)
+	case AptSearch:
+		return e.aptSearch(ctx, req.Name)
+	case AptPlan:
+		p, err := e.aptPlan(ctx, req.Target, req.Packages)
+		if err != nil {
+			return "", err
+		}
+		b, _ := json.Marshal(p)
+		return string(b), nil
+	case AptRun:
+		return e.aptRun(ctx, req)
 	case JobStatus:
 		return e.jobStatus(ctx, req.Target)
 	case DiskWipe:
