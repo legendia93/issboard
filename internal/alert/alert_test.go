@@ -288,13 +288,13 @@ func TestComposeSiklusPertama(t *testing.T) {
 	}
 	judul, badan := Compose(st.Plan(fs, opsi(t0)), "kotak", t0)
 
-	if !strings.Contains(judul, "ringkasan awal") {
+	if !strings.Contains(judul, "ringkasan awal") || !strings.HasPrefix(judul, "🔴") {
 		t.Errorf("judul siklus pertama salah: %q", judul)
 	}
-	if !strings.Contains(badan, "KONDISI SAAT INI") {
+	if !strings.Contains(badan, "Kondisi saat ini") {
 		t.Errorf("bingkai siklus pertama hilang: %q", badan)
 	}
-	if !strings.Contains(badan, "[KRITIS]") || !strings.Contains(badan, "[PERHATIAN]") {
+	if !strings.Contains(badan, "🔴") || !strings.Contains(badan, "🟠") {
 		t.Errorf("label tingkat hilang: %q", badan)
 	}
 	// Umur tidak disebut untuk temuan yang baru terlihat siklus ini.
@@ -337,7 +337,7 @@ func TestComposeDipotongKalauPanjang(t *testing.T) {
 }
 
 // Temuan yang pulih membawa tingkat LAMANYA. Menuliskannya apa adanya
-// menghasilkan "[KRITIS] ..." di bawah judul PULIH — kebalikan dari kabarnya.
+// menghasilkan bulatan merah di bawah judul Pulih — kebalikan dari kabarnya.
 func TestComposePulihTidakBerlabelKritis(t *testing.T) {
 	st := State{Active: map[string]Entry{
 		"pool.full.kolam": {Level: health.Crit, Title: "Pool hampir penuh",
@@ -346,10 +346,10 @@ func TestComposePulihTidakBerlabelKritis(t *testing.T) {
 	}, UpdatedAt: t0}
 
 	judul, badan := Compose(st.Plan(nil, opsi(t0)), "kotak", t0)
-	if strings.Contains(badan, "[KRITIS]") {
+	if strings.Contains(badan+judul, "🔴") {
 		t.Errorf("kabar pulih tidak boleh berlabel kritis: %q", badan)
 	}
-	if !strings.Contains(badan, "[PULIH]") || !strings.Contains(badan, "sebelumnya:") {
+	if !strings.Contains(badan, "✅ Pool hampir penuh") || !strings.Contains(badan, "sebelumnya:") {
 		t.Errorf("bagian pulih salah bentuk: %q", badan)
 	}
 	if !strings.Contains(judul, "pulih") {
