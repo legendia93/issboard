@@ -25,7 +25,7 @@ import (
 // JobPrefix: nama unit sementara. Nama job adalah daftar tertutup.
 const JobPrefix = "issboard-job-"
 
-var jobNames = map[string]bool{"zfs-install": true}
+var jobNames = map[string]bool{"zfs-install": true, "backup-init": true, "backup-run": true, "backup-uji": true}
 
 func ValidJob(name string) bool { return jobNames[name] }
 

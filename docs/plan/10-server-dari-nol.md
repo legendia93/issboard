@@ -338,6 +338,22 @@ kalimat**. Panduan yang tersisa selalu bisa dilipat.
   `contrib/backup-pg-restic.sh`, yang kini ikut paket di
   `/usr/share/issboard/`.
 
+**Backup database lewat tombol** (permintaan pemilik di hari yang sama:
+"db.env tidak bisa dibuat dari kelola?"). Di Database & backup:
+
+- Pilih **backup bawaan** (R2 dan/atau B2) atau **skrip sendiri**.
+- Bawaan, 4 langkah: kunci R2/B2 + kata sandi enkripsi (bisa dibuat acak) +
+  centang container → `/etc/issboard/backup.env` (root 0600, di-source bash:
+  nilai disaring ketat, kata sandi dikutip — diuji dengan bash sungguhan) dan
+  `db.env` otomatis; siapkan repo (pasang restic+jq, `restic init`); backup
+  sekarang & uji pulih (job, log langsung); jadwal `issboard-backup.timer`
+  02.30 + `issboard-backup-uji.timer` tanggal 1 — keduanya tidak di-enable
+  paket, dinyalakan dari halaman.
+- Skrip sendiri: cukup jalur status.json (+ opsional berkas PG_STACKS) →
+  `db.env`. Host prod yang skripnya di jalur lain diatur dari sini, tanpa SSH.
+- Rahasia tidak pernah kembali ke peramban, tidak masuk log audit issboard
+  maupun helper (field `backup` sengaja tidak dicatat) — keduanya dikunci test.
+
 Belum: deteksi Secure Boot sebelum memasang, properti pool/zvol, uji di VM
 bersih dengan disk kosong sungguhan, layar Penyiapan, TOTP (K2).
 

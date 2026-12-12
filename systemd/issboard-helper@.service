@@ -10,8 +10,10 @@
 # autoremove --purge, dpkg --purge paket berstatus rc (daftar dari dpkg
 # sendiri), journalctl --vacuum-size — semuanya lewat systemd-run karena
 # /var dan /usr hanya-baca di sini; serta shutdown -r +N / shutdown -c
-# (reboot terjadwal, selalu bisa dibatalkan). Tiap target dicocokkan dengan
-# daftar dari sistem sebelum apa pun dijalankan.
+# (reboot terjadwal, selalu bisa dibatalkan); fase 10: pasang ZFS, buat/impor/
+# ekspor/hancurkan pool, kosongkan disk, zvol, dan pengaturan backup database
+# (/etc/issboard/backup.env + db.env, timer issboard-backup, job backup).
+# Tiap target dicocokkan dengan daftar dari sistem sebelum apa pun dijalankan.
 #
 # ⚠️ Unit ini punya mount namespace sendiri (ProtectSystem). Karena itu
 # dataset baru dibuat dengan `zfs create -u` lalu di-mount lewat systemd-run,

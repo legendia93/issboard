@@ -24,6 +24,8 @@ func RunJob(name string) int {
 	switch name {
 	case "zfs-install":
 		err = installZFS()
+	case "backup-init", "backup-run", "backup-uji":
+		err = runBackupJob(name)
 	}
 	if err != nil {
 		fmt.Printf("\n✗ GAGAL: %v\n", err)

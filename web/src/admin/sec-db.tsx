@@ -6,6 +6,7 @@ import { connPct, major, newestMajor, totalBytes, usable } from '@/dashboard/db'
 import { bytes, cn, relTime } from '@/lib/format'
 import type { DBReport, NameCount, PGContainer } from '@/lib/types'
 import { useAdmin } from './ctx'
+import { BackupSetup } from './sec-backup'
 import { Fold, FoldBody, InlineFold, KV, Note, SectionHead } from './ui'
 
 /* Kelola → Database & backup (9C). Hanya baca: tidak ada tombol yang
@@ -143,7 +144,7 @@ function BackupCard({ db }: { db: DBReport }) {
     return (
       <Card className="p-4 md:p-5">
         <p className="text-sm">Pemeriksaan backup mati — lokasi status backup belum diatur.</p>
-        <Note>Ikuti langkah 2 dan 3 di panduan di atas untuk menyalakannya.</Note>
+        <Note>Atur lewat langkah di bawah.</Note>
       </Card>
     )
   }
@@ -286,91 +287,12 @@ const STATUS_EXAMPLE = `{
   }
 }`
 
-const ENV_EXAMPLE = `R2_REPOSITORY=s3:https://ACCOUNT_ID.r2.cloudflarestorage.com/backup-pg
-R2_ACCESS_KEY_ID=...
-R2_SECRET_ACCESS_KEY=...
-R2_REGION=auto
-R2_PASSWORD=...          # kata sandi enkripsi restic
-
-B2_REPOSITORY=s3:https://s3.us-west-004.backblazeb2.com/backup-pg
-B2_ACCESS_KEY_ID=...     # keyID
-B2_SECRET_ACCESS_KEY=... # applicationKey
-B2_REGION=us-west-004
-B2_PASSWORD=...
-
-PG_STACKS=(
-  "app:app-db:postgres"  # nama:container:superuser
-)`
-
-const SCRIPT = '/usr/share/issboard/backup-pg-restic.sh'
-
-/* Backup ke luar mesin: dump tiap Postgres → restic (terenkripsi) → R2 dan
-   B2. issboard tidak membuat backup; skrip bawaan paket yang melakukannya,
-   issboard membaca status.json-nya. Langkah pendek, terbuka selama belum diatur. */
-function BackupGuide({ db }: { db?: DBReport }) {
-  const off = !db || !!db.backup.off
-  const t = db?.backup.status?.lastRun?.targets || []
-  const has = (n: string) => t.some((x) => x.name.toUpperCase().startsWith(n) && x.state === 'ok')
-  return (
-    <Guide
-      open={off}
-      title="Backup database ke Cloudflare R2 & Backblaze B2"
-      intro="Tiap malam semua database Postgres di-dump, dienkripsi, lalu dikirim ke dua tempat di luar server. issboard memantau hasilnya."
-    >
-      <Step n={1} title="Cloudflare R2: bucket + token" done={has('R2') || undefined}>
-        <p>
-          Dashboard Cloudflare → <b>R2</b> → <i>Create bucket</i> (mis. <code>backup-pg</code>). Lalu <i>Manage API tokens</i> → <i>Create API token</i>, izin{' '}
-          <b>Object Read & Write</b> untuk bucket itu. Catat Access Key ID, Secret, dan Account ID.
-        </p>
-      </Step>
-      <Step n={2} title="Backblaze B2: bucket + application key" done={has('B2') || undefined}>
-        <p>
-          <b>Buckets</b> → <i>Create a Bucket</i> (Private). <b>Application Keys</b> → <i>Add a New Application Key</i>, hanya untuk bucket itu, Read and
-          Write. Catat keyID, applicationKey, dan Endpoint (<code>s3.REGION.backblazeb2.com</code>).
-        </p>
-      </Step>
-      <Step n={3} title="Isi kunci di server">
-        <p>
-          Sebagai root: <code>sudo install -m 600 /dev/null /etc/backup-pg.env</code>, lalu isi dengan <code>sudo nano /etc/backup-pg.env</code>. Kata sandi restic: buat acak, <b>simpan juga di luar server</b> — tanpanya backup
-          tidak bisa dibuka.
-        </p>
-        <Code label="/etc/backup-pg.env">{ENV_EXAMPLE}</Code>
-      </Step>
-      <Step n={4} title="Jalankan sekali, lalu jadwalkan" done={!!db?.backup.status?.lastRun?.ok || undefined}>
-        <Code>{`sudo apt install restic jq
-sudo ${SCRIPT} init      # sekali: buat repo di R2 & B2
-sudo ${SCRIPT}           # backup pertama
-sudo ${SCRIPT} uji       # pulihkan ke container sementara, cocokkan
-echo '30 2 * * * root ${SCRIPT}
-0 4 1 * * root ${SCRIPT} uji' | sudo tee /etc/cron.d/backup-pg`}</Code>
-      </Step>
-      <Step n={5} title="Sambungkan ke issboard" done={!off}>
-        <Code>{`sudo tee /etc/issboard/db.env >/dev/null <<'EOF'
-ISSBOARD_BACKUP_STATUS=/var/lib/backup-pg/status.json
-ISSBOARD_BACKUP_LIB=/etc/backup-pg.env
-EOF
-sudo systemctl start issboard-db.service`}</Code>
-        <Have ok={!off}>
-          {off ? (
-            'Belum tersambung — kartu Backup belum tampil.'
-          ) : (
-            <>
-              Tersambung: <code>{db?.backup.source}</code>
-              {db?.backup.error ? <span className="text-crit"> — {db.backup.error}</span> : null}
-            </>
-          )}
-        </Have>
-      </Step>
-    </Guide>
-  )
-}
-
 /* Rujukan, tertutup: deteksi container dan bentuk status.json untuk yang
    memakai skrip backup sendiri. */
 function DetectGuide({ db }: { db?: DBReport }) {
   const cs = db?.containers || []
   return (
-    <Guide title="Deteksi container & skrip backup sendiri" intro="Container Postgres ditemukan otomatis. Skrip lain cukup menulis status.json yang sama.">
+    <Guide title="Format status.json & deteksi container" intro="Untuk skrip backup sendiri, dan cara container Postgres ditemukan.">
       <Step n={1} title="Container Postgres — otomatis" done={cs.length > 0}>
         <p>
           Image yang namanya mengandung <code>postgres</code> dipantau tanpa kata sandi. Image lain (PostGIS, Timescale): label{' '}
@@ -402,12 +324,7 @@ function DetectGuide({ db }: { db?: DBReport }) {
 }
 
 function DbGuide({ db }: { db?: DBReport }) {
-  return (
-    <div className="grid gap-3">
-      <BackupGuide db={db} />
-      <DetectGuide db={db} />
-    </div>
-  )
+  return <DetectGuide db={db} />
 }
 
 export function SecDB() {
@@ -423,7 +340,9 @@ export function SecDB() {
             pernah menjalankan perintah di container.
           </Note>
         </Card>
-        <div className="mt-5">
+        <h2 className="mb-3 mt-8 text-lg font-semibold tracking-tight">Backup</h2>
+        <BackupSetup />
+        <div className="mt-8">
           <DbGuide />
         </div>
       </>
@@ -441,20 +360,23 @@ export function SecDB() {
         ); hanya baca.
       </SectionHead>
 
-      {/* Belum lengkap diatur: panduan di depan. Sudah jalan: di belakang, sebagai rujukan. */}
-      {db.backup.off ? (
-        <div className="mb-6">
-          <DbGuide db={db} />
-        </div>
-      ) : null}
-
       <h2 className="mb-3 text-lg font-semibold tracking-tight">Backup</h2>
-      <BackupCard db={db} />
+      {/* Belum diatur: langkah pengaturan langsung di sini. Sudah jalan: hasil dulu, pengaturan terlipat. */}
+      {db.backup.off ? (
+        <BackupSetup db={db} />
+      ) : (
+        <>
+          <BackupCard db={db} />
+          <InlineFold label="Pengaturan backup" className="mt-3">
+            <BackupSetup db={db} />
+          </InlineFold>
+        </>
+      )}
       {db.backup.lib_error ? <p className="mt-2 text-sm text-warn">{db.backup.lib_error}</p> : null}
       {orphans.length ? (
         <p className="mt-2 text-sm text-warn">
-          Daftar backup (PG_STACKS) masih memuat {orphans.map((o) => `${o.name} → ${o.container}`).join(', ')}, padahal container-nya tidak ada. Hapus
-          dari backup-lib.sh di host supaya backup malam tidak gagal.
+          Daftar backup (PG_STACKS) masih memuat {orphans.map((o) => `${o.name} → ${o.container}`).join(', ')}, padahal container-nya tidak ada. Lepas
+          centangnya di Pengaturan backup (atau hapus dari berkas daftar skrip Anda) supaya backup malam tidak gagal.
         </p>
       ) : null}
 
@@ -472,11 +394,9 @@ export function SecDB() {
         </div>
       )}
 
-      {!db.backup.off ? (
-        <div className="mt-8">
-          <DbGuide db={db} />
-        </div>
-      ) : null}
+      <div className="mt-8">
+        <DbGuide db={db} />
+      </div>
     </>
   )
 }

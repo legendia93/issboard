@@ -152,10 +152,11 @@ export function FindingLines({ found }: { found: { key: string; level: Level; ti
    yang sama dengan Fold, bukan segitiga bawaan peramban. */
 export function InlineFold({ label, children, className }: { label: React.ReactNode; children: React.ReactNode; className?: string }) {
   return (
-    <details className={cn('group/inl', className)}>
+    <details className={className}>
       <summary className="flex w-fit cursor-pointer list-none items-center gap-1.5 py-1 text-sm font-medium [&::-webkit-details-marker]:hidden">
         {label}
-        <ChevronDown className="size-4 text-muted-foreground transition-transform group-open/inl:rotate-180" aria-hidden />
+        {/* Bukan group-open: lipatan di dalam lipatan lain ikut berputar bila induknya terbuka. */}
+        <ChevronDown className="size-4 text-muted-foreground transition-transform [details[open]>summary>&]:rotate-180" aria-hidden />
       </summary>
       <div className="mt-2">{children}</div>
     </details>

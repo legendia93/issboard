@@ -1,0 +1,11 @@
+# TIDAK di-enable saat pemasangan: ikut menyala bersama issboard-backup.timer.
+[Unit]
+Description=issboard: jadwal uji pulih backup tiap tanggal 1
+
+[Timer]
+OnCalendar=*-*-01 04:00:00
+RandomizedDelaySec=30min
+Persistent=true
+
+[Install]
+WantedBy=timers.target

@@ -33,13 +33,15 @@ if [ "${1:-}" = "--uninstall" ]; then
   for u in issboard.socket issboard.service issboard-agent.timer \
            issboard-agent.service issboard-smart.timer issboard-smart.service \
            issboard-db.timer issboard-db.service \
+           issboard-backup.timer issboard-backup.service \
+           issboard-backup-uji.timer issboard-backup-uji.service \
            issboard-helper.socket issboard-helper@.service; do
     systemctl disable --now "$u" >/dev/null 2>&1 || true
     rm -f "$UNITDIR/$u"
   done
   rm -f "$PREFIX/bin/issboard" "$PREFIX/bin/issboard-agent" \
         "$PREFIX/libexec/issboard-smart-collect" "$PREFIX/libexec/issboard-db-collect" \
-        "$PREFIX/libexec/issboard-helper"
+        "$PREFIX/libexec/issboard-helper" "$PREFIX/share/issboard/backup-pg-restic.sh"
   systemctl daemon-reload
   say "issboard dicopot."
   say "TIDAK dihapus (sengaja): $CONFIG, /etc/issboard/ (termasuk kredensial),"
@@ -68,6 +70,8 @@ install -m 0755 issboard-agent               "$PREFIX/bin/issboard-agent"
 install -m 0755 libexec/issboard-smart-collect "$PREFIX/libexec/issboard-smart-collect"
 install -m 0755 libexec/issboard-db-collect  "$PREFIX/libexec/issboard-db-collect"
 install -m 0755 issboard-helper              "$PREFIX/libexec/issboard-helper"
+install -d -m 0755 "$PREFIX/share/issboard"
+install -m 0755 contrib/backup-pg-restic.sh  "$PREFIX/share/issboard/backup-pg-restic.sh"
 
 # --- user sistem ------------------------------------------------------------
 if ! id "$USER_NAME" >/dev/null 2>&1; then

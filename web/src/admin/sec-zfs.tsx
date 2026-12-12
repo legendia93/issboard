@@ -1,5 +1,5 @@
-import { Check, Loader2 } from 'lucide-react'
-import { useEffect, useRef, useState } from 'react'
+import { Loader2 } from 'lucide-react'
+import { useState } from 'react'
 import { Alert } from '@/components/ui/alert'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
@@ -8,6 +8,7 @@ import { Check as CheckBox, Field, Input } from '@/components/ui/form'
 import { getJSON, usePoll } from '@/lib/api'
 import { bytes, cn } from '@/lib/format'
 import { useAdmin } from './ctx'
+import { JobLog, StepCard, useJob } from './steps'
 import { ActBtn, InlineFold, KV, Note, SectionHead, SubmitBtn } from './ui'
 
 export interface Disk {
@@ -27,10 +28,6 @@ interface Disks {
   zfs: boolean
   error?: string
   demo?: boolean
-}
-interface Job {
-  state: 'none' | 'running' | 'ok' | 'failed'
-  log: string
 }
 interface Importable {
   name: string
@@ -64,30 +61,6 @@ function suggest(n: number): LayoutId {
   return n >= 6 ? 'raidz2' : 'raidz1'
 }
 
-/* Kartu satu langkah: nomor (✓ bila sudah), judul, satu kalimat, lalu isi. */
-function StepCard({ n, title, hint, done, children }: { n: number; title: string; hint: React.ReactNode; done?: boolean; children?: React.ReactNode }) {
-  return (
-    <Card className="grid gap-4 p-4 md:p-5">
-      <div className="flex items-start gap-3">
-        <span
-          className={cn(
-            'flex size-7 shrink-0 items-center justify-center rounded-full border text-xs font-semibold tabular-nums',
-            done && 'border-transparent bg-primary text-primary-foreground',
-          )}
-          aria-label={done ? `langkah ${n}, sudah` : `langkah ${n}`}
-        >
-          {done ? <Check className="size-3.5" aria-hidden /> : n}
-        </span>
-        <div className="grid min-w-0 gap-0.5">
-          <h2 className="text-base font-semibold tracking-tight">{title}</h2>
-          <p className="text-sm text-muted-foreground">{hint}</p>
-        </div>
-      </div>
-      {children ? <div className="grid min-w-0 gap-3">{children}</div> : null}
-    </Card>
-  )
-}
-
 /* Empat istilah yang sering tertukar — satu baris masing-masing. */
 export function ZfsTerms() {
   return (
@@ -103,48 +76,6 @@ export function ZfsTerms() {
         />
       </Card>
     </InlineFold>
-  )
-}
-
-/* Log pemasangan, dibaca dari journal unit job di helper. Polling cepat hanya
-   selama job berjalan. */
-function useJob(name: string, onDone: () => void) {
-  const [job, setJob] = useState<Job | null>(null)
-  const prev = useRef<Job['state'] | ''>('')
-  const load = async () => {
-    try {
-      const j = await getJSON<Job>('api/v1/zfs/job?name=' + name)
-      if (prev.current === 'running' && j.state !== 'running') onDone()
-      prev.current = j.state
-      setJob(j)
-    } catch {
-      /* helper mati: kartu tetap menampilkan tombol; alasannya ada di banner atas */
-    }
-  }
-  usePoll(load, job?.state === 'running' ? 2000 : 30000)
-  return { job, reload: load }
-}
-
-function JobLog({ job }: { job: Job }) {
-  const ref = useRef<HTMLPreElement>(null)
-  useEffect(() => {
-    const el = ref.current
-    if (el) el.scrollTop = el.scrollHeight
-  }, [job.log])
-  const label = { running: 'sedang berjalan', ok: 'selesai', failed: 'gagal', none: '' }[job.state]
-  return (
-    <div className="grid gap-2">
-      <p className="flex items-center gap-2 text-sm font-medium">
-        {job.state === 'running' ? <Loader2 className="size-4 animate-spin" aria-hidden /> : null}
-        Pemasangan {label}
-        {job.state === 'failed' ? <Badge variant="crit">baca baris terakhir</Badge> : null}
-      </p>
-      {job.log ? (
-        <pre ref={ref} className="max-h-72 overflow-auto rounded-md border bg-muted/60 px-3 py-2.5 font-mono text-xs leading-relaxed text-foreground">
-          {job.log}
-        </pre>
-      ) : null}
-    </div>
   )
 }
 
@@ -242,7 +173,7 @@ export function SecZfsSetup() {
                   <ActBtn root variant="default" label="Pasang ZFS" k="zfs.install" onClick={install} />
                 </div>
               ) : null}
-              {job && job.state !== 'none' ? <JobLog job={job} /> : null}
+              {job && job.state !== 'none' ? <JobLog job={job} title="Pemasangan" /> : null}
               {!zfsOK ? (
                 <InlineFold label="Secure Boot menyala?">
                   <Note>

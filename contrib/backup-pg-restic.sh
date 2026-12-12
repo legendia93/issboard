@@ -111,6 +111,8 @@ stacks='[]' targets='[]' rc=0
 
 for s in "${PG_STACKS[@]}"; do
   IFS=: read -r name ctr user <<<"$s"
+  # auto: superuser yang dipakai image itu sendiri (POSTGRES_USER), bawaan postgres.
+  if [ "$user" = auto ]; then user=$(docker exec "$ctr" printenv POSTGRES_USER 2>/dev/null); [ -n "$user" ] || user=postgres; fi
   out=$STAGING/$name.sql
   # pg_dumpall, BUKAN pg_dump: pg_dump hanya satu database, dan app
   # multi-tenant diam-diam kehilangan database tenant-nya.

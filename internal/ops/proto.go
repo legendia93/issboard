@@ -58,6 +58,12 @@ const (
 	ZvolCreate     = "zvol.create"
 	ZvolResize     = "zvol.resize"
 	ZvolDestroy    = "zvol.destroy"
+	// Backup database (kunci R2/B2 → /etc/issboard/backup.env, db.env, timer, job).
+	BackupGet      = "backup.get"
+	BackupSave     = "backup.save"
+	BackupDBEnv    = "backup.dbenv"
+	BackupTimerSet = "backup.timer"
+	BackupJobStart = "backup.job"
 
 	NotifyStatus = "notify.status"
 	NotifySet    = "notify.set"
@@ -93,6 +99,9 @@ type Request struct {
 	// Sparse + BlockSize: zvol.create.
 	Sparse    bool   `json:"sparse,omitempty"`
 	BlockSize string `json:"block_size,omitempty"`
+	// Backup: backup.save / backup.dbenv. Memuat rahasia — SENGAJA tidak
+	// ikut dicatat di log audit helper.
+	Backup *BackupConfig `json:"backup,omitempty"`
 	// Actor hanya untuk log audit helper. Helper tidak memakainya untuk
 	// memutuskan apa pun — yang membatasi siapa boleh bicara dengannya adalah
 	// izin socket-nya (root:issboard 0660).

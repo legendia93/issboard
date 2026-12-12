@@ -1,0 +1,13 @@
+# Backup database malam (R2 + B2) — dinyalakan issboard-backup.timer, yang
+# di-enable dari Kelola → Database & backup. Kunci di /etc/issboard/backup.env.
+[Unit]
+Description=issboard: backup database ke R2 dan B2
+ConditionPathExists=/etc/issboard/backup.env
+Wants=network-online.target
+After=network-online.target docker.service
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/libexec/issboard-helper job backup-run
+Nice=10
+IOSchedulingClass=idle

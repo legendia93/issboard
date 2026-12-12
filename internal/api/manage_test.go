@@ -42,7 +42,15 @@ var mutasi = []struct{ path, body string }{
 	{"/api/v1/cleaner/prune/build", ""},
 	{"/api/v1/reboot/schedule", `{"at":0}`},
 	{"/api/v1/reboot/cancel", ""},
+	{"/api/v1/backup/save", backupBody},
+	{"/api/v1/backup/dbenv", `{"status_path":"/srv/backup/status.json"}`},
+	{"/api/v1/backup/timer", `{"on":true}`},
+	{"/api/v1/backup/init", ""},
+	{"/api/v1/backup/run", ""},
+	{"/api/v1/backup/uji", ""},
 }
+
+const backupBody = `{"r2":{"account":"0123456789abcdef0123456789abcdef","bucket":"backup-pg","key_id":"KUNCIRAHASIAR2X","secret":"SECRETRAHASIAR2XXXXXXXXXX"},"password":"SANDIRAHASIA-123","stacks":[{"name":"app","container":"app-db","user":"auto"}]}`
 
 // Kunci terpenting fase 7: tanpa sesi harus 401, bukan 200 yang diam-diam
 // bekerja. Diuji di mode demo DAN mode sungguhan tanpa berkas kredensial.

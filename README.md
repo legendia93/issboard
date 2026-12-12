@@ -391,7 +391,11 @@ adalah satu-satunya tempat hal itu bisa ketahuan.
 | `GET /api/v1/disks` | disk fisik + nama `/dev/disk/by-id` + anggota pool mana + sedang dipakai atau tidak (dari sysfs, tanpa root, tanpa membangunkan disk); butuh sesi |
 | `GET /api/v1/containers/stats` | CPU, RAM, jaringan, disk, proses per container yang jalan (Docker stats, ~1 detik); butuh sesi |
 | `POST /api/v1/sudo` | `{"password"}` → izin aksi kelas S 10 menit (cookie terikat sesi). Aksi kelas S tanpa izin dijawab 403 `{"sudo": true}` |
-| `POST /api/v1/zfs/install` · `GET /api/v1/zfs/job?name=zfs-install` | pasang ZFS sebagai job systemd (kelas S); status + log dari journal |
+| `POST /api/v1/zfs/install` · `GET /api/v1/jobs?name=zfs-install` | pasang ZFS sebagai job systemd (kelas S); status + log dari journal (`/api/v1/zfs/job` = nama lama) |
+| `GET /api/v1/backup` | pengaturan backup database **tanpa rahasia**: tujuan R2/B2 (account, bucket, 4 karakter akhir key ID), daftar container, jadwal, jalur status |
+| `POST /api/v1/backup/save` | `{"r2": {"account", "bucket", "key_id", "secret"}, "b2": {…}, "password", "stacks": [{"name", "container", "user": "auto"}]}` → `/etc/issboard/backup.env` (root 0600) + `db.env`; kunci/sandi kosong = tetap (kelas S) |
+| `POST /api/v1/backup/dbenv` | skrip sendiri: `{"status_path", "lib_path"}` → `/etc/issboard/db.env`; `{}` = matikan pemantauan (kelas S) |
+| `POST /api/v1/backup/{init\|run\|uji}` · `POST /api/v1/backup/timer` | siapkan repo (pasang restic, kelas S), backup sekarang, uji pulih — job; `{"on": true}` menyalakan `issboard-backup.timer` (02.30) + uji pulih bulanan |
 | `POST /api/v1/disks/wipe` | `{"device": "sdb"}` — hanya disk yang bukan pool, tidak ter-mount, bukan disk sistem (kelas S) |
 | `POST /api/v1/pools/create` | `{"name", "layout": "mirror\|raidz1\|raidz2\|stripe", "devices": ["sdb", …]}` — helper memakai by-id (kelas S) |
 | `GET /api/v1/pools/importable` · `POST /api/v1/pools/{nama}/{import\|export\|byid\|destroy}` | impor pool lama, lepas, pindah ke by-id, hancurkan (kelas S; export/destroy ditolak selama ada container yang memakai pool) |

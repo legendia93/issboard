@@ -184,7 +184,8 @@ cat > "$ROOT/DEBIAN/prerm" <<'PRERM'
 set -e
 if [ "$1" = remove ] && [ -d /run/systemd/system ]; then
   for u in issboard.socket issboard.service issboard-agent.timer \
-           issboard-smart.timer issboard-db.timer issboard-helper.socket; do
+           issboard-smart.timer issboard-db.timer issboard-helper.socket \
+           issboard-backup.timer issboard-backup-uji.timer; do
     systemctl disable --now "$u" || true
   done
 fi

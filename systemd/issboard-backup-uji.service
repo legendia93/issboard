@@ -1,0 +1,12 @@
+# Uji pulih bulanan: dump terakhir dipulihkan ke container Postgres sementara
+# dan jumlah database dicocokkan. Hasilnya masuk status.json (restoreTest).
+[Unit]
+Description=issboard: uji pulih backup database
+ConditionPathExists=/etc/issboard/backup.env
+Wants=network-online.target
+After=network-online.target docker.service
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/libexec/issboard-helper job backup-uji
+Nice=10

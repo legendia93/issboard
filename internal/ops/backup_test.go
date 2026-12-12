@@ -1,0 +1,213 @@
+package ops
+
+import (
+	"context"
+	"encoding/json"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"strings"
+	"testing"
+)
+
+const (
+	tR2Acc    = "0123456789abcdef0123456789abcdef"
+	tR2Key    = "a1b2c3d4e5f60718293a4b5c6d7e8f90"
+	tR2Secret = "f00dfeedf00dfeedf00dfeedf00dfeedf00dfeedf00dfeedf00dfeedf00dfeed"
+	tB2Key    = "004a1b2c3d4e5f60000000001"
+	tB2Secret = "K004abcdEFGH/ijkl+MNOPqrstUVWXyz0"
+)
+
+func backupFake() (*fakeSys, *Executor) {
+	f, e := newFake()
+	e.BackupEnv, e.DBEnv = "/etc/issboard/backup.env", "/etc/issboard/db.env"
+	return f, e
+}
+
+func fullConfig(pw string) *BackupConfig {
+	return &BackupConfig{
+		R2:       &BackupTarget{Account: tR2Acc, Bucket: "backup-pg", KeyID: tR2Key, Secret: tR2Secret},
+		B2:       &BackupTarget{Account: "us-west-004", Bucket: "backup-pg-b2", KeyID: tB2Key, Secret: tB2Secret},
+		Password: pw,
+		Stacks:   []BackupStack{{"app", "app-db", "auto"}, {"billing", "billing-db", "postgres"}},
+	}
+}
+
+func TestBackupSimpanDanBacaTanpaRahasia(t *testing.T) {
+	f, e := backupFake()
+	ctx := context.Background()
+	if r := e.Handle(ctx, Request{Action: BackupSave, Backup: fullConfig("kata-sandi-enkripsi-1")}); !r.OK {
+		t.Fatal(r.Error)
+	}
+	env := f.files[e.BackupEnv]
+	if f.perms[e.BackupEnv] != 0o600 {
+		t.Errorf("backup.env harus 0600, dapat %o", f.perms[e.BackupEnv])
+	}
+	for _, want := range []string{
+		"R2_REPOSITORY='s3:https://" + tR2Acc + ".r2.cloudflarestorage.com/backup-pg'",
+		"R2_REGION='auto'",
+		"B2_REPOSITORY='s3:https://s3.us-west-004.backblazeb2.com/backup-pg-b2'",
+		"B2_REGION='us-west-004'",
+		"R2_PASSWORD='kata-sandi-enkripsi-1'", "B2_PASSWORD='kata-sandi-enkripsi-1'",
+		"PG_STACKS=(\n  \"app:app-db:auto\"\n  \"billing:billing-db:postgres\"\n)\n",
+	} {
+		if !strings.Contains(env, want) {
+			t.Errorf("backup.env tanpa %q:\n%s", want, env)
+		}
+	}
+	if db := f.files[e.DBEnv]; !strings.Contains(db, "ISSBOARD_BACKUP_STATUS="+BackupStatusFile+"\n") ||
+		!strings.Contains(db, "ISSBOARD_BACKUP_LIB="+e.BackupEnv+"\n") {
+		t.Errorf("db.env: %q", db)
+	}
+
+	r := e.Handle(ctx, Request{Action: BackupGet})
+	if !r.OK {
+		t.Fatal(r.Error)
+	}
+	for _, secret := range []string{tR2Key, tR2Secret, tB2Key, tB2Secret, "kata-sandi-enkripsi-1"} {
+		if strings.Contains(r.Output, secret) {
+			t.Fatalf("backup.get membocorkan rahasia %q: %s", secret, r.Output)
+		}
+	}
+	var v BackupView
+	if err := json.Unmarshal([]byte(r.Output), &v); err != nil {
+		t.Fatal(err)
+	}
+	if !v.Configured || !v.PasswordSet || v.Mode != "bawaan" || len(v.Stacks) != 2 ||
+		v.R2 == nil || v.R2.Account != tR2Acc || v.R2.Bucket != "backup-pg" || v.R2.KeyHint != "…8f90" || !v.R2.SecretSet ||
+		v.B2 == nil || v.B2.Account != "us-west-004" {
+		t.Errorf("tampilan: %+v r2=%+v b2=%+v", v, v.R2, v.B2)
+	}
+
+	// Simpan ulang tanpa kunci & kata sandi = yang lama tetap; B2 dilepas.
+	c := fullConfig("")
+	c.R2.KeyID, c.R2.Secret, c.B2 = "", "", nil
+	if r := e.Handle(ctx, Request{Action: BackupSave, Backup: c}); !r.OK {
+		t.Fatal(r.Error)
+	}
+	env = f.files[e.BackupEnv]
+	if !strings.Contains(env, tR2Secret) || !strings.Contains(env, "R2_PASSWORD='kata-sandi-enkripsi-1'") || strings.Contains(env, "B2_") {
+		t.Errorf("simpan ulang:\n%s", env)
+	}
+}
+
+// backup.env di-source bash: kata sandi berisi kutip, $(), dan backtick harus
+// sampai utuh sebagai teks — tidak pernah dijalankan.
+func TestBackupEnvAmanDiSource(t *testing.T) {
+	bash, err := exec.LookPath("bash")
+	if err != nil {
+		t.Skip("bash tidak ada")
+	}
+	f, e := backupFake()
+	dir := t.TempDir()
+	marker := filepath.Join(dir, "tertembus")
+	pw := `a'b"c $(touch ` + marker + `) ` + "`touch " + marker + "`" + ` ;\ & | '' end`
+	if r := e.Handle(context.Background(), Request{Action: BackupSave, Backup: fullConfig(pw)}); !r.OK {
+		t.Fatal(r.Error)
+	}
+	file := filepath.Join(dir, "backup.env")
+	os.WriteFile(file, []byte(f.files[e.BackupEnv]), 0o600)
+	out, err := exec.Command(bash, "-c", `set -u; . "$1"; printf '%s|%s|%s' "$R2_PASSWORD" "${PG_STACKS[1]}" "$B2_REGION"`, "x", file).CombinedOutput()
+	if err != nil {
+		t.Fatalf("source gagal: %v %s", err, out)
+	}
+	if want := pw + "|billing:billing-db:postgres|us-west-004"; string(out) != want {
+		t.Errorf("hasil source\n dapat %q\n mau   %q", out, want)
+	}
+	if _, err := os.Stat(marker); err == nil {
+		t.Fatal("perintah di dalam kata sandi TERJALANKAN saat backup.env di-source")
+	}
+	// Dan dibaca balik sama persis (untuk "kata sandi kosong = tetap").
+	kv, _ := parseBackupEnv(f.files[e.BackupEnv])
+	if kv["R2_PASSWORD"] != pw {
+		t.Errorf("parse balik: %q", kv["R2_PASSWORD"])
+	}
+}
+
+func TestBackupTolakIsianSalah(t *testing.T) {
+	_, e := backupFake()
+	cases := map[string]func(c *BackupConfig){
+		"tanpa tujuan":     func(c *BackupConfig) { c.R2, c.B2 = nil, nil },
+		"tanpa stack":      func(c *BackupConfig) { c.Stacks = nil },
+		"account R2":       func(c *BackupConfig) { c.R2.Account = "bukan-hex" },
+		"region B2":        func(c *BackupConfig) { c.B2.Account = "us-west-004/../x" },
+		"bucket":           func(c *BackupConfig) { c.R2.Bucket = "a b" },
+		"secret baris":     func(c *BackupConfig) { c.R2.Secret = tR2Secret + "\nEVIL=1" },
+		"key kutip":        func(c *BackupConfig) { c.B2.KeyID = "abc'defghijk" },
+		"stack titik koma": func(c *BackupConfig) { c.Stacks[0].Container = "db;rm" },
+		"stack kutip":      func(c *BackupConfig) { c.Stacks[0].Name = `a"b` },
+		"stack ganda":      func(c *BackupConfig) { c.Stacks[1].Name = "app" },
+		"sandi pendek":     func(c *BackupConfig) { c.Password = "pendek" },
+		"sandi baris baru": func(c *BackupConfig) { c.Password = "kata-sandi-panjang\nEVIL=1" },
+	}
+	for name, mut := range cases {
+		c := fullConfig("kata-sandi-enkripsi-1")
+		mut(c)
+		if r := e.Handle(context.Background(), Request{Action: BackupSave, Backup: c}); r.OK {
+			t.Errorf("%s: diterima", name)
+		}
+	}
+	// Tanpa berkas lama, kunci kosong tidak bisa "tetap".
+	c := fullConfig("kata-sandi-enkripsi-1")
+	c.R2.Secret = ""
+	if r := e.Handle(context.Background(), Request{Action: BackupSave, Backup: c}); r.OK {
+		t.Error("secret kosong tanpa berkas lama diterima")
+	}
+}
+
+func TestBackupDBEnvSkripSendiri(t *testing.T) {
+	f, e := backupFake()
+	ctx := context.Background()
+	r := e.Handle(ctx, Request{Action: BackupDBEnv, Backup: &BackupConfig{StatusPath: "/srv/backup/status.json", LibPath: "/srv/backup/backup-lib.sh"}})
+	if !r.OK {
+		t.Fatal(r.Error)
+	}
+	if got := f.files[e.DBEnv]; !strings.Contains(got, "ISSBOARD_BACKUP_STATUS=/srv/backup/status.json\nISSBOARD_BACKUP_LIB=/srv/backup/backup-lib.sh\n") {
+		t.Errorf("db.env: %q", got)
+	}
+	var v BackupView
+	json.Unmarshal([]byte(e.Handle(ctx, Request{Action: BackupGet}).Output), &v)
+	if v.Mode != "sendiri" || v.StatusPath != "/srv/backup/status.json" {
+		t.Errorf("mode: %+v", v)
+	}
+	for _, bad := range []BackupConfig{
+		{StatusPath: "/etc/shadow"},
+		{StatusPath: "/srv/../etc/x.json"},
+		{StatusPath: "relatif/status.json"},
+		{StatusPath: "/srv/a b.json"},
+		{StatusPath: "/srv/x.json\nEVIL=1"},
+		{StatusPath: "/srv/x.json", LibPath: "/etc/shadow"},
+		{StatusPath: "/srv/./x.json"},
+	} {
+		if r := e.Handle(ctx, Request{Action: BackupDBEnv, Backup: &bad}); r.OK {
+			t.Errorf("jalur %+v diterima", bad)
+		}
+	}
+	if r := e.Handle(ctx, Request{Action: BackupDBEnv}); !r.OK {
+		t.Fatal(r.Error)
+	}
+	if _, ok := f.files[e.DBEnv]; ok {
+		t.Error("matikan pemantauan: db.env masih ada")
+	}
+}
+
+func TestBackupTimerDanJobButuhKunci(t *testing.T) {
+	f, e := backupFake()
+	ctx := context.Background()
+	if r := e.Handle(ctx, Request{Action: BackupTimerSet, Value: 1}); r.OK {
+		t.Error("jadwal menyala tanpa kunci")
+	}
+	if r := e.Handle(ctx, Request{Action: BackupJobStart, Target: "backup-run"}); r.OK {
+		t.Error("job jalan tanpa kunci")
+	}
+	if r := e.Handle(ctx, Request{Action: BackupJobStart, Target: "zfs-install"}); r.OK {
+		t.Error("backup.job menyalakan job non-backup")
+	}
+	e.Handle(ctx, Request{Action: BackupSave, Backup: fullConfig("kata-sandi-enkripsi-1")})
+	if r := e.Handle(ctx, Request{Action: BackupTimerSet, Value: 1}); !r.OK {
+		t.Fatal(r.Error)
+	}
+	if got := f.last(); got != "systemctl enable --now "+BackupTimer+" "+BackupUjiTimer {
+		t.Errorf("perintah: %q", got)
+	}
+}

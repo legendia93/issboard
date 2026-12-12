@@ -29,6 +29,8 @@ type Executor struct {
 	// AgentBin: issboard-agent untuk tes kirim. Bisa diganti di test.
 	AgentEnv     string
 	SettingsFile string
+	BackupEnv    string
+	DBEnv        string
 	AgentBin     string
 }
 
@@ -50,6 +52,8 @@ func NewExecutor() *Executor {
 		Now:          time.Now,
 		AgentEnv:     AgentEnvFile,
 		SettingsFile: config.SettingsFile,
+		BackupEnv:    BackupEnvFile,
+		DBEnv:        DBEnvFile,
 		AgentBin:     agentBin(),
 	}
 }
@@ -228,6 +232,16 @@ func (e *Executor) handle(ctx context.Context, req Request) (string, error) {
 		return e.resizeZvol(ctx, req)
 	case ZvolDestroy:
 		return e.destroyZvol(ctx, req.Target)
+	case BackupGet:
+		return e.backupGet(ctx)
+	case BackupSave:
+		return e.backupSave(ctx, req.Backup)
+	case BackupDBEnv:
+		return e.backupDBEnv(ctx, req.Backup)
+	case BackupTimerSet:
+		return e.backupTimer(ctx, req.Value == 1)
+	case BackupJobStart:
+		return e.backupJob(ctx, req.Target)
 	case SanoidRun:
 		// Lewat unit-nya, bukan memanggil sanoid langsung: unit itulah yang
 		// dijalankan timer, dengan config dan lingkungan yang sama. Kalau
