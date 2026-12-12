@@ -1,0 +1,11 @@
+[Unit]
+Description=Ukur folder yang dipantau issboard tiap malam
+
+[Timer]
+OnCalendar=*-*-* 04:40
+RandomizedDelaySec=20min
+# Mesin yang mati pukul 04:40 mengukur setelah nyala.
+Persistent=true
+
+[Install]
+WantedBy=timers.target

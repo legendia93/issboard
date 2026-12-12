@@ -104,6 +104,11 @@ func DemoSnapshot() Snapshot {
 		// sadar. Aturan yang cuma diuji lawan keadaan sakit tidak pernah
 		// ketahuan menyala untuk keadaan sehat.
 		SnapPolicy: SnapPolicySet{Source: "/etc/sanoid/sanoid.conf", Present: true, Templates: []string{"prod", "arsip"}},
+		Filesystems: []Filesystem{
+			{Mount: "/", Device: "/dev/nvme0n1p2", Type: "ext4", Size: 234 << 30, Used: 61 << 30, Avail: 161 << 30, Inodes: 15_000_000, InodesUsed: 610_000},
+			{Mount: "/boot/efi", Device: "/dev/nvme0n1p1", Type: "vfat", Size: 512 << 20, Used: 6 << 20, Avail: 506 << 20},
+			{Mount: "/mnt/arsip-usb", Device: "/dev/sdf1", Type: "exfat", Size: 931 << 30, Used: 829 << 30, Avail: 102 << 30},
+		},
 		Datasets: []Dataset{
 			// Wadah: `used` besar karena anak-anaknya, isinya sendiri nyaris
 			// nol. Tidak tercakup, dan memang TIDAK boleh jadi temuan.

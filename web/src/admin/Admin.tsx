@@ -1,4 +1,4 @@
-import { ArrowLeftRight, BrickWall, Box, Languages, ListChecks, CalendarClock, Clock, FileCode, KeyRound, Network, Package, Ship, Camera, Container, Database, DatabaseBackup, Eraser, HardDrive, History, Layers, LayoutDashboard, MemoryStick, Power, Settings, Wrench } from 'lucide-react'
+import { ArrowLeftRight, BrickWall, Box, FolderTree, Languages, ListChecks, CalendarClock, Clock, FileCode, KeyRound, Network, Package, Ship, Camera, Container, Database, DatabaseBackup, Eraser, HardDrive, History, Layers, LayoutDashboard, MemoryStick, Power, Settings, Wrench } from 'lucide-react'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { AppHeader } from '@/components/AppHeader'
 import { PageSkeleton } from '@/components/Skeleton'
@@ -15,6 +15,7 @@ import { SecApt } from './sec-apt'
 import { CheckpointBanner, SecFirewall, SecIdentity, SecNetwork, SecSSH } from './sec-net'
 import { SecLocale, SecSwap } from './sec-base'
 import { SecSetup } from './sec-setup'
+import { SecFolder } from './sec-folder'
 import { SecDockerSetup, SecStacks } from './sec-docker'
 import { SecDatasets } from './sec-dataset'
 import { SecDB } from './sec-db'
@@ -51,6 +52,7 @@ const SECTIONS = [
   { id: 'sanoid', title: 'Sanoid', icon: Camera, group: 'ZFS & disk', Sec: SecSanoid },
   { id: 'arc', title: 'Memori ARC', icon: MemoryStick, group: 'ZFS & disk', Sec: SecArc },
   { id: 'disk', title: 'Disk SMART', icon: HardDrive, group: 'ZFS & disk', Sec: SecDisks },
+  { id: 'folder', title: 'Disk & folder', icon: FolderTree, group: 'ZFS & disk', Sec: SecFolder },
   // Fase 10: menyiapkan sistem dari nol (jaringan menyusul di kelompok ini).
   { id: 'apt', title: 'Paket (APT)', icon: Package, group: 'Sistem', Sec: SecApt },
   { id: 'nama', title: 'Nama & waktu', icon: Clock, group: 'Sistem', Sec: SecIdentity },

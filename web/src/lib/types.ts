@@ -183,6 +183,22 @@ export interface DBReport {
 
 export type Comp = 'on' | 'missing' | 'off'
 
+export interface Filesystem {
+  mount: string
+  device: string
+  type: string
+  size: number
+  used: number
+  avail: number
+  inodes?: number
+  inodes_used?: number
+}
+
+/** df Use%: terpakai dibanding yang boleh dipakai (cadangan root tidak dihitung). */
+export function fsPct(f: Filesystem): number {
+  return f.used + f.avail > 0 ? Math.ceil((f.used * 100) / (f.used + f.avail)) : 0
+}
+
 export interface Status {
   collected_at: string
   demo?: boolean
@@ -190,6 +206,7 @@ export interface Status {
   system?: System
   pools?: Pool[]
   datasets?: Dataset[]
+  filesystems?: Filesystem[]
   containers?: Container[]
   snap_policy?: SnapPolicySet
   smart?: SmartReport

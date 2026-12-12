@@ -137,6 +137,8 @@ func (s *Server) Routes(static http.Handler) http.Handler {
 	mux.HandleFunc("GET /api/v1/system/base", s.authed(s.handleSystemBase))
 	mux.HandleFunc("POST /api/v1/system/swap", s.mutate("sys.swap", s.actSysSwap))
 	mux.HandleFunc("POST /api/v1/system/locale", s.mutate("sys.locale", s.actSysLocale))
+	mux.HandleFunc("GET /api/v1/dirs", s.authed(s.handleDirs))
+	mux.HandleFunc("POST /api/v1/dirs/refresh", s.mutate("dirs.refresh", s.actDirsRefresh))
 
 	// Fase 10C: Docker & stack. up/pull/hapus/simpan/baca .env = kelas S.
 	mux.HandleFunc("GET /api/v1/docker", s.authed(s.handleDocker))

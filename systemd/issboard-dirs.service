@@ -1,0 +1,22 @@
+# Mengukur folder yang dipantau (watch_dirs, diatur di Kelola → Disk & folder)
+# ke cache JSON, sebagai root — terpisah dari issboard, seperti issboard-smart.
+#
+# Menghitung ukuran folder membaca metadata setiap berkas: berat, dan
+# membangunkan HDD yang tidur. Karena itu hanya malam hari (timer) atau saat
+# tombol "Hitung sekarang" ditekan, dengan prioritas CPU dan I/O terendah.
+# Isi berkas tidak pernah dibaca; yang ditulis hanya ukuran dan nama isi
+# teratas tiap folder.
+[Unit]
+Description=Ukur folder yang dipantau issboard ke cache JSON
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/libexec/issboard-helper dirs
+Nice=19
+IOSchedulingClass=idle
+ProtectSystem=strict
+ProtectHome=read-only
+ReadWritePaths=/var/cache/issboard
+PrivateNetwork=yes
+NoNewPrivileges=yes
+TimeoutStartSec=30min

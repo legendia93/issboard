@@ -13,12 +13,14 @@ import (
 
 // Snapshot adalah seluruh data yang dilayani API pada satu titik waktu.
 type Snapshot struct {
-	CollectedAt time.Time   `json:"collected_at"`
-	System      System      `json:"system"`
-	Host        Host        `json:"host"`
-	Pools       []Pool      `json:"pools"`
-	Datasets    []Dataset   `json:"datasets"`
-	Containers  []Container `json:"containers"`
+	CollectedAt time.Time `json:"collected_at"`
+	System      System    `json:"system"`
+	Host        Host      `json:"host"`
+	Pools       []Pool    `json:"pools"`
+	Datasets    []Dataset `json:"datasets"`
+	// Filesystems: filesystem disk biasa (ext4, xfs, …), di luar ZFS.
+	Filesystems []Filesystem `json:"filesystems"`
+	Containers  []Container  `json:"containers"`
 	// SnapPolicy hanya membawa asal-usulnya: aturan per-dataset sudah
 	// ditempelkan ke tiap Dataset. Present=false membuat seluruh aturan
 	// cakupan snapshot diam — lihat SnapPolicySet.
@@ -43,6 +45,7 @@ type Cache struct {
 	smart      cached[SmartReport]
 	db         cached[DBReport]
 	system     cached[System]
+	fs         cached[[]Filesystem]
 
 	// snapPolicy ikut umur cache datasets: keduanya diisi sekali jalan, dan
 	// memisahkan TTL-nya cuma menciptakan jendela saat dataset sudah tahu
@@ -87,6 +90,7 @@ func NewCache() *Cache {
 	// Suhu berubah, tapi ikut menumpang siklus yang sama supaya tidak ada
 	// pembacaan /sys tambahan tiap 15 detik.
 	c.system.ttl = 60 * time.Second
+	c.fs.ttl = 30 * time.Second
 	return c
 }
 
@@ -102,6 +106,7 @@ func (c *Cache) Invalidate() {
 	c.host.at = time.Time{}
 	c.smart.at = time.Time{}
 	c.db.at = time.Time{}
+	c.fs.at = time.Time{}
 }
 
 // Options yang dibutuhkan collector dari konfigurasi.
@@ -150,6 +155,12 @@ func (c *Cache) Collect(ctx context.Context, o Options) Snapshot {
 	s.System = c.system.val
 
 	s.Components = detectComponents(o)
+
+	if !c.fs.fresh() {
+		c.fs.set(CollectFilesystems())
+	}
+	s.Filesystems = c.fs.val
+	note(c.fs.err)
 
 	if s.Components.ZFS == CompOn {
 		if !c.pools.fresh() {

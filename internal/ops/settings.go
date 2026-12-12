@@ -234,6 +234,44 @@ var settingsKeys = map[string]func(string) error{
 	"use_zfs":         oneOf("auto", "off"),
 	"use_docker":      oneOf("auto", "off"),
 	"setup_skip":      listOf(func(p string) bool { return contains(SetupItems, p) }),
+	// watch_dirs SATU-SATUNYA kunci jalur di sini: yang membacanya
+	// (issboard-dirs.service, root) hanya menjumlahkan ukuran dan menyebut
+	// nama isi teratas — tidak membaca isi berkas apa pun.
+	"watch_dirs": func(v string) error {
+		n := 0
+		for _, p := range strings.Split(v, ",") {
+			if p = strings.TrimSpace(p); p == "" {
+				continue
+			}
+			n++
+			if err := ValidWatchDir(p); err != nil {
+				return err
+			}
+		}
+		if n > MaxWatchDirs {
+			return fmt.Errorf("paling banyak %d folder", MaxWatchDirs)
+		}
+		return nil
+	},
+}
+
+const MaxWatchDirs = 20
+
+// ValidWatchDir: jalur absolut yang sudah rapi, bukan "/" dan bukan sistem
+// berkas semu.
+func ValidWatchDir(p string) error {
+	switch {
+	case len(p) > 200 || !strings.HasPrefix(p, "/") || filepath.Clean(p) != p || strings.Contains(p, ".."):
+		return fmt.Errorf("%q bukan jalur folder absolut yang rapi", p)
+	case p == "/":
+		return fmt.Errorf("seluruh / terlalu besar untuk dipantau — pilih foldernya (mis. /srv, /home)")
+	}
+	for _, bad := range []string{"/proc", "/sys", "/dev", "/run"} {
+		if p == bad || strings.HasPrefix(p, bad+"/") {
+			return fmt.Errorf("%s bukan data di disk", bad)
+		}
+	}
+	return nil
 }
 
 // SetupItems: butir layar Penyiapan yang boleh dilewati. ZFS dan Docker
@@ -330,7 +368,7 @@ func (e *Executor) settingsSet(changes map[string]string) (string, error) {
 		}
 	}
 	for k, v := range changes {
-		if k == "snapshot_exempt" || k == "pools" || k == "clean_keep" || k == "setup_skip" {
+		if k == "snapshot_exempt" || k == "pools" || k == "clean_keep" || k == "setup_skip" || k == "watch_dirs" {
 			v = normList(v)
 		}
 		if v == "" {

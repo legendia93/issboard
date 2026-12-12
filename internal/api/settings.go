@@ -60,6 +60,7 @@ func (s *Server) handleSettings(w http.ResponseWriter, r *http.Request) {
 		"use_zfs":          c.UseZFS,
 		"use_docker":       c.UseDocker,
 		"setup_skip":       strings.Join(c.SetupSkip, ", "),
+		"watch_dirs":       strings.Join(c.WatchDirs, ", "),
 	}
 	resp := settingsResponse{Demo: c.Demo}
 	for _, k := range ops.SettingsKeys() {

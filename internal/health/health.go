@@ -78,6 +78,7 @@ const (
 func Evaluate(s collector.Snapshot) []Finding {
 	var f []Finding
 	f = append(f, evalPools(s.Pools)...)
+	f = append(f, evalFilesystems(s.Filesystems)...)
 	f = append(f, evalSmart(s.Smart)...)
 	f = append(f, evalContainers(s.Containers)...)
 	f = append(f, evalSnapshots(s)...)
@@ -506,4 +507,33 @@ func sortByLevel(f []Finding) []Finding {
 		}
 	}
 	return out
+}
+
+// Filesystem disk biasa. Batasnya sedikit di atas pool: ext4/xfs tidak
+// melambat separah ZFS saat penuh, tapi root yang penuh menghentikan
+// journald, apt, dan Docker sekaligus.
+const (
+	fsFullWarnPct  = 85
+	fsFullCritPct  = 95
+	fsInodeWarnPct = 90
+)
+
+func evalFilesystems(list []collector.Filesystem) []Finding {
+	var f []Finding
+	for _, x := range list {
+		pct := x.UsedPct()
+		switch {
+		case pct >= fsFullCritPct:
+			f = append(f, Finding{Crit, "fs.full." + x.Mount, "Filesystem hampir penuh",
+				fmt.Sprintf("%s terpakai %d%%", x.Mount, pct), x.Mount})
+		case pct >= fsFullWarnPct:
+			f = append(f, Finding{Warn, "fs.full." + x.Mount, "Filesystem mulai penuh",
+				fmt.Sprintf("%s terpakai %d%%", x.Mount, pct), x.Mount})
+		}
+		if x.Inodes > 0 && x.InodesUsed*100/x.Inodes >= fsInodeWarnPct {
+			f = append(f, Finding{Warn, "fs.inode." + x.Mount, "Inode filesystem hampir habis",
+				fmt.Sprintf("%s: %d%% inode terpakai — berkas baru gagal dibuat walau ruang masih ada", x.Mount, x.InodesUsed*100/x.Inodes), x.Mount})
+		}
+	}
+	return f
 }

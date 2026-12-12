@@ -108,6 +108,10 @@ func (e *Executor) handle(ctx context.Context, req Request) (string, error) {
 		// hasilnya memang dibaca dari berkas cache, bukan dari jawaban ini.
 		return e.Run(ctx, "systemctl", "start", "--no-block", "issboard-smart.service")
 
+	case DirsRefresh:
+		// Sama seperti SMART: hasilnya dibaca dari berkas cache.
+		return e.Run(ctx, "systemctl", "start", "--no-block", "issboard-dirs.service")
+
 	case ARCSet:
 		return e.setARC(req.Value, req.Persist)
 

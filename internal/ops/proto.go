@@ -35,6 +35,7 @@ const (
 	SmartLong    = "smart.long"
 	SmartAbort   = "smart.abort"
 	SmartRefresh = "smart.refresh"
+	DirsRefresh  = "dirs.refresh"
 	ARCSet       = "arc.set"
 
 	SnapCreate  = "snap.create"

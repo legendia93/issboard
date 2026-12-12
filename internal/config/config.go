@@ -101,6 +101,10 @@ type Config struct {
 	UseDocker string
 	// SetupSkip: butir layar Penyiapan yang sengaja dilewati (net, ssh, …).
 	SetupSkip []string
+	// WatchDirs: folder yang ukurannya dihitung issboard-dirs.service (root,
+	// malam hari / tombol). DirsCache: hasilnya, dibaca issboard.
+	WatchDirs []string
+	DirsCache string
 
 	// SettingsPath: berkas timpaan halaman kelola. Kosong = SettingsFile.
 	SettingsPath string
@@ -128,6 +132,7 @@ func Default() Config {
 		DockerSocket: "/var/run/docker.sock",
 		UseZFS:       "auto",
 		UseDocker:    "auto",
+		DirsCache:    "/var/cache/issboard/dirs.json",
 
 		SnapPolicyFile: "/etc/sanoid/sanoid.conf",
 
@@ -227,6 +232,10 @@ func (c *Config) apply(key, val string) bool {
 		c.UseDocker = val
 	case "setup_skip":
 		c.SetupSkip = splitList(val)
+	case "watch_dirs":
+		c.WatchDirs = splitList(val)
+	case "dirs_cache":
+		c.DirsCache = val
 	case "snapshot_policy":
 		c.SnapPolicyFile = val
 	case "snapshot_exempt":

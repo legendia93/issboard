@@ -19,6 +19,8 @@ import (
 	"sort"
 	"time"
 
+	"github.com/legendia93/issboard/internal/collector"
+	"github.com/legendia93/issboard/internal/config"
 	"github.com/legendia93/issboard/internal/ops"
 )
 
@@ -58,6 +60,20 @@ func main() {
 	if len(os.Args) >= 3 && os.Args[1] == "host" {
 		if err := ops.HostCmd(os.Args[2:]); err != nil {
 			log.Printf("host: %v", err)
+			os.Exit(1)
+		}
+		os.Exit(0)
+	}
+
+	// `issboard-helper dirs [config]`: issboard-dirs.service (timer malam /
+	// tombol "Hitung sekarang") mengukur folder watch_dirs ke cache JSON.
+	if len(os.Args) >= 2 && os.Args[1] == "dirs" {
+		path := "/etc/issboard.yaml"
+		if len(os.Args) == 3 {
+			path = os.Args[2]
+		}
+		if err := runDirs(path); err != nil {
+			log.Printf("dirs: %v", err)
 			os.Exit(1)
 		}
 		os.Exit(0)
@@ -111,4 +127,28 @@ func auditProps(req ops.Request) any {
 	}
 	sort.Strings(ks)
 	return ks
+}
+
+// runDirs: daftar folder dibaca dari config (termasuk settings.conf), dan
+// tiap jalur divalidasi lagi di sini — berkas itu bisa disunting tangan.
+func runDirs(cfgPath string) error {
+	c, err := config.Load(cfgPath)
+	if err != nil {
+		return err
+	}
+	var dirs []string
+	for _, d := range c.WatchDirs {
+		if err := ops.ValidWatchDir(d); err != nil {
+			log.Printf("dirs: dilewati: %v", err)
+			continue
+		}
+		dirs = append(dirs, d)
+		if len(dirs) == ops.MaxWatchDirs {
+			break
+		}
+	}
+	start := time.Now()
+	r := collector.MeasureDirs(dirs, 20*time.Minute)
+	log.Printf("dirs: %d folder diukur dalam %s", len(dirs), time.Since(start).Round(time.Second))
+	return collector.WriteDirCache(c.DirsCache, r)
 }

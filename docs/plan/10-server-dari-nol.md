@@ -575,6 +575,37 @@ di server.
 Belum: pengguna admin + sudo dan TOTP sebagai butir Penyiapan (keduanya
 belum ada fiturnya), dan Podman (keputusan 12 Desember: menyusul).
 
+## Disk & folder dikerjakan (12 Desember 2026)
+
+Dua hal untuk data yang bukan dataset ZFS:
+
+- **Filesystem** (ext4, xfs, btrfs, f2fs, vfat, exfat, ntfs): ukuran,
+  terpakai (seperti `df` Use%), sisa, dan inode, dibaca langsung lewat
+  `statfs`, tanpa root. Bind mount (Docker memasang banyak) dihitung sekali
+  per device. Temuan `fs.full.*` muncul di 85% (warn) dan 95% (crit), dan
+  `fs.inode.*` di 90% inode terpakai. Di dashboard, ubin Filesystem
+  menggantikan Pool kalau ZFS tidak ada, atau tampil paling akhir kalau ada.
+- **Folder yang dipantau** (`watch_dirs`, maks. 20, diatur di Kelola →
+  Disk & folder). Ukurannya dihitung `issboard-helper dirs` lewat
+  `issboard-dirs.service` (root, Nice 19, I/O idle, ProtectSystem=strict,
+  tanpa jaringan): tiap malam ±04:40 (`issboard-dirs.timer`) dan saat
+  **Hitung sekarang** ditekan. **Tidak pernah saat halaman dibuka**, karena
+  menghitung membangunkan HDD. Hasilnya `/var/cache/issboard/dirs.json`:
+  ukuran di disk (blok, hardlink sekali), jumlah berkas, dan 10 isi
+  terbesar. Tiap subfolder bisa dipantau dengan satu klik. Penghitungan
+  menyeberang ke ext4/xfs/btrfs/zfs dan sejenisnya, tapi melewati overlay
+  Docker, tmpfs, proc, dan sejenisnya (dicatat sebagai "mount yang
+  dilewati"). Batas waktu satu putaran 20 menit.
+- Isi berkas tidak pernah dibaca. Daftar folder hanya lewat
+  `/api/v1/dirs`, yang perlu login, karena nama isi folder (misalnya
+  `/home`) bukan untuk dashboard baca yang terbuka. `watch_dirs` adalah
+  satu-satunya kunci jalur yang boleh diatur dari halaman. Jalurnya divalidasi
+  di halaman dan sekali lagi oleh helper: absolut dan rapi, bukan `/`, dan
+  bukan `/proc`, `/sys`, `/dev`, atau `/run`.
+
+Belum diuji di host: lama satu putaran di pool HDD besar, dan unit
+`ProtectHome=read-only` membaca `/home`.
+
 ## Urutan
 
 | Langkah | Isi | Bergantung pada |

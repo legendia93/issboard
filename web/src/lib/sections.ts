@@ -4,10 +4,11 @@ import type { Finding, Level } from './types'
    (internal/health): pool.*, smart.*, snap.*, ctr.*, db.* & backup.* (9C). Temuan host (memori,
    swap, dll.) tidak punya bagian kelola sendiri. Dipakai dashboard untuk
    tautan "urus" dan sidebar kelola untuk lencana jumlah temuan. */
-export type FindingSection = 'pool' | 'disk' | 'dataset' | 'container' | 'db'
+export type FindingSection = 'pool' | 'disk' | 'dataset' | 'container' | 'db' | 'folder'
 
 const PREFIX: [string, FindingSection][] = [
   ['pool.', 'pool'],
+  ['fs.', 'folder'],
   ['smart.', 'disk'],
   ['snap.', 'dataset'],
   ['ctr.', 'container'],

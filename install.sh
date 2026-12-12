@@ -33,6 +33,7 @@ if [ "${1:-}" = "--uninstall" ]; then
   for u in issboard.socket issboard.service issboard-agent.timer \
            issboard-agent.service issboard-smart.timer issboard-smart.service \
            issboard-db.timer issboard-db.service \
+           issboard-dirs.timer issboard-dirs.service \
            issboard-backup.timer issboard-backup.service \
            issboard-backup-uji.timer issboard-backup-uji.service \
            issboard-helper.socket issboard-helper@.service; do
@@ -130,6 +131,7 @@ systemctl daemon-reload
 systemctl enable --now issboard.socket
 systemctl enable --now issboard-smart.timer
 systemctl enable --now issboard-db.timer
+systemctl enable --now issboard-dirs.timer
 systemctl enable --now issboard-agent.timer
 systemctl enable --now issboard-helper.socket
 

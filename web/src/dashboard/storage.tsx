@@ -2,7 +2,7 @@ import { ChevronRight } from 'lucide-react'
 import { Badge } from '@/components/ui/badge'
 import { StatusDot } from '@/components/StatusDot'
 import { bytes, cn, pct, relTime, scrubText } from '@/lib/format'
-import type { Comp, Dataset, Level, Pool, SmartReport } from '@/lib/types'
+import { fsPct, type Comp, type Dataset, type Filesystem, type Level, type Pool, type SmartReport } from '@/lib/types'
 import { Meter, Spark, Tile } from './parts'
 
 type Worst = Map<string, Level>
@@ -218,6 +218,58 @@ export function SetupTile({ comp, className }: { comp: { zfs: Comp; docker: Comp
         Buka Penyiapan
         <ChevronRight className="size-3.5" aria-hidden />
       </a>
+    </Tile>
+  )
+}
+
+/* Filesystem disk biasa (ext4, xfs, …). Di server tanpa ZFS ubin ini
+   menggantikan Pool; dengan ZFS ia tetap ada, karena root yang penuh
+   menghentikan apt, journald, dan Docker sekaligus. */
+export function FsTile({ list, worst, className }: { list: Filesystem[]; worst: Worst; className?: string }) {
+  return (
+    <Tile
+      title="Filesystem"
+      className={className}
+      aside={
+        <a href="admin.html#folder" className="inline-flex items-center gap-0.5 hover:text-foreground">
+          Folder <ChevronRight className="size-3.5" aria-hidden />
+        </a>
+      }
+    >
+      {!list.length ? (
+        <p className="px-4 py-4 text-sm text-muted-foreground">Tidak ada filesystem disk terbaca.</p>
+      ) : (
+        <ul className="divide-y">
+          {list.map((f) => {
+            const used = fsPct(f)
+            const lv = used >= 95 ? 'crit' : used >= 85 ? 'warn' : 'ok'
+            return (
+              <li key={f.mount} className="px-4 py-2 sm:py-3">
+                <div className="flex items-center gap-2">
+                  {dot(worst, f.mount)}
+                  <span className="min-w-0 truncate font-mono text-sm font-semibold">{f.mount}</span>
+                  <Badge variant="outline" className="max-sm:hidden">
+                    {f.type}
+                  </Badge>
+                  <div className="min-w-8 flex-1 sm:hidden [&>div]:mt-0">
+                    <Meter value={used} level={lv} identity={f.mount} />
+                  </div>
+                  <span className="ml-auto text-lg font-semibold tabular-nums">
+                    {used}
+                    <span className="text-xs font-normal text-muted-foreground"> %</span>
+                  </span>
+                </div>
+                <div className="max-sm:hidden">
+                  <Meter value={used} level={lv} identity={f.mount} />
+                </div>
+                <p className="mt-1.5 truncate text-xs text-muted-foreground max-sm:hidden">
+                  {bytes(f.used)} / {bytes(f.size)} · sisa {bytes(f.avail)} · {f.device}
+                </p>
+              </li>
+            )
+          })}
+        </ul>
+      )}
     </Tile>
   )
 }

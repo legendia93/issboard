@@ -12,7 +12,7 @@ import { KpiTiles, StatusFab, StatusTile, SystemInfo } from './host'
 import { SparkCtx } from './parts'
 import { collectLive } from './spark'
 import { BackupTile, DbTile } from './db'
-import { DiskTile, PoolTile, SetupTile } from './storage'
+import { DiskTile, FsTile, PoolTile, SetupTile } from './storage'
 
 const REFRESH_MS = 15000
 // Riwayat ditulis agent tiap menit; menariknya lebih sering hanya membaca berkas yang sama.
@@ -109,6 +109,8 @@ export function Dashboard({ embedded }: { embedded?: boolean } = {}) {
     </Button>
   )
 
+  const zfsOn = !d?.components || d.components.zfs === 'on'
+
   return (
     <SparkCtx.Provider value={{ hist, range }}>
       {embedded ? (
@@ -151,20 +153,25 @@ export function Dashboard({ embedded }: { embedded?: boolean } = {}) {
 
           {d ? (
             <>
-              {/* ZFS belum terpasang = ubin Penyiapan di tempat Pool; tidak dipakai = tanpa ubin. */}
-              {!d.components || d.components.zfs === 'on' ? (
+              {/* Tanpa ZFS, Filesystem mengambil tempat Pool. Komponen yang belum
+                  terpasang = ubin Penyiapan (bukan error). */}
+              {zfsOn ? (
                 <PoolTile pools={d.pools || []} ds={d.datasets || []} dsIssues={dsIssues} worst={worst} className="lg:col-span-2" />
-              ) : d.components.zfs === 'missing' || d.components.docker === 'missing' ? (
+              ) : (
+                <FsTile list={d.filesystems || []} worst={worst} className="lg:col-span-2" />
+              )}
+              <DiskTile smart={d.smart} worst={worst} hot={hot} className="lg:col-span-2" />
+              {d.components?.zfs === 'missing' || d.components?.docker === 'missing' ? (
                 <SetupTile comp={d.components} className="lg:col-span-2" />
               ) : null}
-              <DiskTile smart={d.smart} worst={worst} hot={hot} className="lg:col-span-2" />
-              {d.components?.zfs === 'on' && d.components.docker === 'missing' ? <SetupTile comp={d.components} className="lg:col-span-2" /> : null}
               {d.db?.present ? (
                 <>
                   <DbTile db={d.db} worst={worst} className="lg:col-span-2" />
                   {d.db.backup.off ? null : <BackupTile db={d.db} findings={coverNotes} className="lg:col-span-2" />}
                 </>
               ) : null}
+              {/* Dengan ZFS, Filesystem paling akhir: pasangan Database/Backup tidak terpecah. */}
+              {zfsOn ? <FsTile list={d.filesystems || []} worst={worst} className="lg:col-span-2" /> : null}
             </>
           ) : (
             <>
