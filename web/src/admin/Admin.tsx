@@ -1,4 +1,4 @@
-import { ArrowLeftRight, BrickWall, Box, Languages, CalendarClock, Clock, FileCode, KeyRound, Network, Package, Ship, Camera, Container, Database, DatabaseBackup, Eraser, HardDrive, History, Layers, LayoutDashboard, MemoryStick, Power, Settings, Wrench } from 'lucide-react'
+import { ArrowLeftRight, BrickWall, Box, Languages, ListChecks, CalendarClock, Clock, FileCode, KeyRound, Network, Package, Ship, Camera, Container, Database, DatabaseBackup, Eraser, HardDrive, History, Layers, LayoutDashboard, MemoryStick, Power, Settings, Wrench } from 'lucide-react'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { AppHeader } from '@/components/AppHeader'
 import { PageSkeleton } from '@/components/Skeleton'
@@ -14,6 +14,7 @@ import { AdminCtx, type HistoryItem, makeAct, useConfirm, useSudo, useToasts } f
 import { SecApt } from './sec-apt'
 import { CheckpointBanner, SecFirewall, SecIdentity, SecNetwork, SecSSH } from './sec-net'
 import { SecLocale, SecSwap } from './sec-base'
+import { SecSetup } from './sec-setup'
 import { SecDockerSetup, SecStacks } from './sec-docker'
 import { SecDatasets } from './sec-dataset'
 import { SecDB } from './sec-db'
@@ -38,6 +39,7 @@ const REFRESH_MS = 15000
 const SECTIONS = [
   // Pintu masuk kelola: gambaran yang sama dengan dashboard, tanpa pindah halaman.
   { id: 'dashboard', title: 'Dashboard', icon: LayoutDashboard, group: 'Ringkasan', Sec: SecDashboard },
+  { id: 'penyiapan', title: 'Penyiapan', icon: ListChecks, group: 'Ringkasan', Sec: SecSetup },
   { id: 'docker', title: 'Siapkan Docker', icon: Ship, group: 'Docker', Sec: SecDockerSetup },
   { id: 'container', title: 'Container', icon: Container, group: 'Docker', Sec: SecContainers },
   { id: 'stack', title: 'Stack', icon: FileCode, group: 'Docker', Sec: SecStacks },
@@ -65,6 +67,22 @@ const SECTIONS = [
 ] as const
 
 type SecId = (typeof SECTIONS)[number]['id']
+
+/* Menu yang tidak berarti tanpa komponennya. Belum terpasang: hanya
+   "Siapkan …" yang tersisa. Tidak dipakai: seluruh kelompoknya hilang. */
+const NEEDS: Record<'zfs' | 'docker', SecId[]> = {
+  zfs: ['pool', 'dataset', 'zvol', 'sanoid', 'arc'],
+  docker: ['container', 'stack', 'db'],
+}
+function hiddenSections(c?: Status['components']): Set<string> {
+  const h = new Set<string>()
+  for (const k of ['zfs', 'docker'] as const) {
+    if (!c || c[k] === 'on') continue
+    NEEDS[k].forEach((id) => h.add(id))
+    if (c[k] === 'off') h.add(k)
+  }
+  return h
+}
 
 function useHash(): SecId {
   const read = () => {
@@ -178,6 +196,7 @@ export function Admin() {
   const updated = err ? `Gagal memuat: ${err}` : status ? `Diperbarui ${relTime(status.collected_at)}` : 'Memuat…'
   const Sec = SECTIONS.find((x) => x.id === cur)!.Sec
   const badges = useMemo(() => countBySection(status?.findings || []), [status])
+  const hidden = useMemo(() => hiddenSections(status?.components), [status])
 
   return (
     <AdminCtx.Provider value={ctx}>
@@ -203,7 +222,7 @@ export function Admin() {
         </>
       ) : (
         <AdminShell
-          items={SECTIONS as unknown as NavItem[]}
+          items={SECTIONS.filter((x) => !hidden.has(x.id)) as unknown as NavItem[]}
           cur={cur}
           badges={badges}
           user={session.user}

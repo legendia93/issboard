@@ -3,8 +3,8 @@
 **Status: 🟡 rencana disetujui 12 Desember 2026 (K1–K4 sesuai usul, lihat
 bawah); 10E langkah 1–2 terbit sebagai `v0.10.0`, `get.sh` belum diuji
 di VM bersih. 10B sebagian besar jadi (lihat "10B dikerjakan"), dengan
-mode sudo dan model job dari 10.0. 10A, 10C, dan 10D ditulis (lihat "10A
-dikerjakan", "10C dikerjakan", "10D dikerjakan"), belum dipasang di host.** Ditulis dari
+mode sudo dan model job dari 10.0. 10A, 10C, 10D, dan layar Penyiapan
+ditulis (lihat bagian "… dikerjakan"), belum dipasang di host.** Ditulis dari
 arahan pemilik server hari itu:
 
 1. Menu **disk**: buat, ubah, hapus zpool & zvol — supaya issboard bisa dipakai
@@ -546,6 +546,34 @@ Belum diuji di host atau VM. Yang perlu dibuktikan: `ifdown`/`ifup` lewat
 job tanpa memutus sesi lebih dari sesaat, timer revert yang benar-benar
 mengembalikan IP lama saat alamat baru tak terjangkau, `sshd -T` di dalam
 sandbox, dan nftables yang tetap aktif setelah reboot.
+
+## Layar Penyiapan dikerjakan (12 Desember 2026)
+
+**ZFS dan Docker yang tidak ada bukan lagi error.** Tiap komponen punya
+tiga keadaan, dihitung collector (jadi dashboard dan notifikasi agent
+sepakat):
+
+| Keadaan | Artinya | Akibat |
+|---|---|---|
+| `on` | terpasang (ZFS: `/dev/zfs` atau `zpool`; Docker: socket atau `dockerd`) | dibaca seperti biasa; rusak = error |
+| `missing` | belum terpasang | tidak dibaca, tidak ada error; menu tinggal "Siapkan …"; dashboard menampilkan ubin Penyiapan |
+| `off` | `use_zfs: off` / `use_docker: off` | tidak dibaca; seluruh menunya hilang |
+
+Docker yang `dockerd`-nya ada tapi socket-nya hilang tetap `on`, jadi
+tetap error: itu Docker yang mati, bukan yang tidak dipakai. Cache DB
+(container Postgres) hanya dibaca bila Docker `on`. Podman lewat
+`docker_socket` terhitung `on` karena socket-nya ada.
+
+**Kelola → Penyiapan**: daftar centang ZFS, pool, Docker, jam (NTP), IP
+statis, SSH hanya kunci, firewall, swap, locale. Tiap butir punya tombol ke
+bagiannya dan **Lewati** (ZFS/Docker: **Tidak dipakai**). Yang beres dan
+yang dilewati dilipat di bawah, yang dilewati bisa dikembalikan. Pilihan
+disimpan di `settings.conf` (`use_zfs`, `use_docker`, `setup_skip`) lewat
+endpoint pengaturan yang sudah ada. Melewati butir tidak mengubah apa pun
+di server.
+
+Belum: pengguna admin + sudo dan TOTP sebagai butir Penyiapan (keduanya
+belum ada fiturnya), dan Podman (keputusan 12 Desember: menyusul).
 
 ## Urutan
 

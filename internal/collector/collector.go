@@ -25,8 +25,9 @@ type Snapshot struct {
 	SnapPolicy SnapPolicySet `json:"snap_policy"`
 	Smart      SmartReport   `json:"smart"`
 	// DB: container Postgres & backup (9C), dari cache issboard-db.timer.
-	DB     DBReport `json:"db"`
-	Errors []string `json:"errors,omitempty"`
+	DB         DBReport   `json:"db"`
+	Components Components `json:"components"`
+	Errors     []string   `json:"errors,omitempty"`
 }
 
 // Cache menyimpan hasil per-bagian dengan TTL masing-masing. Interval berbeda
@@ -114,6 +115,9 @@ type Options struct {
 	SnapPolicyFile string
 	// SnapExempt: dataset yang sengaja tidak perlu tercakup kebijakan.
 	SnapExempt []string
+	// NoZFS / NoDocker: sengaja tidak dipakai (use_zfs/use_docker: off).
+	NoZFS    bool
+	NoDocker bool
 }
 
 // Collect mengembalikan snapshot, memakai cache di mana masih segar.
@@ -145,26 +149,32 @@ func (c *Cache) Collect(ctx context.Context, o Options) Snapshot {
 	}
 	s.System = c.system.val
 
-	if !c.pools.fresh() {
-		c.pools.set(CollectPools(ctx, o.Pools))
-	}
-	s.Pools = c.pools.val
-	note(c.pools.err)
+	s.Components = detectComponents(o)
 
-	if !c.datasets.fresh() {
-		ds, pol, err := CollectDatasets(ctx, o)
-		c.datasets.set(ds, err)
-		c.snapPolicy = pol
-	}
-	s.Datasets = c.datasets.val
-	s.SnapPolicy = c.snapPolicy
-	note(c.datasets.err)
+	if s.Components.ZFS == CompOn {
+		if !c.pools.fresh() {
+			c.pools.set(CollectPools(ctx, o.Pools))
+		}
+		s.Pools = c.pools.val
+		note(c.pools.err)
 
-	if !c.containers.fresh() {
-		c.containers.set(CollectContainers(ctx, o.DockerSocket))
+		if !c.datasets.fresh() {
+			ds, pol, err := CollectDatasets(ctx, o)
+			c.datasets.set(ds, err)
+			c.snapPolicy = pol
+		}
+		s.Datasets = c.datasets.val
+		s.SnapPolicy = c.snapPolicy
+		note(c.datasets.err)
 	}
-	s.Containers = c.containers.val
-	note(c.containers.err)
+
+	if s.Components.Docker == CompOn {
+		if !c.containers.fresh() {
+			c.containers.set(CollectContainers(ctx, o.DockerSocket))
+		}
+		s.Containers = c.containers.val
+		note(c.containers.err)
+	}
 
 	if !c.smart.fresh() {
 		c.smart.set(ReadSmartCache(o.SmartCache))
@@ -172,11 +182,14 @@ func (c *Cache) Collect(ctx context.Context, o Options) Snapshot {
 	s.Smart = c.smart.val
 	note(c.smart.err)
 
-	if !c.db.fresh() {
-		c.db.set(ReadDBCache(o.DBCache))
+	// Cache DB ditulis lewat Docker: tanpa Docker, isinya tidak berarti.
+	if s.Components.Docker == CompOn {
+		if !c.db.fresh() {
+			c.db.set(ReadDBCache(o.DBCache))
+		}
+		s.DB = c.db.val
+		note(c.db.err)
 	}
-	s.DB = c.db.val
-	note(c.db.err)
 
 	s.Errors = errs
 	return s

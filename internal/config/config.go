@@ -94,6 +94,14 @@ type Config struct {
 	// (backup restic, rclone, dump postgres) hanya sesaat.
 	CleanKeep []string
 
+	// UseZFS / UseDocker: "auto" (bawaan) = dipakai kalau terpasang, belum
+	// terpasang bukan error; "off" = sengaja tidak dipakai — tidak diperiksa,
+	// menunya disembunyikan. Diatur dari layar Penyiapan.
+	UseZFS    string
+	UseDocker string
+	// SetupSkip: butir layar Penyiapan yang sengaja dilewati (net, ssh, …).
+	SetupSkip []string
+
 	// SettingsPath: berkas timpaan halaman kelola. Kosong = SettingsFile.
 	SettingsPath string
 
@@ -118,6 +126,8 @@ func Default() Config {
 		SmartCache:   "/var/cache/issboard/smart.json",
 		DBCache:      "/var/cache/issboard/db.json",
 		DockerSocket: "/var/run/docker.sock",
+		UseZFS:       "auto",
+		UseDocker:    "auto",
 
 		SnapPolicyFile: "/etc/sanoid/sanoid.conf",
 
@@ -211,6 +221,12 @@ func (c *Config) apply(key, val string) bool {
 		c.DBCache = val
 	case "docker_socket":
 		c.DockerSocket = val
+	case "use_zfs":
+		c.UseZFS = val
+	case "use_docker":
+		c.UseDocker = val
+	case "setup_skip":
+		c.SetupSkip = splitList(val)
 	case "snapshot_policy":
 		c.SnapPolicyFile = val
 	case "snapshot_exempt":

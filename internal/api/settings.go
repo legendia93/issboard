@@ -57,6 +57,9 @@ func (s *Server) handleSettings(w http.ResponseWriter, r *http.Request) {
 		"snapshot_exempt":  strings.Join(c.SnapExempt, ", "),
 		"pools":            strings.Join(c.Pools, ", "),
 		"clean_keep":       strings.Join(c.CleanKeep, ", "),
+		"use_zfs":          c.UseZFS,
+		"use_docker":       c.UseDocker,
+		"setup_skip":       strings.Join(c.SetupSkip, ", "),
 	}
 	resp := settingsResponse{Demo: c.Demo}
 	for _, k := range ops.SettingsKeys() {

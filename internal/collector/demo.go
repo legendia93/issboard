@@ -36,6 +36,7 @@ func DemoSnapshot() Snapshot {
 	const kib = int64(1) << 10
 
 	return Snapshot{
+		Components:  Components{ZFS: CompOn, Docker: CompOn},
 		CollectedAt: now,
 		System: System{
 			Distro:    "Demo Linux 13 (contoh)",

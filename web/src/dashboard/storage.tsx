@@ -2,7 +2,7 @@ import { ChevronRight } from 'lucide-react'
 import { Badge } from '@/components/ui/badge'
 import { StatusDot } from '@/components/StatusDot'
 import { bytes, cn, pct, relTime, scrubText } from '@/lib/format'
-import type { Dataset, Level, Pool, SmartReport } from '@/lib/types'
+import type { Comp, Dataset, Level, Pool, SmartReport } from '@/lib/types'
 import { Meter, Spark, Tile } from './parts'
 
 type Worst = Map<string, Level>
@@ -194,6 +194,30 @@ export function DiskTile({ smart, worst, hot, className }: { smart?: SmartReport
           </tbody>
         </table>
       )}
+    </Tile>
+  )
+}
+
+/* Server yang belum selesai disiapkan: bukan error, tapi undangan ke layar
+   Penyiapan di Kelola. Hanya komponen yang "missing" — yang sengaja tidak
+   dipakai tidak disebut lagi. */
+export function SetupTile({ comp, className }: { comp: { zfs: Comp; docker: Comp }; className?: string }) {
+  const rows = [
+    comp.zfs === 'missing' ? 'ZFS belum terpasang' : '',
+    comp.docker === 'missing' ? 'Docker belum terpasang' : '',
+  ].filter(Boolean)
+  return (
+    <Tile title="Penyiapan" className={className} bodyClassName="grid content-start gap-3 p-4">
+      <p className="text-sm text-muted-foreground">Server ini belum selesai disiapkan. Ini bukan error.</p>
+      <ul className="grid gap-1 text-sm">
+        {rows.map((r) => (
+          <li key={r}>☐ {r}</li>
+        ))}
+      </ul>
+      <a href="admin.html#penyiapan" className="inline-flex items-center gap-1 self-start text-sm font-medium hover:underline">
+        Buka Penyiapan
+        <ChevronRight className="size-3.5" aria-hidden />
+      </a>
     </Tile>
   )
 }

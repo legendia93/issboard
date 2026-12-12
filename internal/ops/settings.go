@@ -231,6 +231,23 @@ var settingsKeys = map[string]func(string) error{
 	"snapshot_exempt": listOf(func(p string) bool { return patternRe.MatchString(p) && !strings.Contains(p, "..") }),
 	"pools":           listOf(poolRe.MatchString),
 	"clean_keep":      listOf(func(p string) bool { return imagePatRe.MatchString(p) && !strings.Contains(p, "..") }),
+	"use_zfs":         oneOf("auto", "off"),
+	"use_docker":      oneOf("auto", "off"),
+	"setup_skip":      listOf(func(p string) bool { return contains(SetupItems, p) }),
+}
+
+// SetupItems: butir layar Penyiapan yang boleh dilewati. ZFS dan Docker
+// tidak di sini — keduanya lewat use_zfs/use_docker, yang juga mematikan
+// pemeriksaannya.
+var SetupItems = []string{"pool", "ntp", "net", "ssh", "firewall", "swap", "locale"}
+
+func oneOf(vals ...string) func(string) error {
+	return func(v string) error {
+		if !contains(vals, v) {
+			return fmt.Errorf("%q harus salah satu dari %s", v, strings.Join(vals, ", "))
+		}
+		return nil
+	}
 }
 
 func durationIn(lo, hi time.Duration) func(string) error {
@@ -313,7 +330,7 @@ func (e *Executor) settingsSet(changes map[string]string) (string, error) {
 		}
 	}
 	for k, v := range changes {
-		if k == "snapshot_exempt" || k == "pools" || k == "clean_keep" {
+		if k == "snapshot_exempt" || k == "pools" || k == "clean_keep" || k == "setup_skip" {
 			v = normList(v)
 		}
 		if v == "" {

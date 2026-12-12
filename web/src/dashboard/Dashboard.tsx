@@ -12,7 +12,7 @@ import { KpiTiles, StatusFab, StatusTile, SystemInfo } from './host'
 import { SparkCtx } from './parts'
 import { collectLive } from './spark'
 import { BackupTile, DbTile } from './db'
-import { DiskTile, PoolTile } from './storage'
+import { DiskTile, PoolTile, SetupTile } from './storage'
 
 const REFRESH_MS = 15000
 // Riwayat ditulis agent tiap menit; menariknya lebih sering hanya membaca berkas yang sama.
@@ -141,7 +141,7 @@ export function Dashboard({ embedded }: { embedded?: boolean } = {}) {
 
           <div className="grid grid-cols-3 gap-2 sm:gap-4 md:col-span-2 lg:col-span-3 lg:col-start-1 lg:row-start-1">
             {d ? (
-              <KpiTiles h={d.host} sys={d.system} cs={d.containers || []} ctrIssues={ctrIssues} />
+              <KpiTiles h={d.host} sys={d.system} cs={d.containers || []} ctrIssues={ctrIssues} comp={d.components} />
             ) : (
               Array.from({ length: 6 }, (_, i) => <Skeleton key={i} className="h-16 sm:h-36" />)
             )}
@@ -151,8 +151,14 @@ export function Dashboard({ embedded }: { embedded?: boolean } = {}) {
 
           {d ? (
             <>
-              <PoolTile pools={d.pools || []} ds={d.datasets || []} dsIssues={dsIssues} worst={worst} className="lg:col-span-2" />
+              {/* ZFS belum terpasang = ubin Penyiapan di tempat Pool; tidak dipakai = tanpa ubin. */}
+              {!d.components || d.components.zfs === 'on' ? (
+                <PoolTile pools={d.pools || []} ds={d.datasets || []} dsIssues={dsIssues} worst={worst} className="lg:col-span-2" />
+              ) : d.components.zfs === 'missing' || d.components.docker === 'missing' ? (
+                <SetupTile comp={d.components} className="lg:col-span-2" />
+              ) : null}
               <DiskTile smart={d.smart} worst={worst} hot={hot} className="lg:col-span-2" />
+              {d.components?.zfs === 'on' && d.components.docker === 'missing' ? <SetupTile comp={d.components} className="lg:col-span-2" /> : null}
               {d.db?.present ? (
                 <>
                   <DbTile db={d.db} worst={worst} className="lg:col-span-2" />

@@ -181,6 +181,8 @@ export interface DBReport {
   }
 }
 
+export type Comp = 'on' | 'missing' | 'off'
+
 export interface Status {
   collected_at: string
   demo?: boolean
@@ -192,6 +194,8 @@ export interface Status {
   snap_policy?: SnapPolicySet
   smart?: SmartReport
   db?: DBReport
+  /** on = terpasang, missing = belum dipasang (bukan error), off = sengaja tidak dipakai. */
+  components?: { zfs: Comp; docker: Comp }
   errors?: string[]
   findings?: Finding[]
   verdict?: { level: Level; warn: number; crit: number }

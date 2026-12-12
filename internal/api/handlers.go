@@ -226,6 +226,8 @@ func (s *Server) handleStatus(w http.ResponseWriter, r *http.Request) {
 			Pools:          s.conf().Pools,
 			SnapPolicyFile: s.conf().SnapPolicyFile,
 			SnapExempt:     s.conf().SnapExempt,
+			NoZFS:          s.conf().UseZFS == "off",
+			NoDocker:       s.conf().UseDocker == "off",
 		})
 	}
 

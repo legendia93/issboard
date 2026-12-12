@@ -30,6 +30,12 @@ smart_cache: /var/cache/issboard/smart.json
 # Podman: /run/podman/podman.sock — API-nya kompatibel, tapi BELUM DIUJI.
 docker_socket: /var/run/docker.sock
 
+# ZFS dan Docker yang belum terpasang BUKAN error: dashboard menawarkan
+# layar Penyiapan. "off" = sengaja tidak dipakai — tidak diperiksa, menunya
+# disembunyikan. Biasanya diatur dari Kelola → Penyiapan, bukan di sini.
+# use_zfs: auto
+# use_docker: auto
+
 # Data palsu, sistem tidak disentuh sama sekali. Berguna untuk mencoba
 # tampilan, dan untuk screenshot/rekaman layar yang aman dibagikan —
 # halaman sebenarnya menampilkan hostname, alamat IP, dan nama pool.

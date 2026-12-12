@@ -217,6 +217,8 @@ func collect(ctx context.Context, cfg config.Config) collector.Snapshot {
 		Pools:          cfg.Pools,
 		SnapPolicyFile: cfg.SnapPolicyFile,
 		SnapExempt:     cfg.SnapExempt,
+		NoZFS:          cfg.UseZFS == "off",
+		NoDocker:       cfg.UseDocker == "off",
 	})
 }
 

@@ -2,7 +2,7 @@ import { ChevronDown, ChevronRight, X } from 'lucide-react'
 import { useEffect, useRef, useState } from 'react'
 import { bytes, cn, pct } from '@/lib/format'
 import { RANK, sectionOf } from '@/lib/sections'
-import type { Container, Finding, Host, Level, Status, System } from '@/lib/types'
+import type { Comp, Container, Finding, Host, Level, Status, System } from '@/lib/types'
 import { BigStat, Meter, Spark } from './parts'
 import type { SparkSpec } from './spark'
 
@@ -283,7 +283,19 @@ function Kpi({ label, value, unit, unitClass, sub, meter, spark, level, open, se
   )
 }
 
-export function KpiTiles({ h, sys, cs, ctrIssues }: { h?: Host; sys?: System; cs: Container[]; ctrIssues: number }) {
+export function KpiTiles({
+  h,
+  sys,
+  cs,
+  ctrIssues,
+  comp,
+}: {
+  h?: Host
+  sys?: System
+  cs: Container[]
+  ctrIssues: number
+  comp?: { zfs: Comp; docker: Comp }
+}) {
   const [open, setOpen] = useState('')
   if (!h) return null
   const memUsed = h.mem_total_bytes - h.mem_available_bytes
@@ -324,7 +336,7 @@ export function KpiTiles({ h, sys, cs, ctrIssues }: { h?: Host; sys?: System; cs
         {...m}
         label="ARC ZFS"
         value={bytes(h.arc_size_bytes)}
-        sub={`${arcPct}% dari batas · hit ${h.arc_hit_ratio.toFixed(1)}%`}
+        sub={comp && comp.zfs !== 'on' ? compText(comp.zfs, 'ZFS') : `${arcPct}% dari batas · hit ${h.arc_hit_ratio.toFixed(1)}%`}
         meter={{ value: arcPct, level: 'ok', identity: 'arc' }}
         spark={{ k: 'arc' }}
       />
@@ -354,7 +366,15 @@ export function KpiTiles({ h, sys, cs, ctrIssues }: { h?: Host; sys?: System; cs
         value={cs.length ? `${running}/${cs.length}` : '—'}
         unit={cs.length ? 'jalan' : undefined}
         level={ctrIssues ? 'warn' : undefined}
-        sub={!cs.length ? 'Socket Docker tidak terjangkau?' : stopped ? `${stopped} berhenti` : 'semua jalan'}
+        sub={
+          comp && comp.docker !== 'on'
+            ? compText(comp.docker, 'Docker')
+            : !cs.length
+              ? 'Socket Docker tidak terjangkau?'
+              : stopped
+                ? `${stopped} berhenti`
+                : 'semua jalan'
+        }
         unitClass="max-sm:hidden"
       >
         <a
@@ -455,4 +475,8 @@ export function SystemInfo({ sys, h }: { sys?: System; h?: Host }) {
       </div>
     </details>
   )
+}
+
+function compText(c: Comp, name: string) {
+  return c === 'off' ? `${name} tidak dipakai` : `${name} belum terpasang`
 }
