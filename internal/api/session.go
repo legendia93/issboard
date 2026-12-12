@@ -228,6 +228,10 @@ func auditTarget(path string, body []byte) string {
 	return strings.Join(parts, " ")
 }
 
+// bodyLimits: aksi yang badannya memang lebih dari 4 KiB. stack.save membawa
+// compose.yaml (64 KiB) + .env (16 KiB), yang membesar saat di-escape JSON.
+var bodyLimits = map[string]int64{"stack.save": 256 << 10}
+
 // mutate adalah SATU-SATUNYA jalan menuju aksi. Urutannya: asal → sesi →
 // CSRF → audit "mulai" → aksi → audit "hasil". Tidak ada handler aksi yang
 // didaftarkan tanpa lewat sini, dan test menguncinya.
@@ -249,7 +253,11 @@ func (s *Server) mutate(action string, h func(r *http.Request, actor string) (st
 		// Badan permintaan dibaca sekali di sini supaya target yang dikirim
 		// lewat JSON (dataset, snapshot, disk) ikut tercatat di audit "mulai",
 		// lalu dipasang kembali untuk handler-nya.
-		body, err := io.ReadAll(http.MaxBytesReader(w, r.Body, 4096))
+		limit := int64(4096)
+		if l, ok := bodyLimits[action]; ok {
+			limit = l
+		}
+		body, err := io.ReadAll(http.MaxBytesReader(w, r.Body, limit))
 		if err != nil {
 			writeJSON(w, http.StatusRequestEntityTooLarge, map[string]any{"ok": false, "error": "permintaan terlalu besar"})
 			return

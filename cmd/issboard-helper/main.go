@@ -34,9 +34,20 @@ func main() {
 	if len(os.Args) >= 3 && os.Args[1] == "job" {
 		os.Exit(ops.RunJob(os.Args[2], os.Args[3:]...))
 	}
+	// `issboard-helper stack-install <nama> <pool|->` (fase 10C): dinyalakan
+	// helper lewat systemd-run --pipe di namespace host, untuk memindahkan
+	// berkas stack dari staging ke folder/dataset-nya.
+	if len(os.Args) == 4 && os.Args[1] == "stack-install" {
+		if err := ops.StackInstall(os.Args[2], os.Args[3]); err != nil {
+			log.Printf("stack-install: %v", err)
+			os.Exit(1)
+		}
+		os.Exit(0)
+	}
 
-	// Permintaan sah tidak pernah lebih dari beberapa ratus byte.
-	line, err := bufio.NewReader(io.LimitReader(os.Stdin, 4096)).ReadBytes('\n')
+	// Permintaan biasa beberapa ratus byte; stack.save membawa isi
+	// compose.yaml + .env (maks 80 KiB, bisa dua kali lipat setelah di-escape JSON).
+	line, err := bufio.NewReader(io.LimitReader(os.Stdin, 256<<10)).ReadBytes('\n')
 	if err != nil && len(line) == 0 {
 		log.Printf("issboard-helper: tidak ada permintaan: %v", err)
 		os.Exit(1)

@@ -29,7 +29,7 @@ interface Ctx {
   busy: Set<string>
   history: HistoryItem[]
   /** Satu jalan untuk semua aksi: konfirmasi → POST ber-CSRF → catat → segarkan. */
-  act: (key: string, path: string, body: unknown, confirm?: ConfirmOpts) => Promise<boolean>
+  act: (key: string, path: string, body: unknown, confirm?: ConfirmOpts, onOut?: (out: string) => void) => Promise<boolean>
   note: (ok: boolean, key: string, text: string) => void
   /** Alasan tombol aksi mati; '' = boleh. root = lewat helper. */
   why: (root?: boolean) => string
@@ -304,7 +304,9 @@ export function makeAct(
   after: (status: number) => Promise<void>,
   askSudo: () => Promise<boolean>,
 ) {
-  return async (key: string, path: string, body: unknown, confirm?: ConfirmOpts) => {
+  /* onOut: keluaran diserahkan ke pemanggil dan TIDAK ditampilkan di toast
+     maupun riwayat — untuk isi rahasia seperti .env stack. */
+  return async (key: string, path: string, body: unknown, confirm?: ConfirmOpts, onOut?: (out: string) => void) => {
     if (busy.has(key)) return false
     if (confirm && !(await ask(confirm))) return false
     setBusy((b) => new Set(b).add(key))
@@ -320,7 +322,10 @@ export function makeAct(
       status = r.status
       const out = (r.output || '').trim()
       ok = r.ok
-      note(ok, key, ok ? out || 'Selesai.' : `${r.error}${out ? ' — ' + out : ''}`)
+      if (ok && onOut) {
+        onOut(r.output || '')
+        note(ok, key, 'Selesai.')
+      } else note(ok, key, ok ? out || 'Selesai.' : `${r.error}${out ? ' — ' + out : ''}`)
     } catch (e) {
       note(false, key, (e as Error).message)
     } finally {

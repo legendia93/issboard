@@ -197,6 +197,23 @@ func (e *Executor) handle(ctx context.Context, req Request) (string, error) {
 		}
 		return e.startJob(ctx, "zfs-install")
 
+	case DockerStatus:
+		return e.dockerStatus(ctx)
+	case DockerInstall:
+		return e.dockerInstall(ctx, req)
+	case StackList:
+		return e.stackList(ctx)
+	case StackGet:
+		return e.stackGet(ctx, req.Target)
+	case StackEnv:
+		return e.stackEnv(ctx, req.Target)
+	case StackSave:
+		return e.stackSave(ctx, req)
+	case StackOp:
+		return e.stackOp(ctx, req.Target, req.Name)
+	case StackLogs:
+		return e.stackLogs(ctx, req.Target, req.Value)
+
 	case AptStatus:
 		return e.aptStatus(ctx)
 	case AptSearch:

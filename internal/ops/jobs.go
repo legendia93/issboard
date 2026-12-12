@@ -28,6 +28,10 @@ func RunJob(name string, args ...string) int {
 		err = runBackupJob(name)
 	case AptJob:
 		err = runAptJob(args)
+	case StackJob:
+		err = runStackJob(args)
+	case DockerJob:
+		err = runDockerJob(args)
 	}
 	if err != nil {
 		fmt.Printf("\n✗ GAGAL: %v\n", err)

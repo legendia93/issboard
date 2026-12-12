@@ -1,4 +1,4 @@
-import { Box, CalendarClock, Package, Camera, Container, Database, DatabaseBackup, Eraser, HardDrive, History, Layers, LayoutDashboard, MemoryStick, Power, Settings, Wrench } from 'lucide-react'
+import { Box, CalendarClock, FileCode, Package, Ship, Camera, Container, Database, DatabaseBackup, Eraser, HardDrive, History, Layers, LayoutDashboard, MemoryStick, Power, Settings, Wrench } from 'lucide-react'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { AppHeader } from '@/components/AppHeader'
 import { PageSkeleton } from '@/components/Skeleton'
@@ -12,6 +12,7 @@ import { countBySection } from '@/lib/sections'
 import type { Manage, Session, Status } from '@/lib/types'
 import { AdminCtx, type HistoryItem, makeAct, useConfirm, useSudo, useToasts } from './ctx'
 import { SecApt } from './sec-apt'
+import { SecDockerSetup, SecStacks } from './sec-docker'
 import { SecDatasets } from './sec-dataset'
 import { SecDB } from './sec-db'
 import { SecCleaner } from './sec-clean'
@@ -35,7 +36,9 @@ const REFRESH_MS = 15000
 const SECTIONS = [
   // Pintu masuk kelola: gambaran yang sama dengan dashboard, tanpa pindah halaman.
   { id: 'dashboard', title: 'Dashboard', icon: LayoutDashboard, group: 'Ringkasan', Sec: SecDashboard },
+  { id: 'docker', title: 'Siapkan Docker', icon: Ship, group: 'Docker', Sec: SecDockerSetup },
   { id: 'container', title: 'Container', icon: Container, group: 'Docker', Sec: SecContainers },
+  { id: 'stack', title: 'Stack', icon: FileCode, group: 'Docker', Sec: SecStacks },
   { id: 'db', title: 'Database & backup', icon: DatabaseBackup, group: 'Docker', Sec: SecDB },
   { id: 'zfs', title: 'Siapkan ZFS', icon: Wrench, group: 'ZFS & disk', Sec: SecZfsSetup },
   { id: 'pool', title: 'Pool & scrub', icon: Database, group: 'ZFS & disk', Sec: SecPools },

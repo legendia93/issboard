@@ -15,7 +15,10 @@
 # (/etc/issboard/backup.env + db.env, timer issboard-backup, job backup);
 # fase 10A: APT — simulasi (apt-get -s) di sini, sedangkan update/upgrade/
 # pasang/hapus paket, komponen repo Debian, dan unattended-upgrades jalan
-# sebagai job issboard-job-apt (systemd-run, di luar sandbox ini).
+# sebagai job issboard-job-apt (systemd-run, di luar sandbox ini); fase 10C:
+# pasang Docker (job), stack compose — `docker compose config/logs` di sini,
+# berkas stack ditulis `issboard-helper stack-install` lewat systemd-run, dan
+# up/pull/down/restart sebagai job issboard-job-stack.
 # Tiap target dicocokkan dengan daftar dari sistem sebelum apa pun dijalankan.
 #
 # ⚠️ Unit ini punya mount namespace sendiri (ProtectSystem). Karena itu

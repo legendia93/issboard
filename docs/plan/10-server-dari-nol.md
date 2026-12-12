@@ -3,8 +3,8 @@
 **Status: 🟡 rencana disetujui 12 Desember 2026 (K1–K4 sesuai usul, lihat
 bawah); 10E langkah 1–2 terbit sebagai `v0.10.0`, `get.sh` belum diuji
 di VM bersih. 10B sebagian besar jadi (lihat "10B dikerjakan"), dengan
-mode sudo dan model job dari 10.0. 10A ditulis (lihat "10A dikerjakan"),
-belum dipasang di host.** Ditulis dari
+mode sudo dan model job dari 10.0. 10A dan 10C ditulis (lihat "10A
+dikerjakan", "10C dikerjakan"), belum dipasang di host.** Ditulis dari
 arahan pemilik server hari itu:
 
 1. Menu **disk**: buat, ubah, hapus zpool & zvol — supaya issboard bisa dipakai
@@ -412,6 +412,65 @@ Belum diuji di host atau VM sungguhan. Yang perlu dibuktikan di sana:
 `apt-get -s` di dalam sandbox helper (/var hanya-baca, `Debug::NoLocking`),
 upgrade yang ikut meng-upgrade issboard sendiri, dan `#clear` di
 apt.conf.d terhadap `50unattended-upgrades` Debian dan Ubuntu.
+
+## 10C dikerjakan (12 Desember 2026)
+
+Dua bagian baru di kelompok **Docker**:
+
+- **Siapkan Docker**, dengan dua langkah:
+  1. **Pasang** (S, job `docker-install`). Pilih sumber: paket distro
+     (bawaan; Debian `docker.io` + `docker-compose`, Ubuntu `docker.io` +
+     `docker-compose-v2`) atau repo resmi Docker (`docker-ce` + plugin).
+     Pilih juga tempat data: `/var/lib/docker` atau dataset `<pool>/docker`.
+     `daemon.json` ditulis **sebelum** paket dipasang (`log-driver: local`,
+     20m × 5, `data-root` bila memilih pool), hanya untuk kunci yang belum
+     ada, dengan cadangan `.issboard-bak`. Untuk repo resmi, kunci yang
+     diunduh dicocokkan dengan sidik jari Docker
+     (`9DC8 5822 9FC7 DD38 854A E2D8 8D81 803C 0EBF CD88`, dihitung sendiri
+     dari paket OpenPGP, tanpa gpg) sebelum ditulis. Di akhir, issboard
+     dimasukkan ke grup docker dan dinyalakan ulang.
+  2. **Periksa**: layanan, compose (plugin/v1), tempat data, log yang
+     dibatasi atau tidak, dan apakah issboard anggota grup docker.
+- **Stack**: daftar dari `/srv/stacks/*` dan dataset `<pool>/stacks/*`.
+  Akarnya **ditemukan helper sendiri** dari sistem, tidak disimpan di
+  config, jadi jalur dari luar tidak pernah dipercaya. Per stack tersedia:
+  Jalankan / Perbarui image / Hapus (S), Restart / Hentikan (B), sunting
+  `compose.yaml` + `.env`, dan log 200 baris. **Stack baru** dibuat sebagai
+  dataset sendiri bila ada pool. Proyek compose dari folder lain tampil
+  sebagai daftar, tapi tidak dikelola.
+
+Cara kerjanya:
+
+- Simpan selalu lewat `docker compose config -q` lebih dulu. Compose yang
+  tidak sah = tidak ada yang berubah. Berkas ditaruh di
+  `/etc/issboard/stacks-staging` (satu-satunya tempat helper boleh
+  menulis), lalu `issboard-helper stack-install` lewat systemd-run
+  memindahkannya ke folder/dataset di namespace host. Compose lama
+  dicadangkan `.issboard-bak`.
+- `.env` (0600) hanya dibaca lewat mode sudo dan tidak pernah masuk toast,
+  riwayat, atau log audit. Menyimpan tanpa membukanya memakai `.env` yang
+  lama (`keep_env`), bukan menghapusnya.
+- **Hapus stack** = `down` tanpa `-v`, lalu berkas compose diganti nama.
+  Folder, volume, dan dataset tetap ada.
+- Satu job stack pada satu waktu (`issboard-job-stack`); pemasangan Docker
+  ikut diperiksa oleh pagar dpkg 10A.
+- Batas badan permintaan `stack.save` 256 KiB (aksi lain tetap 4 KiB);
+  batas baca helper ikut dinaikkan.
+
+**Ikut diperbaiki**: postinst dan `install.sh` membuat grup `docker` bila
+belum ada. `issboard.service` memakai `SupplementaryGroups=docker`, dan
+systemd menolak menyalakan unit yang grupnya tidak dikenal. Di server yang
+belum punya Docker, issboard tidak akan pernah jalan. Ini belum ketahuan
+karena pc-dev sudah punya Docker.
+
+Sengaja **belum**: mengelola proyek compose di luar folder stack, build
+image dari halaman, menerapkan `daemon.json` ke Docker yang sudah terpasang
+(cukup diberi tahu caranya), dan rootless Docker.
+
+Belum diuji di host atau VM. Yang perlu dibuktikan: `docker compose config`
+di dalam sandbox helper (`DOCKER_CONFIG=/tmp/.docker`), `stack-install`
+lewat systemd-run, pemasangan dari repo resmi di Debian 13 dan Ubuntu 24.04,
+dan issboard yang tersambung lagi sesudah `try-restart`.
 
 ## Urutan
 

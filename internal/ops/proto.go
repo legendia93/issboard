@@ -102,6 +102,13 @@ type Request struct {
 	// Packages: apt.plan / apt.run (pasang, hapus). Lewat ValidatePkgs, lalu
 	// dicocokkan dengan apt-cache policy / dpkg-query.
 	Packages []string `json:"packages,omitempty"`
+	// Compose + Env: stack.save — isi compose.yaml dan .env. Env memuat
+	// rahasia: SENGAJA tidak ikut dicatat di log audit helper.
+	Compose string `json:"compose,omitempty"`
+	Env     string `json:"env,omitempty"`
+	// KeepEnv: stack.save memakai .env yang sudah ada (halaman tidak
+	// membukanya) — bukan menghapusnya.
+	KeepEnv bool `json:"keep_env,omitempty"`
 	// Backup: backup.save / backup.dbenv. Memuat rahasia — SENGAJA tidak
 	// ikut dicatat di log audit helper.
 	Backup *BackupConfig `json:"backup,omitempty"`

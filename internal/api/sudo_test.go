@@ -111,3 +111,54 @@ func TestAptKelasS(t *testing.T) {
 		}
 	}
 }
+
+// Docker & stack (10C): pasang, simpan, up/pull/hapus, baca .env = kelas S;
+// down/restart cukup sesi. compose.yaml boleh lebih dari 4 KiB.
+func TestStackKelasS(t *testing.T) {
+	cfg := config.Default()
+	cfg.AuthFile = filepath.Join(t.TempDir(), "auth")
+	cfg.HelperSocket = filepath.Join(t.TempDir(), "tidak-ada.sock")
+	h, _ := auth.HashPasswordIter("kata-sandi-uji-1", 1000)
+	if err := auth.Save(cfg.AuthFile, auth.Credentials{User: "admin", Hash: h, Secret: auth.NewSecret()}, -1); err != nil {
+		t.Fatal(err)
+	}
+	hd := srv(cfg)
+	ck, csrf, _ := login(t, hd, "admin", "kata-sandi-uji-1")
+	hdr := map[string]string{"Cookie": ck, "X-CSRF-Token": csrf}
+	for _, c := range []struct{ path, body string }{
+		{"/api/v1/docker/install", `{"source":"debian"}`},
+		{"/api/v1/stacks", `{"name":"web","compose":"services: {}"}`},
+		{"/api/v1/stacks/web/up", ``},
+		{"/api/v1/stacks/web/pull", ``},
+		{"/api/v1/stacks/web/remove", ``},
+		{"/api/v1/stacks/web/env", ``},
+	} {
+		if w := post(hd, c.path, c.body, hdr); w.Code != http.StatusForbidden || !strings.Contains(w.Body.String(), `"sudo": true`) {
+			t.Errorf("%s tanpa sudo: HTTP %d %s", c.path, w.Code, w.Body)
+		}
+	}
+	for _, p := range []string{"/api/v1/stacks/web/down", "/api/v1/stacks/web/restart"} {
+		if w := post(hd, p, ``, hdr); w.Code != http.StatusServiceUnavailable {
+			t.Errorf("%s: HTTP %d %s", p, w.Code, w.Body)
+		}
+	}
+	if w := post(hd, "/api/v1/stacks/web/hancurkan", ``, hdr); w.Code != http.StatusBadRequest {
+		t.Errorf("aksi asing: HTTP %d %s", w.Code, w.Body)
+	}
+	w := post(hd, "/api/v1/sudo", `{"password":"kata-sandi-uji-1"}`, hdr)
+	for _, c := range w.Result().Cookies() {
+		if c.Name == sudoCookie {
+			hdr["Cookie"] = ck + "; " + c.Name + "=" + c.Value
+		}
+	}
+	big, _ := json.Marshal(map[string]string{"name": "web", "compose": "services:\n" + strings.Repeat("  # komentar panjang\n", 1500)})
+	if w := post(hd, "/api/v1/stacks", string(big), hdr); w.Code != http.StatusServiceUnavailable {
+		t.Errorf("compose 30 KiB: HTTP %d %s", w.Code, w.Body)
+	}
+	if w := post(hd, "/api/v1/stacks", `{"name":"../etc","compose":"x"}`, hdr); w.Code != http.StatusBadRequest {
+		t.Errorf("nama stack sembarang: HTTP %d", w.Code)
+	}
+	if w := post(hd, "/api/v1/stacks/web/up", ``, hdr); w.Code != http.StatusServiceUnavailable {
+		t.Errorf("up dengan sudo: HTTP %d %s", w.Code, w.Body)
+	}
+}

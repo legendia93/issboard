@@ -88,9 +88,11 @@ usermod -aG "$USER_NAME" "$USER_NAME" 2>/dev/null || true
 
 # ⚠️ Grup docker setara root di kebanyakan sistem, dan sejak fase 8 dipakai
 # juga untuk aksi container. Pembatasnya autentikasi issboard (fase 7).
-if getent group docker >/dev/null 2>&1; then
-  usermod -aG docker "$USER_NAME" 2>/dev/null || true
-elif getent group podman >/dev/null 2>&1; then
+# Grup docker dibuat bila belum ada: issboard.service memakai
+# SupplementaryGroups=docker, dan systemd menolak unit yang grupnya tidak dikenal.
+getent group docker >/dev/null 2>&1 || groupadd --system docker 2>/dev/null || true
+usermod -aG docker "$USER_NAME" 2>/dev/null || true
+if getent group podman >/dev/null 2>&1; then
   usermod -aG podman "$USER_NAME" 2>/dev/null || true
 fi
 

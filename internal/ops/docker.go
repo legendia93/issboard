@@ -1,0 +1,892 @@
+package ops
+
+// Fase 10C — Docker & stack: pasang Docker Engine, lalu stack compose.
+//
+// Stack = satu proyek compose di satu folder: /srv/stacks/<nama>, atau
+// <pool>/stacks/<nama> (dataset sendiri, supaya snapshot per stack langsung
+// bisa). Akar stack TIDAK disimpan di config mana pun: helper menemukannya
+// sendiri dari sistem (folder /srv/stacks + mountpoint dataset <pool>/stacks),
+// jadi jalur dari luar tidak pernah dipercaya.
+//
+// Helper melihat /srv dan pool hanya-baca (ProtectSystem=strict). Menulis
+// berkas stack dilakukan `issboard-helper stack-install` lewat systemd-run di
+// namespace host; up/pull/down jalan sebagai job "stack".
+
+import (
+	"bytes"
+	"context"
+	"crypto/sha1"
+	"encoding/base64"
+	"encoding/hex"
+	"encoding/json"
+	"fmt"
+	"io"
+	"net/http"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"regexp"
+	"sort"
+	"strconv"
+	"strings"
+	"time"
+)
+
+const (
+	DockerStatus  = "docker.status"
+	DockerInstall = "docker.install"
+	StackList     = "stack.list"
+	StackGet      = "stack.get"
+	StackEnv      = "stack.env"
+	StackSave     = "stack.save"
+	StackOp       = "stack.op"
+	StackLogs     = "stack.logs"
+
+	// StackJob: nama job (unit issboard-job-stack) untuk up/pull/down/…
+	StackJob = "stack"
+	// DockerJob: pemasangan Docker Engine.
+	DockerJob = "docker-install"
+
+	// Batas isi yang dikirim dari halaman.
+	MaxCompose = 64 << 10
+	MaxEnv     = 16 << 10
+)
+
+// StackRootPlain: akar stack tanpa ZFS.
+var StackRootPlain = "/srv/stacks"
+
+// StackStaging: tempat helper (yang hanya bisa menulis /etc/issboard)
+// menaruh berkas sebelum stack-install memindahkannya. Bisa diganti di test.
+var StackStaging = "/etc/issboard/stacks-staging"
+
+var stackNameRe = regexp.MustCompile(`^[a-z0-9][a-z0-9_-]{0,47}$`)
+
+// ValidStackName: aturan nama proyek compose (huruf kecil, angka, - _),
+// sekaligus aman sebagai nama folder dan nama dataset.
+func ValidStackName(n string) error {
+	if !stackNameRe.MatchString(n) || n == "stacks" {
+		return fmt.Errorf("nama stack %q tidak sah: huruf kecil, angka, - _ saja, maks 48, diawali huruf/angka", n)
+	}
+	return nil
+}
+
+var stackOps = map[string]bool{"up": true, "pull": true, "down": true, "restart": true, "remove": true}
+
+func ValidStackOp(op string) bool { return stackOps[op] }
+
+var dockerSources = map[string]bool{"debian": true, "docker": true}
+
+func ValidDockerSource(s string) bool { return dockerSources[s] }
+
+// composeFiles: nama berkas yang dikenali compose, urut prioritas.
+var composeFiles = []string{"compose.yaml", "compose.yml", "docker-compose.yaml", "docker-compose.yml"}
+
+// ---------- akar & daftar stack ----------
+
+// StackRoot: satu akar stack. Pool kosong = /srv/stacks.
+type StackRoot struct {
+	Pool string `json:"pool,omitempty"`
+	Dir  string `json:"dir"`
+}
+
+// stackRoots: /srv/stacks (selalu, walau belum ada) + dataset <pool>/stacks
+// yang ter-mount. Semua dari sistem.
+func (e *Executor) stackRoots(ctx context.Context) []StackRoot {
+	roots := []StackRoot{{Dir: StackRootPlain}}
+	out, err := e.Run(ctx, "zfs", "list", "-H", "-o", "name,mountpoint", "-t", "filesystem")
+	if err != nil {
+		return roots
+	}
+	for _, l := range strings.Split(out, "\n") {
+		f := strings.Split(l, "\t")
+		if len(f) != 2 {
+			continue
+		}
+		pool, rest, ok := strings.Cut(f[0], "/")
+		if ok && rest == "stacks" && strings.HasPrefix(f[1], "/") {
+			roots = append(roots, StackRoot{Pool: pool, Dir: f[1]})
+		}
+	}
+	return roots
+}
+
+type Stack struct {
+	Name    string `json:"name"`
+	Dir     string `json:"dir"`
+	File    string `json:"file"`
+	Pool    string `json:"pool,omitempty"`
+	Running int    `json:"running"`
+	Total   int    `json:"total"`
+}
+
+// ExternalStack: proyek compose yang jalan dari folder di luar akar stack —
+// tampil, tapi tidak dikelola dari sini.
+type ExternalStack struct {
+	Name    string `json:"name"`
+	Dir     string `json:"dir,omitempty"`
+	Running int    `json:"running"`
+	Total   int    `json:"total"`
+}
+
+type StackListResult struct {
+	Stacks   []Stack         `json:"stacks"`
+	External []ExternalStack `json:"external"`
+	Roots    []StackRoot     `json:"roots"`
+	// Pools: pool tempat stack baru boleh dibuat (dataset <pool>/stacks/<nama>).
+	Pools  []string `json:"pools"`
+	Docker bool     `json:"docker"`
+	Error  string   `json:"error,omitempty"`
+}
+
+func findCompose(dir string) string {
+	for _, f := range composeFiles {
+		if fi, err := os.Stat(filepath.Join(dir, f)); err == nil && fi.Mode().IsRegular() {
+			return f
+		}
+	}
+	return ""
+}
+
+// scanStacks: subfolder akar yang memuat berkas compose.
+func scanStacks(roots []StackRoot) []Stack {
+	var st []Stack
+	seen := map[string]bool{}
+	for _, r := range roots {
+		ents, err := os.ReadDir(r.Dir)
+		if err != nil {
+			continue
+		}
+		for _, en := range ents {
+			if !en.IsDir() || ValidStackName(en.Name()) != nil || seen[en.Name()] {
+				continue
+			}
+			dir := filepath.Join(r.Dir, en.Name())
+			if f := findCompose(dir); f != "" {
+				seen[en.Name()] = true
+				st = append(st, Stack{Name: en.Name(), Dir: dir, File: f, Pool: r.Pool})
+			}
+		}
+	}
+	sort.Slice(st, func(i, j int) bool { return st[i].Name < st[j].Name })
+	return st
+}
+
+// stack: satu stack menurut namanya — dicari ulang dari akar, tidak pernah
+// dari jalur yang dikirim.
+func (e *Executor) stack(ctx context.Context, name string) (Stack, error) {
+	if err := ValidStackName(name); err != nil {
+		return Stack{}, err
+	}
+	for _, s := range scanStacks(e.stackRoots(ctx)) {
+		if s.Name == name {
+			return s, nil
+		}
+	}
+	return Stack{}, fmt.Errorf("stack %q tidak ada di folder stack", name)
+}
+
+func (e *Executor) stackList(ctx context.Context) (string, error) {
+	res := StackListResult{Stacks: []Stack{}, External: []ExternalStack{}, Pools: []string{}}
+	res.Roots = e.stackRoots(ctx)
+	res.Stacks = scanStacks(res.Roots)
+	if res.Stacks == nil {
+		res.Stacks = []Stack{}
+	}
+	if out, err := e.Run(ctx, "zpool", "list", "-H", "-o", "name"); err == nil {
+		res.Pools = append(res.Pools, strings.Fields(out)...)
+	}
+	out, err := e.Run(ctx, "docker", "ps", "-a", "--format",
+		`{{.Label "com.docker.compose.project"}}`+"\t"+`{{.Label "com.docker.compose.project.working_dir"}}`+"\t{{.State}}")
+	if err != nil {
+		if _, lerr := exec.LookPath("docker"); lerr == nil {
+			res.Error = "daftar container: " + err.Error()
+		}
+	} else {
+		res.Docker = true
+	}
+	byName := map[string]int{}
+	for i, s := range res.Stacks {
+		byName[s.Name] = i
+	}
+	ext := map[string]*ExternalStack{}
+	for _, l := range strings.Split(out, "\n") {
+		f := strings.Split(l, "\t")
+		if len(f) != 3 || f[0] == "" {
+			continue
+		}
+		run := f[2] == "running"
+		if i, ok := byName[f[0]]; ok && (f[1] == "" || f[1] == res.Stacks[i].Dir) {
+			res.Stacks[i].Total++
+			if run {
+				res.Stacks[i].Running++
+			}
+			continue
+		}
+		x := ext[f[0]]
+		if x == nil {
+			x = &ExternalStack{Name: f[0], Dir: f[1]}
+			ext[f[0]] = x
+		}
+		x.Total++
+		if run {
+			x.Running++
+		}
+	}
+	for _, x := range ext {
+		res.External = append(res.External, *x)
+	}
+	sort.Slice(res.External, func(i, j int) bool { return res.External[i].Name < res.External[j].Name })
+	b, _ := json.Marshal(res)
+	return string(b), nil
+}
+
+// ---------- compose ----------
+
+// composeCmd: `docker compose` (plugin v2) atau `docker-compose` (v1, mis.
+// paket Debian 12). DOCKER_CONFIG ke /tmp: helper tidak bisa membaca /root
+// (ProtectHome) dan tidak butuh kredensial registry siapa pun.
+func (e *Executor) composeCmd(ctx context.Context) ([]string, error) {
+	if _, err := e.Run(ctx, "env", "DOCKER_CONFIG=/tmp/.docker", "docker", "compose", "version"); err == nil {
+		return []string{"env", "DOCKER_CONFIG=/tmp/.docker", "docker", "compose"}, nil
+	}
+	if _, err := e.Run(ctx, "env", "DOCKER_CONFIG=/tmp/.docker", "docker-compose", "version"); err == nil {
+		return []string{"env", "DOCKER_CONFIG=/tmp/.docker", "docker-compose"}, nil
+	}
+	return nil, fmt.Errorf("docker compose tidak terpasang")
+}
+
+func stackArgs(s Stack) []string {
+	return []string{"--project-directory", s.Dir, "-f", filepath.Join(s.Dir, s.File), "-p", s.Name}
+}
+
+func (e *Executor) stackGet(ctx context.Context, name string) (string, error) {
+	s, err := e.stack(ctx, name)
+	if err != nil {
+		return "", err
+	}
+	b, err := os.ReadFile(filepath.Join(s.Dir, s.File))
+	if err != nil {
+		return "", err
+	}
+	_, envErr := os.Stat(filepath.Join(s.Dir, ".env"))
+	out, _ := json.Marshal(map[string]any{"stack": s, "compose": string(b), "has_env": envErr == nil})
+	return string(out), nil
+}
+
+// stackEnv: isi .env (kelas S di issboard — biasanya memuat kata sandi).
+func (e *Executor) stackEnv(ctx context.Context, name string) (string, error) {
+	s, err := e.stack(ctx, name)
+	if err != nil {
+		return "", err
+	}
+	b, err := os.ReadFile(filepath.Join(s.Dir, ".env"))
+	if os.IsNotExist(err) {
+		return "", nil
+	}
+	return string(b), err
+}
+
+func (e *Executor) stackLogs(ctx context.Context, name string, tail int64) (string, error) {
+	s, err := e.stack(ctx, name)
+	if err != nil {
+		return "", err
+	}
+	if tail <= 0 || tail > 1000 {
+		tail = 200
+	}
+	cc, err := e.composeCmd(ctx)
+	if err != nil {
+		return "", err
+	}
+	args := append(append(cc[1:], stackArgs(s)...), "logs", "--no-color", "--timestamps", "--tail", strconv.FormatInt(tail, 10))
+	return e.Run(ctx, cc[0], args...)
+}
+
+// stackSave: periksa → taruh di staging → `docker compose config` →
+// stack-install (systemd-run, namespace host) memindahkannya.
+func (e *Executor) stackSave(ctx context.Context, req Request) (string, error) {
+	name := req.Target
+	if err := ValidStackName(name); err != nil {
+		return "", err
+	}
+	if len(req.Compose) == 0 || len(req.Compose) > MaxCompose {
+		return "", fmt.Errorf("compose.yaml kosong atau lebih dari %d KiB", MaxCompose>>10)
+	}
+	if len(req.Env) > MaxEnv {
+		return "", fmt.Errorf(".env lebih dari %d KiB", MaxEnv>>10)
+	}
+	if strings.ContainsRune(req.Compose+req.Env, 0) {
+		return "", fmt.Errorf("isi berkas memuat karakter NUL")
+	}
+
+	// Stack yang sudah ada: tetap di tempatnya, Pool permintaan diabaikan.
+	// Stack baru: pool harus ada di zpool list (atau kosong = /srv/stacks).
+	dir, pool, isNew := "", req.Name, false
+	if s, err := e.stack(ctx, name); err == nil {
+		dir, pool = s.Dir, s.Pool
+		if req.KeepEnv {
+			b, err := os.ReadFile(filepath.Join(dir, ".env"))
+			if err != nil && !os.IsNotExist(err) {
+				return "", err
+			}
+			req.Env = string(b)
+		}
+	} else {
+		isNew = true
+		if pool != "" {
+			if _, err := e.pool(ctx, pool); err != nil {
+				return "", err
+			}
+			dir = "/" + pool + "/stacks/" + name // perkiraan; stack-install memakai mountpoint sebenarnya
+			for _, r := range e.stackRoots(ctx) {
+				if r.Pool == pool {
+					dir = filepath.Join(r.Dir, name)
+				}
+			}
+		} else {
+			dir = filepath.Join(StackRootPlain, name)
+		}
+	}
+
+	stage := filepath.Join(StackStaging, name)
+	_ = os.RemoveAll(stage)
+	if err := os.MkdirAll(stage, 0o700); err != nil {
+		return "", err
+	}
+	if err := e.WriteFile(filepath.Join(stage, "compose.yaml"), []byte(req.Compose), 0o644); err != nil {
+		return "", err
+	}
+	if err := e.WriteFile(filepath.Join(stage, ".env"), []byte(req.Env), 0o600); err != nil {
+		return "", err
+	}
+	cc, err := e.composeCmd(ctx)
+	if err != nil {
+		_ = os.RemoveAll(stage)
+		return "", err
+	}
+	args := append(cc[1:], "--project-directory", dir, "-f", filepath.Join(stage, "compose.yaml"),
+		"--env-file", filepath.Join(stage, ".env"), "-p", name, "config", "-q")
+	if _, err := e.Run(ctx, cc[0], args...); err != nil {
+		_ = os.RemoveAll(stage)
+		return "", fmt.Errorf("compose.yaml tidak sah — tidak ada yang disimpan: %w", err)
+	}
+	self, err := os.Executable()
+	if err != nil {
+		return "", err
+	}
+	p := pool
+	if p == "" {
+		p = "-"
+	}
+	out, err := e.host(ctx, "stack-install", self, "stack-install", name, p)
+	if err != nil {
+		_ = os.RemoveAll(stage)
+		return out, err
+	}
+	msg := "disimpan"
+	if isNew {
+		msg = "stack dibuat"
+	}
+	return msg + ": " + strings.TrimSpace(out), nil
+}
+
+// ---------- stack-install (systemd-run, namespace host, root) ----------
+
+// StackInstall: `issboard-helper stack-install <nama> <pool|->`. Membuat
+// folder/dataset bila perlu, lalu memindahkan berkas dari staging. Nama dan
+// pool dicek ulang; jalur dirakit di sini, bukan diterima.
+func StackInstall(name, pool string) error {
+	if err := ValidStackName(name); err != nil {
+		return err
+	}
+	stage := filepath.Join(StackStaging, name)
+	if _, err := os.Stat(filepath.Join(stage, "compose.yaml")); err != nil {
+		return fmt.Errorf("staging %s tidak ada", name)
+	}
+	defer os.RemoveAll(stage)
+	e := NewExecutor()
+	ctx := context.Background()
+
+	dir := ""
+	if s, err := e.stack(ctx, name); err == nil {
+		dir = s.Dir
+	} else if pool == "-" {
+		dir = filepath.Join(StackRootPlain, name)
+		if err := os.MkdirAll(dir, 0o755); err != nil {
+			return err
+		}
+	} else {
+		if _, err := e.pool(ctx, pool); err != nil {
+			return err
+		}
+		for _, ds := range []string{pool + "/stacks", pool + "/stacks/" + name} {
+			if _, err := e.dataset(ctx, ds); err == nil {
+				continue
+			}
+			if out, err := exec.Command("zfs", "create", ds).CombinedOutput(); err != nil {
+				return fmt.Errorf("zfs create %s: %v: %s", ds, err, strings.TrimSpace(string(out)))
+			}
+		}
+		mp, err := exec.Command("zfs", "get", "-H", "-o", "value", "mountpoint", pool+"/stacks/"+name).Output()
+		if err != nil || !strings.HasPrefix(strings.TrimSpace(string(mp)), "/") {
+			return fmt.Errorf("dataset %s/stacks/%s tidak punya mountpoint", pool, name)
+		}
+		dir = strings.TrimSpace(string(mp))
+	}
+
+	file := findCompose(dir)
+	if file == "" {
+		file = "compose.yaml"
+	}
+	b, err := os.ReadFile(filepath.Join(stage, "compose.yaml"))
+	if err != nil {
+		return err
+	}
+	if old, err := os.ReadFile(filepath.Join(dir, file)); err == nil && !bytes.Equal(old, b) {
+		_ = os.WriteFile(filepath.Join(dir, file+".issboard-bak"), old, 0o644)
+	}
+	if err := writeAtomic(filepath.Join(dir, file), b, 0o644); err != nil {
+		return err
+	}
+	env, _ := os.ReadFile(filepath.Join(stage, ".env"))
+	envPath := filepath.Join(dir, ".env")
+	if len(env) == 0 {
+		if err := os.Remove(envPath); err != nil && !os.IsNotExist(err) {
+			return err
+		}
+	} else if err := writeAtomic(envPath, env, 0o600); err != nil {
+		return err
+	}
+	fmt.Println(filepath.Join(dir, file))
+	return nil
+}
+
+// ---------- job ----------
+
+func (e *Executor) stackOp(ctx context.Context, name, op string) (string, error) {
+	if !ValidStackOp(op) {
+		return "", fmt.Errorf("aksi stack tidak dikenal: %q", op)
+	}
+	if _, err := e.stack(ctx, name); err != nil {
+		return "", err
+	}
+	if _, err := e.composeCmd(ctx); err != nil {
+		return "", err
+	}
+	if _, err := e.startJob(ctx, StackJob, op, name); err != nil {
+		return "", err
+	}
+	return "compose " + op + " " + name + " berjalan — log tampil di halaman ini", nil
+}
+
+// runStackJob: `issboard-helper job stack <op> <nama>`.
+func runStackJob(args []string) error {
+	if len(args) != 2 || !ValidStackOp(args[0]) {
+		return fmt.Errorf("argumen job stack tidak sah: %v", args)
+	}
+	op, name := args[0], args[1]
+	e := NewExecutor()
+	ctx := context.Background()
+	s, err := e.stack(ctx, name)
+	if err != nil {
+		return err
+	}
+	cc, err := e.composeCmd(ctx)
+	if err != nil {
+		return err
+	}
+	// Di luar sandbox: pakai config docker root yang biasa (kredensial
+	// registry privat, bila ada).
+	base := append(cc[2:], stackArgs(s)...)
+	compose := func(a ...string) error { return sh(base[0], append(base[1:], a...)...) }
+	fmt.Printf("stack %s · %s\n", s.Name, filepath.Join(s.Dir, s.File))
+	switch op {
+	case "up":
+		return compose("up", "-d")
+	case "pull":
+		step("mengambil image terbaru")
+		if err := compose("pull"); err != nil {
+			return err
+		}
+		step("menjalankan ulang yang berubah")
+		return compose("up", "-d")
+	case "down":
+		return compose("down")
+	case "restart":
+		return compose("restart")
+	case "remove":
+		step("menghentikan dan melepas container (volume & folder TIDAK dihapus)")
+		if err := compose("down"); err != nil {
+			return err
+		}
+		to := filepath.Join(s.Dir, s.File+".issboard-dihapus-"+time.Now().Format("20060102-1504"))
+		if err := os.Rename(filepath.Join(s.Dir, s.File), to); err != nil {
+			return err
+		}
+		fmt.Printf("berkas compose dipindah ke %s — folder %s dan isinya tetap ada\n", to, s.Dir)
+		return nil
+	}
+	return nil
+}
+
+// ---------- status Docker ----------
+
+type DockerState struct {
+	Installed bool   `json:"installed"`
+	Active    bool   `json:"active"`
+	Version   string `json:"version,omitempty"`
+	// Compose: "plugin" (docker compose v2) | "v1" (docker-compose) | "".
+	Compose        string `json:"compose,omitempty"`
+	ComposeVersion string `json:"compose_version,omitempty"`
+	// Source: paket yang terpasang — "debian" (docker.io) | "docker" (docker-ce).
+	Source    string `json:"source,omitempty"`
+	DataRoot  string `json:"data_root,omitempty"`
+	LogDriver string `json:"log_driver,omitempty"`
+	// LogBounded: log container dibatasi ukurannya (local, atau json-file
+	// dengan max-size di daemon.json).
+	LogBounded bool `json:"log_bounded"`
+	Group      bool `json:"group"` // user issboard anggota grup docker
+	// Distro: untuk pilihan sumber. ComposeNote: peringatan per distro.
+	Distro      string   `json:"distro"`
+	Supported   bool     `json:"supported"`
+	ComposeNote string   `json:"compose_note,omitempty"`
+	Pools       []string `json:"pools"`
+	Busy        string   `json:"busy,omitempty"`
+}
+
+// DaemonJSON: lokasi daemon.json; diganti di test.
+var DaemonJSON = "/etc/docker/daemon.json"
+
+func (e *Executor) dockerStatus(ctx context.Context) (string, error) {
+	osr := osReleaseAt(aptPath("etc/os-release"))
+	st := DockerState{Distro: osr["PRETTY_NAME"], Supported: isDebian(osr) || isUbuntu(osr), Pools: []string{}}
+	if debianMajor(osr) == 12 {
+		st.ComposeNote = "Debian 12: paket docker-compose bawaan masih versi 1 (perintah docker-compose). Repo resmi Docker memberi docker compose v2."
+	}
+	if _, err := exec.LookPath("docker"); err == nil {
+		st.Installed = true
+	} else if _, err := e.Run(ctx, "docker", "--version"); err == nil {
+		st.Installed = true // test & PATH sempit
+	}
+	if out, _ := e.Run(ctx, "systemctl", "is-active", "docker.service"); strings.TrimSpace(out) == "active" {
+		st.Active = true
+	}
+	if st.Active {
+		if out, err := e.Run(ctx, "docker", "info", "--format", "{{.ServerVersion}}\t{{.DockerRootDir}}\t{{.LoggingDriver}}"); err == nil {
+			f := strings.Split(strings.TrimSpace(out), "\t")
+			if len(f) == 3 {
+				st.Version, st.DataRoot, st.LogDriver = f[0], f[1], f[2]
+			}
+		}
+	}
+	if out, err := e.Run(ctx, "env", "DOCKER_CONFIG=/tmp/.docker", "docker", "compose", "version", "--short"); err == nil {
+		st.Compose, st.ComposeVersion = "plugin", strings.TrimSpace(out)
+	} else if out, err := e.Run(ctx, "docker-compose", "version", "--short"); err == nil {
+		st.Compose, st.ComposeVersion = "v1", strings.TrimSpace(out)
+	}
+	ins := e.installedSet(ctx, []string{"docker-ce", "docker.io"})
+	switch {
+	case ins["docker-ce"] != "":
+		st.Source = "docker"
+	case ins["docker.io"] != "":
+		st.Source = "debian"
+	}
+	dj := map[string]any{}
+	if b, err := os.ReadFile(DaemonJSON); err == nil {
+		_ = json.Unmarshal(b, &dj)
+	}
+	if st.LogDriver == "" {
+		st.LogDriver, _ = dj["log-driver"].(string)
+	}
+	opts, _ := dj["log-opts"].(map[string]any)
+	st.LogBounded = st.LogDriver == "local" || (opts != nil && opts["max-size"] != nil)
+	if out, err := e.Run(ctx, "id", "-nG", "issboard"); err == nil {
+		st.Group = contains(strings.Fields(out), "docker")
+	}
+	if out, err := e.Run(ctx, "zpool", "list", "-H", "-o", "name"); err == nil {
+		st.Pools = append(st.Pools, strings.Fields(out)...)
+	}
+	st.Busy = e.aptBusy(ctx, "")
+	b, _ := json.Marshal(st)
+	return string(b), nil
+}
+
+func (e *Executor) dockerInstall(ctx context.Context, req Request) (string, error) {
+	if !ValidDockerSource(req.Name) {
+		return "", fmt.Errorf("sumber Docker tidak dikenal: %q", req.Name)
+	}
+	osr := osReleaseAt(aptPath("etc/os-release"))
+	if !isDebian(osr) && !isUbuntu(osr) {
+		return "", fmt.Errorf("pemasang Docker hanya untuk Debian dan Ubuntu")
+	}
+	if _, err := e.Run(ctx, "docker", "--version"); err == nil {
+		return "", fmt.Errorf("Docker sudah terpasang")
+	}
+	pool := "-"
+	if req.Target != "" {
+		p, err := e.pool(ctx, req.Target)
+		if err != nil {
+			return "", err
+		}
+		pool = p
+	}
+	if busy := e.aptBusy(ctx, JobPrefix+DockerJob); busy != "" {
+		return "", fmt.Errorf("%s — tunggu sampai selesai", busy)
+	}
+	if _, err := e.startJob(ctx, DockerJob, req.Name, pool); err != nil {
+		return "", err
+	}
+	return "pemasangan Docker berjalan — log tampil di halaman ini", nil
+}
+
+// ---------- job pemasangan Docker ----------
+
+// dockerKeyFingerprint: kunci penanda tangan repo resmi Docker
+// (docs.docker.com/engine/install/debian). Kunci yang diunduh dicocokkan
+// dengan ini sebelum ditulis — HTTPS saja tidak cukup jadi akar kepercayaan.
+const dockerKeyFingerprint = "9DC858229FC7DD38854AE2D88D81803C0EBFCD88"
+
+func runDockerJob(args []string) error {
+	if len(args) != 2 || !ValidDockerSource(args[0]) {
+		return fmt.Errorf("argumen pasang Docker tidak sah: %v", args)
+	}
+	src, pool := args[0], args[1]
+	osr := osReleaseAt(aptPath("etc/os-release"))
+	fmt.Printf("sistem: %s · sumber: %s\n", osr["PRETTY_NAME"], map[string]string{"debian": "paket distro", "docker": "repo resmi Docker"}[src])
+	if _, err := exec.LookPath("docker"); err == nil {
+		return fmt.Errorf("Docker sudah terpasang")
+	}
+	os.Setenv("NEEDRESTART_MODE", "l")
+	e := NewExecutor()
+	ctx := context.Background()
+
+	dataRoot := ""
+	if pool != "-" {
+		if _, err := e.pool(ctx, pool); err != nil {
+			return err
+		}
+		ds := pool + "/docker"
+		step("menyiapkan dataset " + ds + " untuk data Docker")
+		if _, err := e.dataset(ctx, ds); err != nil {
+			if err := sh("zfs", "create", ds); err != nil {
+				return err
+			}
+		}
+		mp, err := exec.Command("zfs", "get", "-H", "-o", "value", "mountpoint", ds).Output()
+		if err != nil || !strings.HasPrefix(strings.TrimSpace(string(mp)), "/") {
+			return fmt.Errorf("dataset %s tidak punya mountpoint", ds)
+		}
+		dataRoot = strings.TrimSpace(string(mp))
+	}
+
+	// daemon.json ditulis SEBELUM paket dipasang: dockerd langsung jalan
+	// dengan pengaturan ini sejak start pertama.
+	step("menulis " + DaemonJSON)
+	if err := writeDaemonJSON(dataRoot); err != nil {
+		return err
+	}
+
+	var pkgs []string
+	switch {
+	case src == "docker":
+		if err := addDockerRepo(osr); err != nil {
+			return err
+		}
+		pkgs = []string{"docker-ce", "docker-ce-cli", "containerd.io", "docker-buildx-plugin", "docker-compose-plugin"}
+	case isUbuntu(osr):
+		pkgs = []string{"docker.io", "docker-compose-v2"}
+	default:
+		pkgs = []string{"docker.io", "docker-compose"}
+	}
+	if err := aptUpdate(); err != nil {
+		return err
+	}
+	step("memasang " + strings.Join(pkgs, " "))
+	if err := aptGet(append(append([]string{}, aptRealOpts...), append([]string{"install"}, pkgs...)...)...); err != nil {
+		return err
+	}
+
+	step("menambahkan user issboard ke grup docker")
+	if err := sh("usermod", "-aG", "docker", "issboard"); err != nil {
+		fmt.Println("⚠ gagal — container tidak akan terbaca sampai ini dibetulkan")
+	}
+	step("memeriksa Docker")
+	if err := sh("docker", "info", "--format", "versi {{.ServerVersion}} · data {{.DockerRootDir}} · log {{.LoggingDriver}} · storage {{.Driver}}"); err != nil {
+		return err
+	}
+	// issboard baru mendapat grup docker setelah dinyalakan ulang. Socket
+	// tetap menerima koneksi; halaman hanya terputus sesaat.
+	fmt.Println("\nissboard dinyalakan ulang supaya bisa membaca container (halaman tersambung lagi sendiri)")
+	_ = exec.Command("systemctl", "try-restart", "issboard.service").Run()
+	return nil
+}
+
+// writeDaemonJSON: menambah kunci yang belum ada; yang sudah diatur orang
+// lain tidak ditimpa. Berkas lama dicadangkan.
+func writeDaemonJSON(dataRoot string) error {
+	dj := map[string]any{}
+	old, err := os.ReadFile(DaemonJSON)
+	if err == nil {
+		if err := json.Unmarshal(old, &dj); err != nil {
+			return fmt.Errorf("%s ada tapi bukan JSON yang sah — betulkan dulu: %w", DaemonJSON, err)
+		}
+		_ = os.WriteFile(DaemonJSON+".issboard-bak", old, 0o644)
+	}
+	b, changed := mergeDaemonJSON(dj, dataRoot)
+	if !changed {
+		fmt.Println("tidak ada yang perlu ditambahkan")
+		return nil
+	}
+	if err := os.MkdirAll(filepath.Dir(DaemonJSON), 0o755); err != nil {
+		return err
+	}
+	fmt.Println(string(b))
+	return writeAtomic(DaemonJSON, b, 0o644)
+}
+
+// mergeDaemonJSON: murni, supaya bisa diuji. Log container yang tumbuh tanpa
+// batas adalah cara paling umum disk server penuh.
+func mergeDaemonJSON(dj map[string]any, dataRoot string) ([]byte, bool) {
+	changed := false
+	if _, ok := dj["log-driver"]; !ok {
+		dj["log-driver"] = "local"
+		if _, ok := dj["log-opts"]; !ok {
+			dj["log-opts"] = map[string]any{"max-size": "20m", "max-file": "5"}
+		}
+		changed = true
+	}
+	if _, ok := dj["data-root"]; !ok && dataRoot != "" {
+		dj["data-root"] = dataRoot
+		changed = true
+	}
+	b, _ := json.MarshalIndent(dj, "", "  ")
+	return append(b, '\n'), changed
+}
+
+func addDockerRepo(osr map[string]string) error {
+	distro := "debian"
+	if isUbuntu(osr) {
+		distro = "ubuntu"
+	}
+	code := osr["VERSION_CODENAME"]
+	if code == "" {
+		code = osr["UBUNTU_CODENAME"]
+	}
+	if code == "" || !regexp.MustCompile(`^[a-z]+$`).MatchString(code) {
+		return fmt.Errorf("codename distro tidak terbaca dari /etc/os-release")
+	}
+	url := "https://download.docker.com/linux/" + distro + "/gpg"
+	step("mengunduh kunci repo Docker: " + url)
+	cl := &http.Client{Timeout: 30 * time.Second}
+	resp, err := cl.Get(url)
+	if err != nil {
+		return err
+	}
+	defer resp.Body.Close()
+	if resp.StatusCode != 200 {
+		return fmt.Errorf("unduh kunci: HTTP %d", resp.StatusCode)
+	}
+	key, err := io.ReadAll(io.LimitReader(resp.Body, 64<<10))
+	if err != nil {
+		return err
+	}
+	fp, err := armoredFingerprint(key)
+	if err != nil {
+		return fmt.Errorf("kunci Docker tidak terbaca: %w", err)
+	}
+	if fp != dockerKeyFingerprint {
+		return fmt.Errorf("sidik jari kunci %s TIDAK cocok dengan kunci resmi Docker %s — dibatalkan", fp, dockerKeyFingerprint)
+	}
+	fmt.Printf("sidik jari cocok: %s\n", fp)
+	arch, err := exec.Command("dpkg", "--print-architecture").Output()
+	if err != nil {
+		return err
+	}
+	if err := os.MkdirAll("/etc/apt/keyrings", 0o755); err != nil {
+		return err
+	}
+	if err := writeAtomic("/etc/apt/keyrings/docker.asc", key, 0o644); err != nil {
+		return err
+	}
+	src := fmt.Sprintf("# Ditulis issboard.\nTypes: deb\nURIs: https://download.docker.com/linux/%s\nSuites: %s\nComponents: stable\nArchitectures: %s\nSigned-By: /etc/apt/keyrings/docker.asc\n",
+		distro, code, strings.TrimSpace(string(arch)))
+	fmt.Print(src)
+	return writeAtomic("/etc/apt/sources.list.d/docker.sources", []byte(src), 0o644)
+}
+
+// armoredFingerprint: sidik jari v4 kunci utama (paket pertama, tag 6) dari
+// kunci OpenPGP ber-armor: SHA-1 dari 0x99 ‖ panjang 2 byte ‖ isi paket.
+func armoredFingerprint(armored []byte) (string, error) {
+	var body strings.Builder
+	in, header := false, false
+	for _, l := range strings.Split(strings.ReplaceAll(string(armored), "\r", ""), "\n") {
+		switch {
+		case strings.HasPrefix(l, "-----BEGIN PGP PUBLIC KEY BLOCK"):
+			in, header = true, true
+		case strings.HasPrefix(l, "-----END PGP"):
+			in = false
+		case in && header:
+			if strings.TrimSpace(l) == "" {
+				header = false
+			} else if !strings.Contains(l, ":") {
+				header = false
+				body.WriteString(l)
+			}
+		case in && strings.HasPrefix(l, "="):
+			// checksum CRC24, bukan bagian data
+		case in:
+			body.WriteString(strings.TrimSpace(l))
+		}
+	}
+	raw, err := base64.StdEncoding.DecodeString(body.String())
+	if err != nil {
+		return "", err
+	}
+	if len(raw) < 3 || raw[0]&0x80 == 0 {
+		return "", fmt.Errorf("bukan paket OpenPGP")
+	}
+	var tag byte
+	var n, off int
+	if raw[0]&0x40 != 0 { // format baru
+		tag = raw[0] & 0x3f
+		switch l := int(raw[1]); {
+		case l < 192:
+			n, off = l, 2
+		case l < 224:
+			n, off = (l-192)<<8+int(raw[2])+192, 3
+		case l == 255 && len(raw) >= 6:
+			n, off = int(raw[2])<<24|int(raw[3])<<16|int(raw[4])<<8|int(raw[5]), 6
+		default:
+			return "", fmt.Errorf("panjang paket tidak didukung")
+		}
+	} else { // format lama
+		tag = (raw[0] >> 2) & 0x0f
+		switch raw[0] & 3 {
+		case 0:
+			n, off = int(raw[1]), 2
+		case 1:
+			n, off = int(raw[1])<<8|int(raw[2]), 3
+		case 2:
+			if len(raw) < 5 {
+				return "", fmt.Errorf("paket terpotong")
+			}
+			n, off = int(raw[1])<<24|int(raw[2])<<16|int(raw[3])<<8|int(raw[4]), 5
+		default:
+			return "", fmt.Errorf("panjang paket tidak didukung")
+		}
+	}
+	if tag != 6 {
+		return "", fmt.Errorf("paket pertama bukan kunci publik (tag %d)", tag)
+	}
+	if off+n > len(raw) || n > 0xffff {
+		return "", fmt.Errorf("paket terpotong")
+	}
+	pk := raw[off : off+n]
+	if len(pk) == 0 || pk[0] != 4 {
+		return "", fmt.Errorf("bukan kunci versi 4")
+	}
+	h := sha1.New()
+	h.Write([]byte{0x99, byte(n >> 8), byte(n)})
+	h.Write(pk)
+	return strings.ToUpper(hex.EncodeToString(h.Sum(nil))), nil
+}

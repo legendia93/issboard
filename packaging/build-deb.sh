@@ -125,9 +125,12 @@ case "$1" in configure)
   fi
   # ⚠️ Grup docker setara root di kebanyakan sistem, dan sejak fase 8 dipakai
   # juga untuk aksi container. Pembatasnya autentikasi issboard (fase 7).
-  if getent group docker >/dev/null 2>&1; then
-    usermod -aG docker issboard || true
-  fi
+  # Grup dibuat bila belum ada (server yang belum punya Docker):
+  # issboard.service memakai SupplementaryGroups=docker, dan systemd menolak
+  # menyalakan unit yang grupnya tidak dikenal. Paket Docker menerima grup
+  # yang sudah ada.
+  getent group docker >/dev/null 2>&1 || addgroup --system docker
+  usermod -aG docker issboard || true
 
   install -d -m 0755 -o issboard -g issboard /var/cache/issboard
   install -d -m 0750 -o issboard -g issboard /var/lib/issboard

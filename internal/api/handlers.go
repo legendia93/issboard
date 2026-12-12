@@ -123,6 +123,16 @@ func (s *Server) Routes(static http.Handler) http.Handler {
 	mux.HandleFunc("POST /api/v1/reboot/cancel", s.mutate("reboot.cancel", s.actRebootCancel))
 	mux.HandleFunc("POST /api/v1/sanoid/run", s.mutate("sanoid.run", s.actSanoid))
 
+	// Fase 10C: Docker & stack. up/pull/hapus/simpan/baca .env = kelas S.
+	mux.HandleFunc("GET /api/v1/docker", s.authed(s.handleDocker))
+	mux.HandleFunc("POST /api/v1/docker/install", s.mutateS("docker.install", s.actDockerInstall))
+	mux.HandleFunc("GET /api/v1/stacks", s.authed(s.handleStacks))
+	mux.HandleFunc("POST /api/v1/stacks", s.mutateS("stack.save", s.actStackSave))
+	mux.HandleFunc("GET /api/v1/stacks/{name}", s.authed(s.handleStack))
+	mux.HandleFunc("GET /api/v1/stacks/{name}/logs", s.authed(s.handleStackLogs))
+	mux.HandleFunc("POST /api/v1/stacks/{name}/env", s.mutateS("stack.env", s.actStackEnv))
+	mux.HandleFunc("POST /api/v1/stacks/{name}/{op}", s.stackOpRoute())
+
 	// Fase 10A: APT. Update = A, pembaruan otomatis = B, sisanya kelas S.
 	mux.HandleFunc("GET /api/v1/apt", s.authed(s.handleApt))
 	mux.HandleFunc("GET /api/v1/apt/search", s.authed(s.handleAptSearch))
