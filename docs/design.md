@@ -474,7 +474,7 @@ terpisah, sparkline riwayat, test otomatis, dan paket `.deb`.
 
 Pemasangan pertama itu sendiri menemukan enam cacat yang tidak satu pun bisa
 muncul di mesin pengembangan — dicatat lengkap di
-[`plan/05-pemasangan.md`](plan/05-pemasangan.md), beserta pelajaran yang
+[`plan/done_05-pemasangan.md`](plan/done_05-pemasangan.md), beserta pelajaran yang
 berlaku di luar proyek ini. Yang paling ringkas: **aturan baru harus diuji
 terhadap mesin yang sehat, bukan cuma terhadap mesin yang sakit**, dan
 **ketiadaan data bukan data buruk**.
@@ -497,7 +497,7 @@ Rencana yang sedang berjalan — beserta urutannya — ada di
   dari hilang
 
 Sejak 25 Agustus 2026 ada arah baru: dashboard **bisa mengatur**, bukan cuma
-melihat — [`plan/08-panel-zfs.md`](plan/08-panel-zfs.md). **Autentikasi (bagian
+melihat — [`plan/done_08-panel-zfs.md`](plan/done_08-panel-zfs.md). **Autentikasi (bagian
 8) jadi fase 7 dan mendahuluinya sebagai syarat, bukan saran**: yang menjaga
 issboard selama ini bukan kekuatan pembatasnya, melainkan tidak adanya jalur
 mutasi sama sekali. Keduanya dikerjakan 29 September 2026 — panel kelola

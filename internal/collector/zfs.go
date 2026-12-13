@@ -47,7 +47,7 @@ type Dataset struct {
 	// membacanya sebagai tanggal sungguhan — lalu melaporkan umur snapshot
 	// dalam ratusan ribu hari. Ketiadaan harus terlihat SEBAGAI ketiadaan,
 	// bukan menyamar jadi nilai; ini kesalahan yang sama dengan membaca suhu 0
-	// sebagai dingin (docs/plan/05-pemasangan.md, cacat #2).
+	// sebagai dingin (docs/plan/done_05-pemasangan.md, cacat #2).
 	LastSnapshot *time.Time `json:"last_snapshot,omitempty"`
 	// SnapPolicy nil berarti tidak ada bagian di berkas kebijakan yang
 	// mencakupnya — belum tentu salah, lihat internal/health.

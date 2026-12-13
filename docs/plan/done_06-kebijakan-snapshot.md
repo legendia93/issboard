@@ -93,7 +93,7 @@ memeriksa "ada isinya atau tidak" membacanya sebagai tanggal sungguhan — lalu
 melaporkan umur snapshot dalam **ratusan ribu hari**.
 
 Ini keluarga yang sama dengan suhu 0 dan `passed` kosong di
-[`05-pemasangan.md`](05-pemasangan.md): **ketiadaan menyamar jadi nilai.** Kali
+[`done_05-pemasangan.md`](done_05-pemasangan.md): **ketiadaan menyamar jadi nilai.** Kali
 ini tertangkap sebelum sampai ke mesin nyata, karena mode demo sengaja memuat
 tiga dataset tanpa snapshot. Diperbaiki dengan `*time.Time` — tipe yang tidak
 bisa berbohong soal ketiadaan — dan dikunci test.

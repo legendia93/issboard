@@ -314,7 +314,7 @@ tempat lahirnya temuan "stripe, bukan mirror" yang sudah ada di dashboard ini �
 - **"Quick test" itu apa?** Kalau maksudnya SMART short self-test
   (`smartctl -t short`), ia **membangunkan disk yang sedang tidur** — dan
   seluruh jalur SMART di proyek ini dibangun justru untuk menghindari itu
-  (§3.3, dan cacat #2 di [`05-pemasangan.md`](05-pemasangan.md)). Sebagai aksi
+  (§3.3, dan cacat #2 di [`done_05-pemasangan.md`](done_05-pemasangan.md)). Sebagai aksi
   yang diminta manusia secara sadar itu sah, tapi harus **eksplisit** bahwa
   disknya akan dibangunkan. Kalau yang dimaksud lain — tes tulis-baca, atau
   `zpool status -v` cepat — perlu dijelaskan dulu.

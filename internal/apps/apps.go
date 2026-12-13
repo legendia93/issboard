@@ -1,5 +1,5 @@
 // Package apps membaca ringkasan app web di host lewat kontrak
-// GET /api/ops/summary (docs/plan/09-hub-app.md, langkah 9B).
+// GET /api/ops/summary (docs/plan/done_09-hub-app.md, langkah 9B).
 //
 // issboard tidak tahu detail app mana pun: tiap app menjawab bentuk yang sama
 // (vonis, cek, daftar yang perlu ditindak + tautan ke master-nya), dan issboard

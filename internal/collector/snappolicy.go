@@ -51,7 +51,7 @@ type SnapPolicy struct {
 // "tidak tercakup" untuk mesin semacam itu akan menyalakan satu temuan per
 // dataset di menit pertama, dan sesudah itu tidak ada yang membaca daftarnya
 // lagi. Ketiadaan data bukan data buruk — pelajaran yang sudah dibayar dua
-// kali di proyek ini (docs/plan/05-pemasangan.md).
+// kali di proyek ini (docs/plan/done_05-pemasangan.md).
 type SnapPolicySet struct {
 	Source  string `json:"source,omitempty"`
 	Present bool   `json:"present"`

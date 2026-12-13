@@ -22,7 +22,7 @@ Vonis yang sama itulah yang dikirim ke HP oleh `issboard-agent`.
 > 2026, dengan notifikasi Telegram yang benar-benar terkirim dan pengingat
 > 24 jam yang sudah terbukti berulang. Pemasangan pertama itu menemukan enam
 > cacat yang tidak satu pun bisa muncul di mesin pengembangan; semuanya
-> dicatat di [`docs/plan/05-pemasangan.md`](plan/05-pemasangan.md).
+> dicatat di [`docs/plan/done_05-pemasangan.md`](plan/done_05-pemasangan.md).
 >
 > Notifikasi dan sparkline riwayat sudah ada, lewat
 > [`issboard-agent`](#notifikasi--riwayat-issboard-agent) yang terpisah.
@@ -417,7 +417,7 @@ adalah satu-satunya tempat hal itu bisa ketahuan.
   `/etc/issboard/auth` (0640 `root:issboard`), sesi berupa cookie ber-HMAC yang
   selamat dari idle-exit, tiap aksi butuh token CSRF, login dibatasi 5 gagal
   per 15 menit, dan semuanya dicatat di journal. Rinciannya di
-  [plan/07](plan/07-autentikasi.md).
+  [plan/07](plan/done_07-autentikasi.md).
 - Jalan sebagai user sistem sendiri, bukan root, dengan pengerasan systemd.
   Aksi root lewat `issboard-helper`, yang mencocokkan setiap target dengan
   daftar dari sistem sendiri — tidak mempercayai issboard.

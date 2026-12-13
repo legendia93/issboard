@@ -1,7 +1,7 @@
 # Fase 10 — Server dari nol
 
-**Status: ✅ selesai dan terpasang (`v0.10.0`–`v0.17.0`); sisa kecil di
-"Sisa fase 10" di bawah. Catatan lama:** 🟡 rencana disetujui 12 Desember 2026 (K1–K4 sesuai usul, lihat
+**Status: ✅ selesai dan terpasang (`v0.10.0`–`v0.17.0`). Sisa kecil
+dipindah ke [`13-sisa-pekerjaan.md`](13-sisa-pekerjaan.md) (13 Des 2026). Catatan lama:** 🟡 rencana disetujui 12 Desember 2026 (K1–K4 sesuai usul, lihat
 bawah); 10E langkah 1–2 terbit sebagai `v0.10.0`, `get.sh` belum diuji
 di VM bersih. 10B sebagian besar jadi (lihat "10B dikerjakan"), dengan
 mode sudo dan model job dari 10.0. 10A, 10C, 10D, dan layar Penyiapan
@@ -612,7 +612,7 @@ Belum diuji di host: lama satu putaran di pool HDD besar, dan unit
 ## Sisa fase 10 dikerjakan (12 Desember 2026)
 
 - **TOTP opsional + `system_actions_from`** (10.0, K1): Kelola → Keamanan.
-  Rinciannya di [07-autentikasi](07-autentikasi.md).
+  Rinciannya di [07-autentikasi](done_07-autentikasi.md).
 - **Pengguna admin** (10D): Kelola → Pengguna — buat pengguna Linux (sandi,
   sudo, kunci SSH opsional), beri/cabut sudo; tombol pasang paket `sudo`
   kalau belum ada. Butir Penyiapan "Ada pengguna admin selain root".
@@ -639,7 +639,7 @@ Belum diuji di host: lama satu putaran di pool HDD besar, dan unit
   lewat MOK di layar fisik); Ubuntu (modul bertanda tangan) tidak.
 - **Repo apt** (10E-3): `packaging/apt-repo.sh` + langkah di workflow rilis,
   ke GitHub Pages. Butuh secret `APT_GPG_KEY` dari pemilik repo — lihat
-  [04-distribusi](04-distribusi.md). `get.sh` mendaftarkan repo itu kalau ada.
+  [04-distribusi](done_04-distribusi.md). `get.sh` mendaftarkan repo itu kalau ada.
 - **Matriks uji VM** (10E-4): `packaging/vm-test.sh <image> <deb>` — cloud
   image resmi + QEMU/KVM tanpa root, cloud-init lewat HTTP. Menguji pasang,
   socket, status tanpa error, login, helper, sudo, membuat pengguna admin,
@@ -675,10 +675,8 @@ Belum diuji di host: lama satu putaran di pool HDD besar, dan unit
 | ✅ | 10A APT · 10B disk/ZFS/zvol · 10C Docker & stack · 10D jaringan, SSH, firewall, pengguna, swap, locale |
 | ✅ | 10E rilis GitHub, `get.sh`, repo apt, matriks VM (Debian 12/13, Ubuntu 24.04) |
 | ✅ | README EN + ID, UI dua bahasa |
-| ⬜ | Uji VM: Ubuntu 22.04, arm64, pasang ZFS (DKMS), jaringan NetworkManager/netplan di mesin sungguhan |
 | ✅ | Host sungguhan memakai repo apt issboard (13 Desember 2026, lewat `get.sh`) |
-| ⬜ | Belum terbukti di host: lama satu putaran `dirs` di pool HDD besar, `/home` dengan `ProtectHome=read-only` |
-| ⬜ | Podman (ditunda), `zfs rollback`, menambah vdev, enkripsi native |
+| ➡️ | Uji VM sisa, bukti di host, Podman, `zfs rollback`, vdev, enkripsi native → [`13-sisa-pekerjaan.md`](13-sisa-pekerjaan.md) |
 
 ## Urutan
 

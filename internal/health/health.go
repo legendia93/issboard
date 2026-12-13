@@ -64,7 +64,7 @@ const (
 	// sepuluh anak berisi 122 KB miliknya sendiri, dan kebijakan snapshot
 	// yang benar memang menargetkan anak-anaknya. Menandai tiap wadah berarti
 	// separuh daftar temuan berisi hal yang tidak salah — dan daftar semacam
-	// itu berhenti dibaca (docs/plan/05-pemasangan.md, cacat #1).
+	// itu berhenti dibaca (docs/plan/done_05-pemasangan.md, cacat #1).
 	//
 	// Yang tersisa di atas ambang ini adalah dataset yang benar-benar
 	// menyimpan sesuatu tanpa satu pun aturan yang melindunginya.

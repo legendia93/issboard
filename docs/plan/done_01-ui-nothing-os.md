@@ -32,7 +32,7 @@ jalan terus-menerus** — melelahkan dan membuang daya HP.
 - [x] **Kartu hero hitam** dengan vonis besar: `SEHAT` / `n PERLU PERHATIAN`.
 - [x] `internal/health/` — aturan vonis **di Go, bukan di JavaScript**, supaya
       fase 2 (notifikasi) memakai ulang aturan yang persis sama. Lihat
-      [`02-agent.md`](02-agent.md).
+      [`done_02-agent.md`](done_02-agent.md).
 - [x] **Mode demo** (`-demo`): data palsu yang generik, termasuk kondisi sakit
       (pool stripe, disk reallocated, container `Up` tanpa network, port
       ter-publish ke `0.0.0.0`, cache SMART basi).
