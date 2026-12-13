@@ -291,3 +291,16 @@ sistem, pembaruan, dan cari paket berbagi satu log dan satu bilah progres.
 Tab tercermin di hash (`#katalog/pembaruan`, `#katalog/cari`, …); `#apt`
 lama dialihkan ke tab Pembaruan. Tanpa tab di hash, Pembaruan terbuka
 sendiri bila ada pembaruan keamanan, selain itu Alat sistem.
+
+### Temuan di iss sesudah v0.20.0 (13 Desember 2026)
+
+- **App yang dipasang manual** (Immich v2.7.5 di `/tank-main/self/immich`)
+  tidak bertanda terpasang, karena hanya stack bertanda katalog yang
+  dikenali. Sekarang app juga dikenali dari **image container** milik app
+  itu sendiri (image yang tag-nya `{{VERSION}}` di templat): tampil di
+  Terpasang sebagai "dipasang manual" beserta versi tag image-nya, tanpa
+  tombol Perbarui (compose-nya bukan milik katalog).
+- **restic disarankan** padahal backup issboard di iss sudah memakai image
+  Docker `restic/restic:0.18.1`. Alat dengan `Image` kini dicek ke image di
+  host: lencana "lewat Docker", tidak masuk rak Disarankan, dan rinciannya
+  menjelaskan bahwa paketnya hanya untuk perintah di terminal.

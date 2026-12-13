@@ -66,6 +66,9 @@ type App struct {
 	// Logo: apps/<id>/logo.svg atau logo.png ada (lihat apps/LOGO.md),
 	// disajikan /api/v1/catalog/logo/<id>.
 	Logo bool `json:"logo,omitempty"`
+	// Images: repo image milik app sendiri (yang tag-nya {{VERSION}} di
+	// templat) — untuk mengenali app yang dipasang di luar katalog.
+	Images []string `json:"-"`
 }
 
 var AppCategories = []Category{
@@ -263,7 +266,40 @@ func init() {
 		e, _ := appFS.ReadFile("apps/" + a.ID + "/env")
 		a.NeedsHost = strings.Contains(string(e), "{{HOST}}")
 		_, _, a.Logo = LogoOf(a.ID)
+		raw, _ := appFS.ReadFile("apps/" + a.ID + "/compose.yaml")
+		for _, m := range ownImageRe.FindAllStringSubmatch(string(raw), -1) {
+			if r := NormRepo(m[1]); !contains(a.Images, r) {
+				a.Images = append(a.Images, r)
+			}
+		}
 	}
+}
+
+var ownImageRe = regexp.MustCompile(`(?m)^\s+image:\s*([^\s:@]+):\{\{VERSION\}\}`)
+
+// NormRepo: "docker.io/library/nextcloud" dan "nextcloud" sama.
+func NormRepo(r string) string {
+	r = strings.TrimPrefix(r, "docker.io/")
+	r = strings.TrimPrefix(r, "index.docker.io/")
+	return strings.TrimPrefix(r, "library/")
+}
+
+// SplitImage: "ghcr.io/x/y:v1@sha256:…" → repo ternormalisasi, tag.
+func SplitImage(img string) (repo, tag string) {
+	img, _, _ = strings.Cut(img, "@")
+	if i := strings.LastIndex(img, ":"); i > strings.LastIndex(img, "/") {
+		img, tag = img[:i], img[i+1:]
+	}
+	return NormRepo(img), tag
+}
+
+func contains(l []string, v string) bool {
+	for _, x := range l {
+		if x == v {
+			return true
+		}
+	}
+	return false
 }
 
 // LogoOf: berkas logo app dan jenisnya. SVG diutamakan.

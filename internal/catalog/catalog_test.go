@@ -225,3 +225,14 @@ func TestLogo(t *testing.T) {
 		}
 	}
 }
+
+func TestAppImages(t *testing.T) {
+	for _, a := range Apps {
+		if len(a.Images) == 0 {
+			t.Errorf("%s: tanpa image sendiri", a.ID)
+		}
+	}
+	if a, _ := FindApp("immich"); !contains(a.Images, "ghcr.io/immich-app/immich-server") {
+		t.Fatalf("immich: %v", a.Images)
+	}
+}

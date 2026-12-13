@@ -35,6 +35,9 @@ type Tool struct {
 	// Svc: perangkat lunak ini memasang layanan yang langsung menyala
 	// (mis. samba membuka port). Ditampilkan di rincian sebelum Pasang.
 	Svc Text `json:"svc,omitempty"`
+	// Image: repo image Docker yang setara (restic/restic) — dipakai bila
+	// alatnya jalan lewat Docker, bukan paket (mis. backup issboard).
+	Image string `json:"image,omitempty"`
 }
 
 var Categories = []Category{
@@ -48,9 +51,9 @@ var Categories = []Category{
 
 // Tools: daftar awal (A3). Menambah di sini = tampil di rilis berikutnya.
 var Tools = []Tool{
-	{ID: "restic", Pkg: "restic", Name: "restic", Cat: "backup", Hint: "backup",
+	{ID: "restic", Pkg: "restic", Name: "restic", Cat: "backup", Hint: "backup", Image: "restic/restic",
 		Desc: Text{"Backup terenkripsi dan terdeduplikasi ke disk, SFTP, atau S3.", "Encrypted, deduplicated backups to disk, SFTP or S3."},
-		More: Text{"Mesin yang dipakai backup bawaan issboard (Database & backup). Memasangnya di sini juga memberi perintah restic di terminal.", "The engine behind issboard's built-in backup (Database & backup). Installing it here also gives you the restic command in the terminal."}},
+		More: Text{"Mesin backup bawaan issboard (Database & backup): biner ini bila terpasang, selain itu image Docker restic/restic. Memasangnya juga memberi perintah restic di terminal.", "The engine behind issboard's built-in backup (Database & backup): this binary when installed, otherwise the restic/restic Docker image. Installing it also gives you the restic command in the terminal."}},
 	{ID: "rclone", Pkg: "rclone", Name: "rclone", Cat: "backup",
 		Desc: Text{"Salin dan sinkronkan berkas ke puluhan penyimpanan awan.", "Copy and sync files to dozens of cloud storage providers."},
 		More: Text{"Google Drive, S3, B2, OneDrive, WebDAV, dan lainnya. Bisa juga jadi backend restic.", "Google Drive, S3, B2, OneDrive, WebDAV and more. Can also serve as a restic backend."}},

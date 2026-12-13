@@ -15,6 +15,7 @@ import (
 	"strings"
 
 	"github.com/legendia93/issboard/internal/catalog"
+	"github.com/legendia93/issboard/internal/collector"
 	"github.com/legendia93/issboard/internal/ops"
 )
 
@@ -22,6 +23,9 @@ type catalogTool struct {
 	catalog.Tool
 	Installed string `json:"installed,omitempty"`
 	Candidate string `json:"candidate,omitempty"`
+	// Docker: image setara yang ada di host (restic/restic:0.18.1) — alatnya
+	// sudah dipakai lewat Docker walau paketnya tidak terpasang.
+	Docker string `json:"docker,omitempty"`
 }
 
 // catalogApp: kartu rak App + stack yang sudah dibuat darinya.
@@ -38,6 +42,9 @@ type installedApp struct {
 	Dir     string `json:"dir,omitempty"`
 	Running int    `json:"running"`
 	Total   int    `json:"total"`
+	// Manual: dipasang di luar katalog (dikenali dari image container);
+	// tidak bisa diperbarui dari sini.
+	Manual bool `json:"manual,omitempty"`
 }
 
 type catalogResponse struct {
@@ -74,9 +81,10 @@ func (s *Server) handleCatalog(w http.ResponseWriter, r *http.Request) {
 		vers = v.Pkgs
 	}
 	resp := catalogResponse{Categories: catalog.Categories, Error: errText, AppCategories: catalog.AppCategories, Pools: []string{}}
+	imgs := s.imageTags(r)
 	for _, t := range catalog.Tools {
 		v := vers[t.Pkg]
-		resp.Tools = append(resp.Tools, catalogTool{Tool: t, Installed: v.Installed, Candidate: v.Candidate})
+		resp.Tools = append(resp.Tools, catalogTool{Tool: t, Installed: v.Installed, Candidate: v.Candidate, Docker: imgs[t.Image]})
 	}
 	st, err := s.stackList(r)
 	if err != nil {
@@ -92,6 +100,7 @@ func (s *Server) handleCatalog(w http.ResponseWriter, r *http.Request) {
 			resp.Roots = append(resp.Roots, rt)
 		}
 	}
+	manual := s.manualApps(r, st)
 	for _, a := range catalog.Apps {
 		ca := catalogApp{App: a, Installed: []installedApp{}}
 		for _, x := range st.Stacks {
@@ -99,9 +108,99 @@ func (s *Server) handleCatalog(w http.ResponseWriter, r *http.Request) {
 				ca.Installed = append(ca.Installed, installedApp{Stack: x.Name, Version: ver, Pool: x.Pool, Root: x.Root, Dir: x.Dir, Running: x.Running, Total: x.Total})
 			}
 		}
+		ca.Installed = append(ca.Installed, manual[a.ID]...)
 		resp.Apps = append(resp.Apps, ca)
 	}
 	writeJSON(w, http.StatusOK, resp)
+}
+
+// imageTags: repo → "repo:tag" pertama untuk image yang ada di host.
+func (s *Server) imageTags(r *http.Request) map[string]string {
+	out := map[string]string{}
+	if s.conf().Demo {
+		out["restic/restic"] = "restic/restic:0.18.1"
+		return out
+	}
+	if s.conf().UseDocker == "off" {
+		return out
+	}
+	imgs, err := collector.DockerImages(r.Context(), s.conf().DockerSocket, nil)
+	if err != nil {
+		return out
+	}
+	for _, im := range imgs {
+		for _, t := range im.Tags {
+			if repo, tag := catalog.SplitImage(t); tag != "" && out[repo] == "" {
+				out[repo] = repo + ":" + tag
+			}
+		}
+	}
+	return out
+}
+
+// manualApps: app katalog yang jalan dari proyek compose (atau container)
+// yang BUKAN buatan katalog — dikenali dari image milik app itu sendiri.
+// Versi = tag image-nya.
+func (s *Server) manualApps(r *http.Request, st ops.StackListResult) map[string][]installedApp {
+	var cs []collector.Container
+	if s.conf().Demo {
+		cs = []collector.Container{
+			{Name: "immich_server", Image: "ghcr.io/immich-app/immich-server:v2.7.5", State: "running", Project: "immich"},
+			{Name: "immich_postgres", Image: "ghcr.io/immich-app/postgres:18", State: "running", Project: "immich"},
+		}
+	} else {
+		cs = s.collect(r).Containers
+	}
+	fromCatalog := map[string]bool{}
+	for _, x := range st.Stacks {
+		if x.Catalog != "" {
+			fromCatalog[x.Name] = true
+		}
+	}
+	type key struct{ app, proj string }
+	found := map[key]*installedApp{}
+	var order []key
+	out := map[string][]installedApp{}
+	// Jumlah container per proyek (semua, bukan hanya yang image-nya cocok).
+	run, tot := map[string]int{}, map[string]int{}
+	for _, c := range cs {
+		if c.Project != "" {
+			tot[c.Project]++
+			if c.State == "running" {
+				run[c.Project]++
+			}
+		}
+	}
+	for _, c := range cs {
+		if c.Project != "" && fromCatalog[c.Project] {
+			continue
+		}
+		repo, tag := catalog.SplitImage(c.Image)
+		for _, a := range catalog.Apps {
+			if !contains(a.Images, repo) {
+				continue
+			}
+			k := key{a.ID, c.Project}
+			if k.proj == "" {
+				k.proj = c.Name
+			}
+			if found[k] == nil {
+				ia := &installedApp{Stack: k.proj, Version: tag, Manual: true, Running: run[c.Project], Total: tot[c.Project]}
+				if c.Project == "" {
+					ia.Total = 1
+					if c.State == "running" {
+						ia.Running = 1
+					}
+				}
+				found[k] = ia
+				order = append(order, k)
+			}
+		}
+	}
+	for _, k := range order {
+		out[k.app] = append(out[k.app], *found[k])
+	}
+	return out
 }
 
 // handleCatalogLogo: logo app dari binary. SVG dikunci CSP-nya sendiri

@@ -30,6 +30,8 @@ interface Tool {
   svc?: Text
   installed?: string
   candidate?: string
+  /** image Docker setara yang ada di host, mis. restic/restic:0.18.1 */
+  docker?: string
 }
 interface InstalledApp {
   stack: string
@@ -37,6 +39,8 @@ interface InstalledApp {
   pool?: string
   root?: string
   dir?: string
+  /** dipasang di luar katalog, dikenali dari image container */
+  manual?: boolean
   running: number
   total: number
 }
@@ -93,7 +97,7 @@ const hasUpdate = (x: Tool) => !!x.installed && !!x.candidate && x.candidate !==
 
 /* Rak "Disarankan": dari keadaan host, bukan daftar tetap. */
 function suggested(x: Tool, st: Status | null): boolean {
-  if (x.installed || !x.candidate) return false
+  if (x.installed || x.docker || !x.candidate) return false
   switch (x.hint) {
     case 'zfs':
       return st?.components?.zfs === 'on'
@@ -172,7 +176,7 @@ export function SecCatalog() {
   const catTitle = (id: string) => t(cat?.categories.find((c) => c.id === id)?.title) || id
   const apps = cat?.apps ?? []
   const appInst = apps.flatMap((a) => a.installed.map((i) => ({ app: a, inst: i })))
-  const appUpdates = appInst.filter((x) => x.inst.version !== x.app.version)
+  const appUpdates = appInst.filter((x) => !x.inst.manual && x.inst.version !== x.app.version)
 
   return (
     <>
@@ -347,6 +351,7 @@ function Avatar({ tool, big }: { tool: { id: string; name: string; logo?: boolea
 function StateBadge({ tool }: { tool: Tool }) {
   if (hasUpdate(tool)) return <Badge variant="warn">{tr('ada pembaruan', 'update available')}</Badge>
   if (tool.installed) return <Badge variant="secondary">{tr('terpasang', 'installed')}</Badge>
+  if (tool.docker) return <Badge variant="secondary">{tr('lewat Docker', 'via Docker')}</Badge>
   if (!tool.candidate) return <Badge variant="outline">{tr('tidak tersedia', 'unavailable')}</Badge>
   return null
 }
@@ -412,6 +417,12 @@ function Detail({
         <p>{t(tool.desc)}</p>
         <p className="text-muted-foreground">{t(tool.more)}</p>
         <VersionLine tool={tool} />
+        {tool.docker && !tool.installed ? (
+          <p>
+            {tr('Sudah dipakai di server ini lewat image Docker', 'Already used on this server through the Docker image')} <span className="font-mono">{tool.docker}</span>
+            {tr(' (mis. backup issboard). Paketnya hanya perlu bila ingin perintah ini di terminal.', ' (e.g. issboard backups). The package is only needed if you want the command in the terminal.')}
+          </p>
+        ) : null}
       </div>
       {tool.svc && !tool.installed ? <Alert tone="warn">{t(tool.svc)}</Alert> : null}
       {children ? (
@@ -723,7 +734,7 @@ function AppDetail({
       </p>
       {app.installed.length ? (
         <Note>
-          {tr('Sudah terpasang sebagai', 'Already installed as')} {app.installed.map((i) => i.stack).join(', ')} — {tr('lihat tab Terpasang.', 'see the Installed tab.')}
+          {tr('Sudah terpasang sebagai', 'Already installed as')} {app.installed.map((i) => (i.manual ? `${i.stack} (${i.version}, ${tr('dipasang manual', 'installed manually')})` : i.stack)).join(', ')} — {tr('lihat tab Terpasang.', 'see the Installed tab.')}
         </Note>
       ) : null}
 
@@ -852,6 +863,28 @@ function InstalledApps({ items, running, onStarted }: { items: { app: App; inst:
       <ul className="divide-y">
         {items.map(({ app: a, inst: i }) => {
           const old = i.version !== a.version
+          if (i.manual)
+            return (
+              <li key={`m-${i.stack}`} className="flex flex-wrap items-center gap-x-3 gap-y-2 py-2.5">
+                <Avatar tool={a} />
+                <div className="grid min-w-0 flex-1 basis-48 gap-0.5">
+                  <span className="flex flex-wrap items-center gap-2 text-sm">
+                    <span className="font-semibold">{i.stack}</span>
+                    <Badge variant="outline">{tr('dipasang manual', 'installed manually')}</Badge>
+                    <span className="text-xs text-muted-foreground">
+                      {a.name} · {i.running}/{i.total} {tr('jalan', 'running')}
+                    </span>
+                  </span>
+                  <span className="font-mono text-xs text-muted-foreground">
+                    {i.version || '?'}
+                    {old ? tr(` · katalog: ${a.version}`, ` · catalog: ${a.version}`) : ''}
+                  </span>
+                  <span className="text-xs text-muted-foreground">
+                    {tr('Dikenali dari image container-nya. Tidak dibuat dari katalog, jadi diperbarui dari compose-nya sendiri.', "Recognised from its container image. Not created from the catalog, so it is updated from its own compose file.")}
+                  </span>
+                </div>
+              </li>
+            )
           return (
             <li key={i.stack} className="flex flex-wrap items-center gap-x-3 gap-y-2 py-2.5">
               <Avatar tool={a} />

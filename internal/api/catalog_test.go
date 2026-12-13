@@ -2,11 +2,13 @@ package api
 
 import (
 	"bufio"
+	"encoding/json"
 	"net/http"
 	"net/http/httptest"
 	"strings"
 	"testing"
 
+	"github.com/legendia93/issboard/internal/catalog"
 	"github.com/legendia93/issboard/internal/collector"
 	"github.com/legendia93/issboard/internal/config"
 )
@@ -65,5 +67,43 @@ func TestAppUpdate(t *testing.T) {
 	r = httptest.NewRequest(http.MethodPost, "/", strings.NewReader(`{"name":"app-a"}`))
 	if _, err := s.actAppUpdate(r, "t"); err == nil || !strings.Contains(err.Error(), "bukan") && !strings.Contains(err.Error(), "tidak dibuat") {
 		t.Fatalf("stack biasa diperbarui dari katalog: %v", err)
+	}
+}
+
+// App yang dipasang di luar katalog dikenali dari image-nya; alat yang
+// dipakai lewat Docker (restic) ditandai.
+func TestCatalogManual(t *testing.T) {
+	s := New(config.Config{Demo: true}, collector.NewCache(), nil)
+	w := httptest.NewRecorder()
+	s.handleCatalog(w, httptest.NewRequest(http.MethodGet, "/", nil))
+	var resp catalogResponse
+	if err := json.Unmarshal(w.Body.Bytes(), &resp); err != nil {
+		t.Fatal(err)
+	}
+	for _, a := range resp.Apps {
+		if a.ID == "immich" {
+			if len(a.Installed) != 1 || !a.Installed[0].Manual || a.Installed[0].Version != "v2.7.5" || a.Installed[0].Total != 2 {
+				t.Fatalf("immich manual: %+v", a.Installed)
+			}
+		}
+	}
+	for _, x := range resp.Tools {
+		if x.ID == "restic" && x.Docker != "restic/restic:0.18.1" {
+			t.Fatalf("restic lewat Docker: %+v", x)
+		}
+	}
+}
+
+func TestSplitImage(t *testing.T) {
+	for in, want := range map[string][2]string{
+		"ghcr.io/immich-app/immich-server:v2.7.5":   {"ghcr.io/immich-app/immich-server", "v2.7.5"},
+		"docker.io/library/nextcloud:35-apache":     {"nextcloud", "35-apache"},
+		"localhost:5000/x/y":                        {"localhost:5000/x/y", ""},
+		"vaultwarden/server:1.37.5@sha256:abcdef01": {"vaultwarden/server", "1.37.5"},
+	} {
+		r, tg := catalog.SplitImage(in)
+		if r != want[0] || tg != want[1] {
+			t.Errorf("%s → %s %s", in, r, tg)
+		}
 	}
 }

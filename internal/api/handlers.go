@@ -240,6 +240,20 @@ type statusResponse struct {
 	Issboard version.Info `json:"issboard"`
 }
 
+// collect: snapshot dari cache (sama dengan /status).
+func (s *Server) collect(r *http.Request) collector.Snapshot {
+	return s.cache.Collect(r.Context(), collector.Options{
+		SmartCache:     s.conf().SmartCache,
+		DBCache:        s.conf().DBCache,
+		DockerSocket:   s.conf().DockerSocket,
+		Pools:          s.conf().Pools,
+		SnapPolicyFile: s.conf().SnapPolicyFile,
+		SnapExempt:     s.conf().SnapExempt,
+		NoZFS:          s.conf().UseZFS == "off",
+		NoDocker:       s.conf().UseDocker == "off",
+	})
+}
+
 func (s *Server) handleStatus(w http.ResponseWriter, r *http.Request) {
 	// ?fresh=1 (hanya untuk yang sudah masuk): halaman memintanya sesudah
 	// sebuah job selesai — cache dibuang saat job DIMULAI, jadi tanpa ini
@@ -253,16 +267,7 @@ func (s *Server) handleStatus(w http.ResponseWriter, r *http.Request) {
 	if s.conf().Demo {
 		snap = collector.DemoSnapshot()
 	} else {
-		snap = s.cache.Collect(r.Context(), collector.Options{
-			SmartCache:     s.conf().SmartCache,
-			DBCache:        s.conf().DBCache,
-			DockerSocket:   s.conf().DockerSocket,
-			Pools:          s.conf().Pools,
-			SnapPolicyFile: s.conf().SnapPolicyFile,
-			SnapExempt:     s.conf().SnapExempt,
-			NoZFS:          s.conf().UseZFS == "off",
-			NoDocker:       s.conf().UseDocker == "off",
-		})
+		snap = s.collect(r)
 	}
 
 	fs := health.Evaluate(snap)
