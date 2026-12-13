@@ -304,3 +304,39 @@ sendiri bila ada pembaruan keamanan, selain itu Alat sistem.
   Docker `restic/restic:0.18.1`. Alat dengan `Image` kini dicek ke image di
   host: lencana "lewat Docker", tidak masuk rak Disarankan, dan rinciannya
   menjelaskan bahwa paketnya hanya untuk perintah di terminal.
+
+### Perbarui app yang dipasang manual (13 Desember 2026)
+
+Keputusan pemilik: app manual bisa diperbarui dari Katalog → Terpasang
+("Perbarui versi…"), dengan cara yang meminimalkan gagal:
+
+- **Hanya versi image milik app** yang diubah, di tempat versinya ditulis:
+  variabel `.env` (`IMMICH_VERSION`) atau tag di compose (baris itu saja,
+  kutip dan komentar utuh). Compose tidak ditimpa templat; image pendamping
+  (Postgres, Redis, …) tidak pernah disentuh — dibandingkan dengan templat
+  dan ditandai bila beda.
+- Syarat: proyeknya stack yang dikelola (akar stack atau "Kelola dari sini").
+- Pemeriksaan sebelum lompat versi mayor (`App.Checks`; Immich: pgvecto.rs
+  ditolak, variabel ML yang dihapus di v3 diperingatkan), panduan upgrade
+  resmi, dan centang "sudah membaca". `MajorStep` (Nextcloud): satu mayor
+  sekali jalan. Turun versi ditolak.
+- Urutan job (`stack image-update`): tarik image baru dulu (gagal = tidak
+  ada yang berubah) → `compose stop` → snapshot ZFS dataset milik stack
+  (konsisten karena container mati) → salin berkas lama
+  (`.issboard-pre-update-…`, pemilik dan mode dipertahankan) → tulis versi
+  baru → `up -d`. Catatan di `/etc/issboard/stack-updates/<stack>.json`.
+- Dataset yang di-snapshot: folder stack + bind mount container-nya, kecuali
+  pool, akar stack (dan `<akar>/db`), sistem, atau yang dipakai proyek lain.
+  Folder data yang tidak ikut snapshot disebut, dengan tautan **Jadikan
+  dataset**; melanjutkan tanpa snapshot butuh centang tersendiri.
+- **Kembalikan**: stop → `zfs rollback -r` snapshot tadi → berkas lama → up.
+- Pembaruan app buatan katalog kini juga mempertahankan image pendamping
+  yang sudah terpasang.
+- Templat Immich memakai `postgres:18-vectorchord0.5.3` (data di
+  `/var/lib/postgresql`), bukan PG14 bawaan compose resmi; v3 mendukung
+  Postgres ≥14 dan VectorChord ≥0.3 <2.
+
+Temuan di iss: database Immich ada di **folder** `/tank-main/self/db/immich`
+di dalam dataset bersama `tank-main/self/db`, jadi tidak ikut snapshot.
+Jadikan dataset dulu (Dataset → tank-main/self/db → Jadikan dataset) sebelum
+memperbarui Immich ke v3.

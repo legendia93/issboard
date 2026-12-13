@@ -3,7 +3,7 @@ import { useEffect, useRef, useState } from 'react'
 import { Alert } from '@/components/ui/alert'
 import { Badge } from '@/components/ui/badge'
 import { Card } from '@/components/ui/card'
-import { Field, Input, Select } from '@/components/ui/form'
+import { Check, Field, Input, Select } from '@/components/ui/form'
 import { Button } from '@/components/ui/button'
 import { IconButton } from '@/components/IconButton'
 import { getJSON, usePoll } from '@/lib/api'
@@ -41,6 +41,8 @@ interface InstalledApp {
   dir?: string
   /** dipasang di luar katalog, dikenali dari image container */
   manual?: boolean
+  /** proyeknya stack yang dikelola issboard (syarat Perbarui versi) */
+  managed?: boolean
   running: number
   total: number
 }
@@ -863,28 +865,7 @@ function InstalledApps({ items, running, onStarted }: { items: { app: App; inst:
       <ul className="divide-y">
         {items.map(({ app: a, inst: i }) => {
           const old = i.version !== a.version
-          if (i.manual)
-            return (
-              <li key={`m-${i.stack}`} className="flex flex-wrap items-center gap-x-3 gap-y-2 py-2.5">
-                <Avatar tool={a} />
-                <div className="grid min-w-0 flex-1 basis-48 gap-0.5">
-                  <span className="flex flex-wrap items-center gap-2 text-sm">
-                    <span className="font-semibold">{i.stack}</span>
-                    <Badge variant="outline">{tr('dipasang manual', 'installed manually')}</Badge>
-                    <span className="text-xs text-muted-foreground">
-                      {a.name} · {i.running}/{i.total} {tr('jalan', 'running')}
-                    </span>
-                  </span>
-                  <span className="font-mono text-xs text-muted-foreground">
-                    {i.version || '?'}
-                    {old ? tr(` · katalog: ${a.version}`, ` · catalog: ${a.version}`) : ''}
-                  </span>
-                  <span className="text-xs text-muted-foreground">
-                    {tr('Dikenali dari image container-nya. Tidak dibuat dari katalog, jadi diperbarui dari compose-nya sendiri.', "Recognised from its container image. Not created from the catalog, so it is updated from its own compose file.")}
-                  </span>
-                </div>
-              </li>
-            )
+          if (i.manual) return <ManualRow key={`m-${i.stack}`} a={a} i={i} running={running} onStarted={onStarted} />
           return (
             <li key={i.stack} className="flex flex-wrap items-center gap-x-3 gap-y-2 py-2.5">
               <Avatar tool={a} />
@@ -919,3 +900,263 @@ function InstalledApps({ items, running, onStarted }: { items: { app: App; inst:
     </Card>
   )
 }
+
+/* App yang dipasang di luar katalog. "Perbarui versi" hanya mengganti versi
+   image app itu sendiri di tempat versinya ditulis (.env atau compose);
+   compose, pendamping (Postgres, …), dan data tidak disentuh. */
+interface ImageLine {
+  line: number
+  image: string
+  repo: string
+  var?: string
+  cur: string
+  own?: boolean
+  new?: string
+}
+interface ManualPlan {
+  error?: string
+  app: string
+  plan: {
+    stack: string
+    dir: string
+    file: string
+    lines: ImageLine[]
+    env_edits?: Record<string, string>
+    line_edits?: Record<string, string>
+    from: string[]
+    to: string
+    changed: boolean
+    snapshots: string[]
+    skipped?: { dataset: string; why: string; paths?: string[] }[]
+    last?: { at: string; from: string[]; to: string; snapshots: string[] }
+  }
+  major: boolean
+  checks: { block?: boolean; msg: Text }[]
+  passed: number
+  blocked?: string
+  companions: { image: string; catalog?: string }[]
+  upgrade?: string
+  release: string
+}
+
+function ManualRow({ a, i, running, onStarted }: { a: App; i: InstalledApp; running: boolean; onStarted: () => Promise<void> }) {
+  const old = i.version !== a.version
+  const [open, setOpen] = useState(false)
+  return (
+    <li className="grid gap-3 py-2.5">
+      <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
+        <Avatar tool={a} />
+        <div className="grid min-w-0 flex-1 basis-48 gap-0.5">
+          <span className="flex flex-wrap items-center gap-2 text-sm">
+            <span className="font-semibold">{i.stack}</span>
+            <Badge variant="outline">{tr('dipasang manual', 'installed manually')}</Badge>
+            <span className="text-xs text-muted-foreground">
+              {a.name} · {i.running}/{i.total} {tr('jalan', 'running')}
+            </span>
+          </span>
+          <span className="flex flex-wrap items-center gap-x-1.5 font-mono text-xs text-muted-foreground">
+            {old ? (
+              <>
+                {i.version || '?'} <ArrowUpCircle className="size-3.5 text-warn" aria-label={tr('ke', 'to')} /> <span className="text-foreground">{a.version}</span>
+              </>
+            ) : (
+              <>
+                <CheckIcon className="size-3.5" aria-hidden /> {i.version}
+              </>
+            )}
+          </span>
+          {!i.managed ? (
+            <span className="text-xs text-muted-foreground">
+              {tr('Untuk memperbarui dari sini, kelola dulu proyeknya: ', 'To update it from here, manage its project first: ')}
+              <a href="#stack" className="underline">
+                {tr('Stack → Akar stack', 'Stack → Stack roots')}
+              </a>
+              .
+            </span>
+          ) : null}
+        </div>
+        {i.managed ? (
+          <>
+            <a href="#stack" className="text-sm text-muted-foreground underline-offset-2 hover:text-foreground hover:underline">
+              Stack
+            </a>
+            <Button size="sm" variant={open ? 'secondary' : 'outline'} onClick={() => setOpen(!open)} aria-expanded={open}>
+              {old ? tr('Perbarui versi…', 'Update version…') : tr('Pembaruan…', 'Updates…')}
+            </Button>
+          </>
+        ) : null}
+      </div>
+      {open ? <ManualUpdate a={a} i={i} running={running} onStarted={onStarted} /> : null}
+    </li>
+  )
+}
+
+function ManualUpdate({ a, i, running, onStarted }: { a: App; i: InstalledApp; running: boolean; onStarted: () => Promise<void> }) {
+  const { act } = useAdmin()
+  const [mp, setMp] = useState<ManualPlan | null>(null)
+  const [err, setErr] = useState('')
+  const [readOk, setReadOk] = useState(false)
+  const [unsnapOk, setUnsnapOk] = useState(false)
+  const load = async () => {
+    try {
+      const r = await getJSON<ManualPlan>(`api/v1/catalog/apps/manual?stack=${encodeURIComponent(i.stack)}&app=${encodeURIComponent(a.id)}`)
+      if (r.error) setErr(r.error)
+      else {
+        setMp(r)
+        setErr('')
+      }
+    } catch (e) {
+      setErr((e as Error).message)
+    }
+  }
+  useEffect(() => {
+    void load()
+  }, [i.stack, i.version])
+  const k = `app.manual-update ${i.stack}`
+  const kr = `app.manual-rollback ${i.stack}`
+  const run = async () => {
+    await act(k, 'api/v1/catalog/apps/manual-update', { stack: i.stack, app: a.id, major_ok: readOk, unsnap_ok: unsnapOk })
+    await onStarted()
+    await load()
+  }
+  const rollback = async () => {
+    const last = mp?.plan.last
+    if (!last) return
+    await act(kr, 'api/v1/catalog/apps/manual-rollback', { stack: i.stack }, {
+      title: tr(`Kembalikan ${i.stack} ke ${last.from.join(', ')}?`, `Roll ${i.stack} back to ${last.from.join(', ')}?`),
+      text: tr(
+        `Stack dihentikan, dataset diputar balik ke snapshot sebelum pembaruan (${last.snapshots.join(', ') || 'tidak ada'}), dan berkas lama dikembalikan. Semua yang terjadi di app sejak ${last.at} hilang, termasuk snapshot yang dibuat sesudahnya.`,
+        `The stack is stopped, datasets are rolled back to the pre-update snapshot (${last.snapshots.join(', ') || 'none'}), and the old files restored. Everything that happened in the app since ${last.at} is lost, including snapshots taken afterwards.`,
+      ),
+      okLabel: tr('Kembalikan', 'Roll back'),
+    })
+    await onStarted()
+    await load()
+  }
+  if (err) return <Alert tone="warn">{err}</Alert>
+  if (!mp) return <Note>{tr('Memeriksa compose…', 'Checking the compose file…')}</Note>
+  const p = mp.plan
+  const where = [
+    ...Object.entries(p.env_edits ?? {}).map(([kk, v]) => `.env: ${kk}=${v}`),
+    ...Object.entries(p.line_edits ?? {}).map(([n, img]) => `${p.file} ${tr('baris', 'line')} ${n}: ${img}`),
+  ]
+  return (
+    <div className="grid gap-3 rounded-md border bg-muted/40 p-3 text-sm md:p-4">
+      <p className="font-semibold">
+        {p.changed ? `${p.from.join(', ')} → ${p.to}` : tr(`Sudah ${p.to}`, `Already ${p.to}`)}
+        {mp.major ? <Badge variant="warn" className="ml-2">{tr('versi mayor', 'major version')}</Badge> : null}
+      </p>
+
+      {p.changed ? (
+        <div className="grid gap-1">
+          <p className="font-medium">{tr('Yang diubah — hanya ini:', 'What changes — only this:')}</p>
+          {where.map((w) => (
+            <p key={w} className="pl-3 font-mono text-xs">
+              {w}
+            </p>
+          ))}
+        </div>
+      ) : null}
+
+      <div className="grid gap-1">
+        <p className="font-medium">{tr('Image', 'Images')}</p>
+        {p.lines
+          .filter((l) => l.own)
+          .map((l) => (
+            <p key={l.line} className="pl-3 font-mono text-xs">
+              {l.repo}: {l.cur} → <span className="text-foreground">{l.new}</span>
+            </p>
+          ))}
+        {mp.companions.map((c) => (
+          <p key={c.image} className="pl-3 text-xs text-muted-foreground">
+            <span className="font-mono">{c.image}</span> — {tr('tetap', 'unchanged')}
+            {c.catalog ? tr(` (templat katalog memakai ${c.catalog}; yang terpasang dibiarkan)`, ` (the catalog template uses ${c.catalog}; the installed one is kept)`) : ''}
+          </p>
+        ))}
+      </div>
+
+      {mp.major ? (
+        <div className="grid gap-1">
+          <p className="font-medium">{tr('Pemeriksaan lompat versi mayor', 'Major version checks')}</p>
+          {mp.checks.map((c) => (
+            <p key={c.msg.id} className={cn('pl-3 text-xs', c.block ? 'text-crit' : 'text-warn')}>
+              {c.block ? '✗' : '!'} {t(c.msg)}
+            </p>
+          ))}
+          {mp.passed ? <p className="pl-3 text-xs text-muted-foreground">✓ {tr(`${mp.passed} pemeriksaan lolos`, `${mp.passed} checks passed`)}</p> : null}
+          {mp.upgrade ? (
+            <p className="pl-3 text-xs">
+              <a href={mp.upgrade} target="_blank" rel="noreferrer" className="inline-flex items-center gap-0.5 underline">
+                {tr('Panduan upgrade resmi', 'Official upgrade guide')}
+                <ExternalLink className="size-3" aria-hidden />
+              </a>{' '}
+              ·{' '}
+              <a href={mp.release} target="_blank" rel="noreferrer" className="inline-flex items-center gap-0.5 underline">
+                {tr('catatan rilis', 'release notes')}
+                <ExternalLink className="size-3" aria-hidden />
+              </a>
+            </p>
+          ) : null}
+        </div>
+      ) : null}
+
+      <div className="grid gap-1">
+        <p className="font-medium">{tr('Sebelum dinyalakan', 'Before it starts')}</p>
+        <p className="pl-3 text-xs text-muted-foreground">
+          {tr('Image baru ditarik dulu (gagal = tidak ada yang berubah), stack dihentikan, lalu snapshot:', 'New images are pulled first (failure = nothing changes), the stack is stopped, then snapshots:')}{' '}
+          <span className="font-mono">{p.snapshots.length ? p.snapshots.join(', ') : tr('tidak ada dataset ZFS', 'no ZFS datasets')}</span>
+        </p>
+        {p.skipped?.length ? (
+          <Alert tone="warn" className="grid gap-1.5">
+            {p.skipped.map((x) => (
+              <p key={x.dataset}>
+                {tr('Tidak ikut snapshot', 'Not snapshotted')}: <span className="font-mono">{(x.paths ?? []).join(', ') || x.dataset}</span> —{' '}
+                {tr(`ada di dataset ${x.dataset} (${x.why}).`, `it lives in dataset ${x.dataset} (${x.why}).`)}{' '}
+                <a href={`#dataset/${x.dataset}`} className="underline">
+                  {tr('Jadikan dataset sendiri', 'Make it its own dataset')}
+                </a>{' '}
+                {tr('dulu supaya ikut snapshot dan bisa dikembalikan.', 'first so it is snapshotted and can be rolled back.')}
+              </p>
+            ))}
+          </Alert>
+        ) : null}
+        <p className="pl-3 text-xs text-muted-foreground">{tr('Berkas lama disalin (.issboard-pre-update-…), dan tombol Kembalikan muncul di sini.', 'Old files are copied (.issboard-pre-update-…), and a Roll back button appears here.')}</p>
+      </div>
+
+      {mp.blocked ? <Alert tone="warn">{mp.blocked}</Alert> : null}
+      {p.last ? (
+        <Alert tone="muted" className="grid gap-2 text-foreground">
+          <p>
+            {tr(`Pembaruan terakhir ${p.last.from.join(', ')} → ${p.last.to} (${p.last.at}).`, `Last update ${p.last.from.join(', ')} → ${p.last.to} (${p.last.at}).`)}
+          </p>
+          {!running ? (
+            <BtnRow>
+              <ActBtn root danger label={tr(`Kembalikan ke ${p.last.from.join(', ')}…`, `Roll back to ${p.last.from.join(', ')}…`)} k={kr} onClick={rollback} />
+            </BtnRow>
+          ) : null}
+        </Alert>
+      ) : null}
+
+      {p.changed && !mp.blocked ? (
+        <>
+          {mp.major ? <Check label={tr('Saya sudah membaca panduan upgrade dan catatan rilisnya', 'I have read the upgrade guide and release notes')} checked={readOk} onChange={(e) => setReadOk(e.target.checked)} /> : null}
+          {p.skipped?.length ? <Check label={tr('Lanjut walau data di atas tidak ikut snapshot (tidak bisa dikembalikan otomatis)', 'Continue even though the data above is not snapshotted (cannot be rolled back automatically)')} checked={unsnapOk} onChange={(e) => setUnsnapOk(e.target.checked)} /> : null}
+          <BtnRow>
+            {running ? (
+              <Note>{tr('Pekerjaan stack lain sedang berjalan — tunggu selesai.', 'Another stack job is running — wait for it to finish.')}</Note>
+            ) : (
+              (mp.major && !readOk) || (!!p.skipped?.length && !unsnapOk) ? (
+                <Button size="sm" disabled>
+                  {tr(`Perbarui ke ${p.to}`, `Update to ${p.to}`)}
+                </Button>
+              ) : (
+                <ActBtn root variant="default" label={tr(`Perbarui ke ${p.to}`, `Update to ${p.to}`)} k={k} onClick={run} />
+              )
+            )}
+          </BtnRow>
+        </>
+      ) : null}
+    </div>
+  )
+}
+

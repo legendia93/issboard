@@ -463,6 +463,9 @@ adalah satu-satunya tempat hal itu bisa ketahuan.
 | `GET /api/v1/catalog` | (butuh sesi) katalog alat sistem dari binary + versi terpasang/kandidat tiap paket (`apt.info` di helper, hanya baca). Memasang/memperbarui lewat `GET /api/v1/apt/plan` lalu `POST /api/v1/apt/run` (op `install`, `remove`, `upgrade-some`) |
 | `POST /api/v1/catalog/apps/install` | (sesi + kata sandi) `{"app","name","where","ports":{"APP_PORT":…},"host"}` (`where`: pool, dataset akar pilihan, atau kosong = /srv/stacks) — stack baru dari templat katalog, rahasia `.env` dibangkitkan di server, lalu `compose up -d` |
 | `GET /api/v1/catalog/logo/{id}` | (butuh sesi) logo app katalog dari binary (SVG/PNG, CSP sendiri) |
+| `GET /api/v1/catalog/apps/manual?stack=&app=` | (butuh sesi) rencana pembaruan app yang dipasang manual: yang diubah (variabel `.env` / baris compose), image app dan pendamping, pemeriksaan lompat versi mayor, dataset yang di-snapshot dan yang tidak, pembaruan terakhir |
+| `POST /api/v1/catalog/apps/manual-update` | (sesi + kata sandi) `{"stack","app","major_ok","unsnap_ok"}` — tarik image, stop, snapshot, ganti versi image app saja, up |
+| `POST /api/v1/catalog/apps/manual-rollback` | (sesi + kata sandi) `{"stack"}` — stop, rollback snapshot pembaruan terakhir, berkas lama, up |
 | `POST /api/v1/catalog/apps/update` | (sesi + kata sandi) `{"name"}` — compose stack katalog ditulis ulang ke versi templat sekarang (`.env` tetap), lalu pull + up |
 | `GET /api/v1/manage` | keadaan ARC, jadwal (timer, cron, smartd), apakah helper terpasang |
 | `GET /api/v1/session` | masuk atau belum, dan token CSRF kalau sudah |

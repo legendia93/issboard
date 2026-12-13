@@ -962,7 +962,8 @@ func (e *Executor) stackOp(ctx context.Context, name, op string) (string, error)
 
 // runStackJob: `issboard-helper job stack <op> <nama>`.
 func runStackJob(args []string) error {
-	if len(args) != 2 || !ValidStackOp(args[0]) {
+	imageOp := len(args) == 2 && (args[0] == "image-update" || args[0] == "image-rollback")
+	if len(args) != 2 || (!ValidStackOp(args[0]) && !imageOp) {
 		return fmt.Errorf("argumen job stack tidak sah: %v", args)
 	}
 	op, name := args[0], args[1]
@@ -982,6 +983,10 @@ func runStackJob(args []string) error {
 	compose := func(a ...string) error { return sh(base[0], append(base[1:], a...)...) }
 	fmt.Printf("stack %s · %s\n", s.Name, filepath.Join(s.Dir, s.File))
 	switch op {
+	case "image-update":
+		return runImageUpdate(e, s, compose)
+	case "image-rollback":
+		return runImageRollback(s, compose)
 	case "up":
 		return compose("up", "-d")
 	case "pull":

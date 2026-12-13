@@ -82,7 +82,7 @@ func TestCatalogManual(t *testing.T) {
 	}
 	for _, a := range resp.Apps {
 		if a.ID == "immich" {
-			if len(a.Installed) != 1 || !a.Installed[0].Manual || a.Installed[0].Version != "v2.7.5" || a.Installed[0].Total != 2 {
+			if len(a.Installed) != 1 || !a.Installed[0].Manual || a.Installed[0].Version != "v2.7.5" || a.Installed[0].Total != 3 || !a.Installed[0].Managed {
 				t.Fatalf("immich manual: %+v", a.Installed)
 			}
 		}
@@ -105,5 +105,55 @@ func TestSplitImage(t *testing.T) {
 		if r != want[0] || tg != want[1] {
 			t.Errorf("%s → %s %s", in, r, tg)
 		}
+	}
+}
+
+func TestKeepCompanions(t *testing.T) {
+	a, _ := catalog.FindApp("immich")
+	next, _ := a.Compose()
+	cur := "services:\n  server:\n    image: ghcr.io/immich-app/immich-server:v3.0.0\n  database:\n    image: ghcr.io/immich-app/postgres:14-vectorchord0.4.3-pgvectors0.2.0@sha256:bcf6\n"
+	got := KeepCompanions(next, cur, a.Own)
+	if !strings.Contains(got, "image: ghcr.io/immich-app/postgres:14-vectorchord0.4.3-pgvectors0.2.0@sha256:bcf6") || strings.Contains(got, "postgres:18") {
+		t.Fatal("postgres pendamping ikut diganti")
+	}
+	if !strings.Contains(got, "immich-server:v3.4.2") {
+		t.Fatal("image app tidak ke versi baru")
+	}
+}
+
+func TestManualUpdate(t *testing.T) {
+	s := New(config.Config{Demo: true}, collector.NewCache(), nil)
+	r := httptest.NewRequest(http.MethodGet, "/?stack=immich&app=immich", nil)
+	mp, err := s.manualPlanFor(r, "immich", "immich")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !mp.Major || mp.Blocked != "" || mp.Passed != 5 || mp.Plan.EnvEdits["IMMICH_VERSION"] != "v3.4.2" {
+		t.Fatalf("rencana: %+v", mp)
+	}
+	var pg *companion
+	for i := range mp.Companions {
+		if strings.Contains(mp.Companions[i].Image, "postgres") {
+			pg = &mp.Companions[i]
+		}
+	}
+	if pg == nil || pg.Catalog != "" {
+		t.Fatalf("postgres pendamping: %+v", mp.Companions)
+	}
+	call := func(body string) error {
+		_, err := s.actManualUpdate(httptest.NewRequest(http.MethodPost, "/", strings.NewReader(body)), "t")
+		return err
+	}
+	if err := call(`{"stack":"immich","app":"immich"}`); err == nil || !strings.Contains(err.Error(), "mayor") {
+		t.Fatalf("lompat mayor tanpa centang: %v", err)
+	}
+	if err := call(`{"stack":"immich","app":"immich","major_ok":true}`); err == nil || !strings.Contains(err.Error(), "snapshot") {
+		t.Fatalf("data tanpa snapshot tidak ditanyakan: %v", err)
+	}
+	if err := call(`{"stack":"immich","app":"immich","major_ok":true,"unsnap_ok":true}`); err != nil {
+		t.Fatal(err)
+	}
+	if err := call(`{"stack":"Immich!","app":"immich","major_ok":true}`); err == nil {
+		t.Fatal("nama stack aneh lolos")
 	}
 }

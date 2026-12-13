@@ -236,3 +236,19 @@ func TestAppImages(t *testing.T) {
 		t.Fatalf("immich: %v", a.Images)
 	}
 }
+
+func TestAppOwnTags(t *testing.T) {
+	a, _ := FindApp("nextcloud")
+	if a.Own["nextcloud"] != "35.0.4-apache" {
+		t.Fatalf("nextcloud: %v", a.Own)
+	}
+	a, _ = FindApp("immich")
+	if a.Own["ghcr.io/immich-app/immich-server"] != "v3.4.2" || a.Own["ghcr.io/immich-app/immich-machine-learning"] != "v3.4.2" || len(a.Own) != 2 {
+		t.Fatalf("immich: %v", a.Own)
+	}
+	for v, want := range map[string]int{"v3.4.2": 3, "35.0.4-apache": 35, "2026.11.0": 2026, "latest": -1} {
+		if MajorOf(v) != want {
+			t.Errorf("MajorOf(%s) = %d", v, MajorOf(v))
+		}
+	}
+}

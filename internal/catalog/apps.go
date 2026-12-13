@@ -18,6 +18,8 @@ import (
 	"regexp"
 	"strconv"
 	"strings"
+
+	"github.com/legendia93/issboard/internal/ops"
 )
 
 //go:embed apps
@@ -67,8 +69,16 @@ type App struct {
 	// disajikan /api/v1/catalog/logo/<id>.
 	Logo bool `json:"logo,omitempty"`
 	// Images: repo image milik app sendiri (yang tag-nya {{VERSION}} di
-	// templat) — untuk mengenali app yang dipasang di luar katalog.
-	Images []string `json:"-"`
+	// templat) — untuk mengenali app yang dipasang di luar katalog. Own:
+	// repo → tag versi katalog ("35.0.4-apache"), tujuan pembaruan manual.
+	Images []string          `json:"-"`
+	Own    map[string]string `json:"-"`
+	// Checks: diperiksa sebelum memperbarui app yang dipasang manual.
+	Checks []UpgradeCheck `json:"-"`
+	// MajorStep: hanya boleh naik satu versi mayor sekali jalan (Nextcloud).
+	MajorStep bool `json:"major_step,omitempty"`
+	// Upgrade: panduan resmi untuk lompat versi mayor.
+	Upgrade string `json:"upgrade,omitempty"`
 }
 
 var AppCategories = []Category{
@@ -98,6 +108,20 @@ var wizard = Text{"Buka alamatnya; halaman penyiapan pertama meminta Anda membua
 // sisanya app homelab populer yang ditambahkan hari yang sama.
 var Apps = []App{
 	{ID: "immich", Name: "Immich", Cat: "media", Version: "v3.4.2", Size: "± 3 GB",
+		Upgrade: "https://immich.app/blog/v3-migration",
+		// Dari panduan migrasi v3 (immich.app/blog/v3-migration).
+		Checks: []UpgradeCheck{
+			{Major: 3, Env: "DB_VECTOR_EXTENSION", Value: "pgvecto.rs", Block: true,
+				Msg: Text{"v3 tidak mendukung pgvecto.rs lagi — pindah ke VectorChord dulu (docs.immich.app/install/upgrading).", "v3 no longer supports pgvecto.rs — migrate to VectorChord first (docs.immich.app/install/upgrading)."}},
+			{Major: 3, ImageHas: "pgvecto-rs", Block: true,
+				Msg: Text{"Database memakai image pgvecto-rs, yang tidak didukung v3 — pindah ke image VectorChord dulu.", "The database uses a pgvecto-rs image, which v3 does not support — move to a VectorChord image first."}},
+			{Major: 3, Env: "MACHINE_LEARNING_PRELOAD__CLIP",
+				Msg: Text{"MACHINE_LEARNING_PRELOAD__CLIP dihapus di v3: ganti dengan …__CLIP__TEXTUAL dan …__CLIP__VISUAL.", "MACHINE_LEARNING_PRELOAD__CLIP is removed in v3: use …__CLIP__TEXTUAL and …__CLIP__VISUAL."}},
+			{Major: 3, Env: "MACHINE_LEARNING_PRELOAD__FACIAL_RECOGNITION",
+				Msg: Text{"MACHINE_LEARNING_PRELOAD__FACIAL_RECOGNITION dihapus di v3: ganti dengan …__DETECTION dan …__RECOGNITION.", "MACHINE_LEARNING_PRELOAD__FACIAL_RECOGNITION is removed in v3: use …__DETECTION and …__RECOGNITION."}},
+			{Major: 3, Env: "IMMICH_MACHINE_LEARNING_PING_TIMEOUT",
+				Msg: Text{"IMMICH_MACHINE_LEARNING_PING_TIMEOUT dihapus di v3: atur lewat Admin → Machine learning.", "IMMICH_MACHINE_LEARNING_PING_TIMEOUT is removed in v3: set it under Admin → Machine learning."}},
+		},
 		Ports: []Port{web("APP_PORT", 2283)}, Subs: []string{"library:1M", "postgres:16K"},
 		Release: "https://github.com/immich-app/immich/releases/tag/v3.4.2",
 		Source:  "https://github.com/immich-app/immich/releases/download/v3.4.2/docker-compose.yml",
@@ -130,6 +154,7 @@ var Apps = []App{
 		More:    Text{"Melanjutkan posisi dengar antar-perangkat, mengunduh podcast otomatis.", "Keeps your listening position across devices and downloads podcasts automatically."},
 		Login:   wizard},
 	{ID: "nextcloud", Name: "Nextcloud", Cat: "files", Version: "35.0.4", Size: "± 1.5 GB",
+		MajorStep: true, Upgrade: "https://docs.nextcloud.com/server/latest/admin_manual/maintenance/upgrade.html",
 		Ports: []Port{web("APP_PORT", 8080)}, Subs: []string{"html", "postgres:16K"},
 		Release: "https://github.com/nextcloud/server/releases/tag/v35.0.4",
 		Source:  "https://github.com/nextcloud/docker#auto-configuration-via-environment-variables",
@@ -267,30 +292,47 @@ func init() {
 		a.NeedsHost = strings.Contains(string(e), "{{HOST}}")
 		_, _, a.Logo = LogoOf(a.ID)
 		raw, _ := appFS.ReadFile("apps/" + a.ID + "/compose.yaml")
+		a.Own = map[string]string{}
 		for _, m := range ownImageRe.FindAllStringSubmatch(string(raw), -1) {
 			if r := NormRepo(m[1]); !contains(a.Images, r) {
 				a.Images = append(a.Images, r)
+				a.Own[r] = strings.ReplaceAll(m[2], "{{VERSION}}", a.Version)
 			}
 		}
 	}
 }
 
-var ownImageRe = regexp.MustCompile(`(?m)^\s+image:\s*([^\s:@]+):\{\{VERSION\}\}`)
+var ownImageRe = regexp.MustCompile(`(?m)^\s+image:\s*([^\s:@]+):(\S*\{\{VERSION\}\}[^\s@]*)`)
 
-// NormRepo: "docker.io/library/nextcloud" dan "nextcloud" sama.
-func NormRepo(r string) string {
-	r = strings.TrimPrefix(r, "docker.io/")
-	r = strings.TrimPrefix(r, "index.docker.io/")
-	return strings.TrimPrefix(r, "library/")
+// NormRepo dan SplitImage: sama dengan yang dipakai helper.
+func NormRepo(r string) string                 { return ops.NormRepo(r) }
+func SplitImage(img string) (repo, tag string) { return ops.SplitImage(img) }
+
+// UpgradeCheck: satu pemeriksaan sebelum memperbarui app manual, berlaku
+// bila pembaruannya melewati versi mayor Major (dari < Major ke >= Major).
+// Env+Value: variabel .env bernilai itu (Value kosong = asal ada); ImageHas:
+// ada image (pendamping) yang memuat teks ini. Block: menolak, selain itu
+// hanya peringatan.
+type UpgradeCheck struct {
+	Major    int
+	Env      string
+	Value    string
+	ImageHas string
+	Block    bool
+	Msg      Text
 }
 
-// SplitImage: "ghcr.io/x/y:v1@sha256:…" → repo ternormalisasi, tag.
-func SplitImage(img string) (repo, tag string) {
-	img, _, _ = strings.Cut(img, "@")
-	if i := strings.LastIndex(img, ":"); i > strings.LastIndex(img, "/") {
-		img, tag = img[:i], img[i+1:]
+// MajorOf: angka depan versi ("v3.4.2" → 3, "35.0.4-apache" → 35); -1 bila tidak terbaca.
+func MajorOf(v string) int {
+	v = strings.TrimPrefix(strings.TrimPrefix(v, "v"), "V")
+	n, i := 0, 0
+	for ; i < len(v) && v[i] >= '0' && v[i] <= '9'; i++ {
+		n = n*10 + int(v[i]-'0')
 	}
-	return NormRepo(img), tag
+	if i == 0 {
+		return -1
+	}
+	return n
 }
 
 func contains(l []string, v string) bool {

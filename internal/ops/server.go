@@ -265,6 +265,17 @@ func (e *Executor) handle(ctx context.Context, req Request) (string, error) {
 		return e.dockerLogs(ctx)
 	case StackAdopt:
 		return e.stackAdopt(ctx, req.Target, req.Name == "on")
+	case StackImagePlan:
+		p, _, err := e.stackImagePlan(ctx, req.Target, req.Props)
+		if err != nil {
+			return "", err
+		}
+		b, _ := json.Marshal(p)
+		return string(b), nil
+	case StackImageUpdate:
+		return e.stackImageUpdate(ctx, req.Target, req.Props)
+	case StackImageRollback:
+		return e.stackImageRollback(ctx, req.Target)
 	case StackRootSet:
 		return e.stackRootSet(ctx, req.Target, req.Name == "on")
 

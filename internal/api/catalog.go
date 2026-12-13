@@ -42,9 +42,11 @@ type installedApp struct {
 	Dir     string `json:"dir,omitempty"`
 	Running int    `json:"running"`
 	Total   int    `json:"total"`
-	// Manual: dipasang di luar katalog (dikenali dari image container);
-	// tidak bisa diperbarui dari sini.
-	Manual bool `json:"manual,omitempty"`
+	// Manual: dipasang di luar katalog (dikenali dari image container).
+	// Managed: proyeknya stack yang dikelola issboard — syarat untuk
+	// "Perbarui versi" (ganti versi image saja, compose-nya tetap).
+	Manual  bool `json:"manual,omitempty"`
+	Managed bool `json:"managed,omitempty"`
 }
 
 type catalogResponse struct {
@@ -146,13 +148,15 @@ func (s *Server) manualApps(r *http.Request, st ops.StackListResult) map[string]
 	if s.conf().Demo {
 		cs = []collector.Container{
 			{Name: "immich_server", Image: "ghcr.io/immich-app/immich-server:v2.7.5", State: "running", Project: "immich"},
+			{Name: "immich_machine_learning", Image: "ghcr.io/immich-app/immich-machine-learning:v2.7.5", State: "running", Project: "immich"},
 			{Name: "immich_postgres", Image: "ghcr.io/immich-app/postgres:18", State: "running", Project: "immich"},
 		}
 	} else {
 		cs = s.collect(r).Containers
 	}
-	fromCatalog := map[string]bool{}
+	fromCatalog, managed := map[string]bool{}, map[string]bool{}
 	for _, x := range st.Stacks {
+		managed[x.Name] = true
 		if x.Catalog != "" {
 			fromCatalog[x.Name] = true
 		}
@@ -185,7 +189,7 @@ func (s *Server) manualApps(r *http.Request, st ops.StackListResult) map[string]
 				k.proj = c.Name
 			}
 			if found[k] == nil {
-				ia := &installedApp{Stack: k.proj, Version: tag, Manual: true, Running: run[c.Project], Total: tot[c.Project]}
+				ia := &installedApp{Stack: k.proj, Version: tag, Manual: true, Managed: c.Project != "" && managed[c.Project], Running: run[c.Project], Total: tot[c.Project]}
 				if c.Project == "" {
 					ia.Total = 1
 					if c.State == "running" {
@@ -428,6 +432,19 @@ func (s *Server) actAppUpdate(r *http.Request, actor string) (string, error) {
 	if s.conf().Demo {
 		return demoOut("app.update", b.Name+" "+cur+" → "+a.Version), nil
 	}
+	// Image pendamping (Postgres, Redis, …) tetap yang sekarang: templat baru
+	// bisa memakai Postgres mayor lain (Immich PG14 → PG18), dan data lama
+	// tidak terbaca oleh versi mayor berbeda.
+	if out, err := s.helper(r, ops.Request{Action: ops.StackGet, Target: b.Name}); err == nil {
+		var g struct {
+			Compose string `json:"compose"`
+		}
+		if json.Unmarshal([]byte(out), &g) == nil && g.Compose != "" {
+			compose = KeepCompanions(compose, g.Compose, a.Own)
+		}
+	} else {
+		return out, err
+	}
 	out, err := s.helper(r, ops.Request{Action: ops.StackSave, Target: b.Name, Compose: compose, KeepEnv: true, Subs: a.Subs, Actor: actor})
 	if err != nil {
 		return out, err
@@ -437,6 +454,219 @@ func (s *Server) actAppUpdate(r *http.Request, actor string) (string, error) {
 		return out + "\n" + pull, fmt.Errorf("compose diperbarui ke %s, tapi pull gagal dimulai: %w", a.Version, err)
 	}
 	return out + "\n" + pull, nil
+}
+
+// KeepCompanions: di compose baru, image pendamping (bukan milik app) yang
+// repo-nya ada di compose lama dengan versi lain dikembalikan ke versi lama.
+func KeepCompanions(next, cur string, own map[string]string) string {
+	old := map[string]string{}
+	for _, l := range ops.ParseImageLines(cur, nil) {
+		if _, mine := own[l.Repo]; !mine {
+			old[l.Repo] = l.Image
+		}
+	}
+	edits := map[int]string{}
+	for _, l := range ops.ParseImageLines(next, nil) {
+		if _, mine := own[l.Repo]; mine {
+			continue
+		}
+		if img, ok := old[l.Repo]; ok && img != l.Image {
+			edits[l.Line] = img
+		}
+	}
+	return ops.ApplyLines(next, edits)
+}
+
+// ---------- perbarui app yang dipasang manual ----------
+
+type checkResult struct {
+	Block bool         `json:"block,omitempty"`
+	Msg   catalog.Text `json:"msg"`
+}
+
+type companion struct {
+	Image   string `json:"image"`
+	Catalog string `json:"catalog,omitempty"` // tag di templat katalog, bila beda
+}
+
+type manualPlan struct {
+	App    string        `json:"app"`
+	Plan   ops.ImagePlan `json:"plan"`
+	Major  bool          `json:"major"` // melewati versi mayor
+	Checks []checkResult `json:"checks"`
+	// Passed: jumlah pemeriksaan yang berlaku dan lolos.
+	Passed     int         `json:"passed"`
+	Blocked    string      `json:"blocked,omitempty"`
+	Companions []companion `json:"companions"`
+	Upgrade    string      `json:"upgrade,omitempty"`
+	Release    string      `json:"release"`
+}
+
+// manualPlanFor: rencana dari helper + pemeriksaan katalog untuk lompatan ini.
+func (s *Server) manualPlanFor(r *http.Request, stack, appID string) (manualPlan, error) {
+	a, ok := catalog.FindApp(appID)
+	if !ok {
+		return manualPlan{}, bad("app tidak dikenal: %q", appID)
+	}
+	if err := ops.ValidStackName(stack); err != nil {
+		return manualPlan{}, bad("%v", err)
+	}
+	props := map[string]string{}
+	for repo, tag := range a.Own {
+		props["img:"+repo] = tag
+	}
+	var keys []string
+	for _, c := range a.Checks {
+		if c.Env != "" {
+			keys = append(keys, c.Env)
+		}
+	}
+	props["keys"] = strings.Join(keys, ",")
+	var p ops.ImagePlan
+	if s.conf().Demo {
+		var err error
+		p, err = ops.PlanImages("services:\n  immich-server:\n    image: ghcr.io/immich-app/immich-server:${IMMICH_VERSION}\n  immich-machine-learning:\n    image: ghcr.io/immich-app/immich-machine-learning:${IMMICH_VERSION}\n  redis:\n    image: valkey/valkey:9.1.0\n  database:\n    image: ghcr.io/immich-app/postgres:18-vectorchord0.5.3\n",
+			map[string]string{"IMMICH_VERSION": "v2.7.5"}, a.Own)
+		if err != nil {
+			return manualPlan{}, bad("%v", err)
+		}
+		p.Stack, p.Dir, p.File = stack, "/kolam/self/"+stack, "compose.yml"
+		p.Env = map[string]string{"IMMICH_VERSION": "v2.7.5", "DB_VECTOR_EXTENSION": "vectorchord"}
+		p.EnvKeys = []string{"DB_PASSWORD", "DB_VECTOR_EXTENSION", "IMMICH_VERSION", "UPLOAD_LOCATION"}
+		p.Snapshots = []string{"kolam/self/" + stack}
+		p.Skipped = []ops.SkippedDS{{Dataset: "kolam/self/db", Why: "akar stack — berisi app lain", Paths: []string{"/kolam/self/db/" + stack}}}
+	} else {
+		out, err := s.helper(r, ops.Request{Action: ops.StackImagePlan, Target: stack, Props: props})
+		if err != nil {
+			return manualPlan{}, err
+		}
+		if err := json.Unmarshal([]byte(out), &p); err != nil {
+			return manualPlan{}, fmt.Errorf("rencana tidak terbaca")
+		}
+	}
+	mp := manualPlan{App: a.ID, Plan: p, Checks: []checkResult{}, Companions: []companion{}, Upgrade: a.Upgrade, Release: a.Release}
+	to := catalog.MajorOf(p.To)
+	for _, f := range p.From {
+		fm := catalog.MajorOf(f)
+		if fm >= 0 && to > fm {
+			mp.Major = true
+			if a.MajorStep && to-fm > 1 {
+				mp.Blocked = fmt.Sprintf("%s hanya bisa naik satu versi mayor sekali jalan: %s → %d dulu, baru %s.", a.Name, f, fm+1, p.To)
+			}
+		}
+		if fm >= 0 && to >= 0 && to < fm {
+			mp.Blocked = fmt.Sprintf("versi katalog %s lebih lama dari yang terpasang (%s) — turun versi tidak didukung.", p.To, f)
+		}
+	}
+	for _, c := range a.Checks {
+		applies := false
+		for _, f := range p.From {
+			if fm := catalog.MajorOf(f); fm >= 0 && fm < c.Major && to >= c.Major {
+				applies = true
+			}
+		}
+		if !applies {
+			continue
+		}
+		hit := false
+		if c.Env != "" && contains(p.EnvKeys, c.Env) && (c.Value == "" || p.Env[c.Env] == c.Value) {
+			hit = true
+		}
+		if c.ImageHas != "" {
+			for _, l := range p.Lines {
+				hit = hit || strings.Contains(l.Image, c.ImageHas)
+			}
+		}
+		if !hit {
+			mp.Passed++
+			continue
+		}
+		mp.Checks = append(mp.Checks, checkResult{Block: c.Block, Msg: c.Msg})
+		if c.Block && mp.Blocked == "" {
+			mp.Blocked = c.Msg.ID
+		}
+	}
+	// Pendamping: dibandingkan dengan templat katalog, tidak pernah diubah.
+	tmpl := map[string]string{}
+	if c, err := a.Compose(); err == nil {
+		for _, l := range ops.ParseImageLines(c, nil) {
+			tmpl[l.Repo] = l.Cur
+		}
+	}
+	for _, l := range p.Lines {
+		if l.Own {
+			continue
+		}
+		cp := companion{Image: l.Image}
+		if t, ok := tmpl[l.Repo]; ok && t != l.Cur {
+			cp.Catalog = t
+		}
+		mp.Companions = append(mp.Companions, cp)
+	}
+	return mp, nil
+}
+
+func (s *Server) handleManualPlan(w http.ResponseWriter, r *http.Request) {
+	mp, err := s.manualPlanFor(r, r.URL.Query().Get("stack"), r.URL.Query().Get("app"))
+	if err != nil {
+		writeJSON(w, http.StatusOK, map[string]string{"error": err.Error()})
+		return
+	}
+	writeJSON(w, http.StatusOK, mp)
+}
+
+// actManualUpdate: {"stack","app","major_ok"} — ganti versi image app saja.
+func (s *Server) actManualUpdate(r *http.Request, actor string) (string, error) {
+	var b struct {
+		Stack   string `json:"stack"`
+		App     string `json:"app"`
+		MajorOK bool   `json:"major_ok"`
+		// UnsnapOK: lanjut walau ada folder stack yang tidak ikut snapshot.
+		UnsnapOK bool `json:"unsnap_ok"`
+	}
+	if err := decode(r, &b); err != nil {
+		return "", err
+	}
+	mp, err := s.manualPlanFor(r, b.Stack, b.App)
+	if err != nil {
+		return "", err
+	}
+	switch {
+	case mp.Blocked != "":
+		return "", bad("%s", mp.Blocked)
+	case !mp.Plan.Changed:
+		return "", bad("%s sudah %s", b.Stack, mp.Plan.To)
+	case mp.Major && !b.MajorOK:
+		return "", bad("lompat versi mayor: centang dulu bahwa catatan rilis sudah dibaca")
+	case len(mp.Plan.Skipped) > 0 && !b.UnsnapOK:
+		return "", bad("ada data stack yang tidak ikut snapshot (%s) — jadikan dataset sendiri dulu, atau centang lanjut tanpa snapshot itu", mp.Plan.Skipped[0].Dataset)
+	}
+	if s.conf().Demo {
+		return demoOut("app.manual-update", b.Stack+" "+strings.Join(mp.Plan.From, ",")+" → "+mp.Plan.To), nil
+	}
+	a, _ := catalog.FindApp(b.App)
+	props := map[string]string{}
+	for repo, tag := range a.Own {
+		props["img:"+repo] = tag
+	}
+	return s.helper(r, ops.Request{Action: ops.StackImageUpdate, Target: b.Stack, Props: props, Actor: actor})
+}
+
+// actManualRollback: {"stack"} — putar balik pembaruan terakhir.
+func (s *Server) actManualRollback(r *http.Request, actor string) (string, error) {
+	var b struct {
+		Stack string `json:"stack"`
+	}
+	if err := decode(r, &b); err != nil {
+		return "", err
+	}
+	if err := ops.ValidStackName(b.Stack); err != nil {
+		return "", bad("%v", err)
+	}
+	if s.conf().Demo {
+		return demoOut("app.manual-rollback", b.Stack), nil
+	}
+	return s.helper(r, ops.Request{Action: ops.StackImageRollback, Target: b.Stack, Actor: actor})
 }
 
 func contains(list []string, v string) bool {
