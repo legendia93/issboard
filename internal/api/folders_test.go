@@ -73,3 +73,26 @@ func TestFolderDestroyOldDitolak(t *testing.T) {
 		t.Fatal(err)
 	}
 }
+
+func TestFolderConvertManyDitolak(t *testing.T) {
+	s := New(config.Config{Demo: true}, collector.NewCache(), nil)
+	call := func(body string) error {
+		r := httptest.NewRequest(http.MethodPost, "/", strings.NewReader(body))
+		_, err := s.actFolderConvertMany(r, "t")
+		return err
+	}
+	for body, want := range map[string]string{
+		`{"items":[]}`: "1–16",
+		`{"items":[{"dataset":"pool-cepat/basis-data","name":"18"}]}`:                                               "data container",
+		`{"items":[{"dataset":"pool-cepat/app","name":"unggahan.issboard-lama-20261213-231939"}]}`:                  "sisa konversi",
+		`{"items":[{"dataset":"pool-cepat/app","name":"tidak-ada"}]}`:                                               "tidak ada",
+		`{"items":[{"dataset":"pool-cepat/app","name":"app-baru"},{"dataset":"pool-cepat/app","name":"app-baru"}]}`: "dua kali",
+	} {
+		if err := call(body); err == nil || !strings.Contains(err.Error(), want) {
+			t.Errorf("%s: galat %v, mau %q", body, err, want)
+		}
+	}
+	if err := call(`{"items":[{"dataset":"pool-cepat/app","name":"app-baru"},{"dataset":"pool-cepat/app/unggahan","name":"foto"}]}`); err != nil {
+		t.Fatal(err)
+	}
+}

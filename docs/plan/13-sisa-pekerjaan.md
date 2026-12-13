@@ -20,6 +20,7 @@ yang tumbuh besar dipecah jadi plan sendiri.
 | ✅ | Dataset → Folder biasa: tampil, ukur, hapus (`v0.18.0`) |
 | ✅ | "Jadikan dataset": job `dir-convert` — snapshot induk, hentikan container pemakai + satu proyek compose, rename folder lama, `zfs create` di path yang sama, `rsync -aHAX`, bandingkan, nyalakan lagi; gagal = dikembalikan (`v0.19.0`) |
 | ✅ | Jenis folder biasa: **menumpang** (app di dataset yang bukan miliknya — akar stack, `db`, pool, atau dataset app lain; satu-satunya yang diperingatkan), data app di dataset sendiri, isi data container, sisa konversi. Pemilik dataset = proyek compose yang working dir-nya mountpoint dataset itu. Ringkasan semua dataset (`GET /api/v1/folders`) + hapus sisa konversi sekaligus (`POST /api/v1/folders/destroy-old`, kelas S: nama `*.issboard-lama-*`, dataset pengganti ada, tidak dipakai container) |
+| ✅ | Jadikan dataset sekaligus (`POST /api/v1/folders/convert-many`): job `dir-convert` menerima 1–16 folder (`dataset/nama`), dikelompokkan per proyek; tiap kelompok — snapshot induk, container berhenti sekali, semua folder disalin + dibandingkan, nyalakan lagi — bergantian. Gagal = folder itu dikembalikan, yang sudah selesai tetap, job berhenti |
 | ✅ | Konversi di iss (13 Des 2026): `prod/sinola`, `prod/ngiri`, `prod/panoto`, `prod/db/ngiri`, `prod/db/panoto`, `prod/db/aksflow`, plus `db/backup`, `db/restic-cache`, `db/run`, `db/arsip-skrip-lama-…` — isi sama persis, container sehat |
 | ⬜ | Hapus folder `*.issboard-lama-*` (prod: 3, db: 7) setelah app terbukti sehat beberapa hari |
 

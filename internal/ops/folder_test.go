@@ -2,6 +2,7 @@ package ops
 
 import (
 	"context"
+	"fmt"
 	"os"
 	"path/filepath"
 	"strings"
@@ -183,5 +184,39 @@ func TestIsDBImage(t *testing.T) {
 		if isDBImage(img) != want {
 			t.Errorf("%s: %v", img, !want)
 		}
+	}
+}
+
+func TestConvertItems(t *testing.T) {
+	for in, want := range map[string][2]string{
+		"tank/prod/aksflow/uploads": {"tank/prod/aksflow", "uploads"},
+		"tank/data":                 {"tank", "data"},
+	} {
+		ds, n, err := splitItem(in)
+		if err != nil || ds != want[0] || n != want[1] {
+			t.Errorf("%s → %s %s %v", in, ds, n, err)
+		}
+	}
+	for _, bad := range []string{"", "data", "/data", "tank/"} {
+		if _, _, err := splitItem(bad); err == nil {
+			t.Errorf("%q diterima", bad)
+		}
+	}
+	e := &Executor{}
+	many := make([]string, ConvertMax+1)
+	for i := range many {
+		many[i] = fmt.Sprintf("tank/x%d", i)
+	}
+	for _, items := range [][]string{nil, many, {"tank/a", "tank/a"}} {
+		if _, err := e.startConvertMany(context.Background(), items); err == nil {
+			t.Errorf("%v diterima", items)
+		}
+	}
+	cs := []collector.Container{{Name: "a", Project: "aksflow"}, {Name: "b", Project: "monitoring"}, {Name: "c"}, {Name: "d", Project: "aksflow"}}
+	if k := groupKey(cs); k != "aksflow, c, monitoring" {
+		t.Errorf("groupKey = %q", k)
+	}
+	if groupKey(nil) != "" {
+		t.Error("tanpa pemakai")
 	}
 }

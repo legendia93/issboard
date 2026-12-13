@@ -118,6 +118,10 @@ type Request struct {
 	// "postgres:16K"). Di pool: dataset anak (recordsize bila disebut); di
 	// /srv/stacks: folder biasa. Lewat ParseStackSub. Fase 12B (app katalog).
 	Subs []string `json:"subs,omitempty"`
+	// Folders: dir.convert-many — "dataset/nama" tiap folder (nama folder
+	// tanpa garis miring, jadi yang terakhir pemisahnya). Paling banyak
+	// ConvertMax; tiap butir diperiksa convertCheck.
+	Folders []string `json:"folders,omitempty"`
 	// Secret: auth.totp — rahasia TOTP (base32). SENGAJA tidak ikut dicatat
 	// di log audit helper.
 	Secret string `json:"secret,omitempty"`

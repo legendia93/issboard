@@ -479,6 +479,7 @@ adalah satu-satunya tempat hal itu bisa ketahuan.
 | `GET /api/v1/folders` | folder biasa di semua dataset yang ditampilkan, dengan jenisnya (`kind`: `shared` menumpang, `app`, `inner`, `old` sisa konversi, `unused`) dan proyek pemakainya; butuh sesi |
 | `POST /api/v1/folders/destroy` | `{"dataset", "name"}` — hapus folder biasa; ditolak bila dipakai container (jalan/berhenti) |
 | `POST /api/v1/folders/destroy-old` | `{"items":[{"dataset","name"}]}` (1–32) — hapus sisa konversi `*.issboard-lama-*` sekaligus; dataset pengganti harus ada dan tidak dipakai container (kelas S) |
+| `POST /api/v1/folders/convert-many` · `GET /api/v1/jobs?name=dir-convert` | `{"items":[{"dataset","name"}]}` (1–16) — beberapa folder jadi dataset dalam satu job: dikelompokkan per proyek pemakai, container tiap kelompok berhenti sekali, snapshot induk per kelompok; folder yang gagal dikembalikan dan job berhenti. Sisa konversi dan isi folder data container ditolak (kelas S) |
 | `POST /api/v1/folders/convert` · `GET /api/v1/jobs?name=dir-convert` | `{"dataset", "name"}` — jadikan folder dataset sebagai job (kelas S) |
 | `POST /api/v1/snapshots` | `{"dataset", "tag", "recursive"}` |
 | `POST /api/v1/snapshots/destroy` | `{"snapshot": "pool/ds@nama"}` — satu snapshot, tanpa `-r` |

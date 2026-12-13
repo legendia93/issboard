@@ -101,6 +101,7 @@ func (s *Server) Routes(static http.Handler) http.Handler {
 	mux.HandleFunc("POST /api/v1/folders/destroy", s.mutate("folder.destroy", s.actFolderDestroy))
 	mux.HandleFunc("POST /api/v1/folders/destroy-old", s.mutateS("folder.destroy-old", s.actFolderDestroyOld))
 	mux.HandleFunc("POST /api/v1/folders/convert", s.mutateS("folder.convert", s.actFolderConvert))
+	mux.HandleFunc("POST /api/v1/folders/convert-many", s.mutateS("folder.convert-many", s.actFolderConvertMany))
 	mux.HandleFunc("GET /api/v1/cleaner", s.authed(s.handleCleaner))
 	mux.HandleFunc("GET /api/v1/docker/images", s.authed(s.handleImages))
 	mux.HandleFunc("POST /api/v1/cleaner/host/{op}", s.mutate("clean.host", s.actCleanHost))

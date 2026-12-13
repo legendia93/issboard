@@ -17,6 +17,13 @@ package ops
 //  7. bandingkan jumlah entri dan total byte kedua sisi;
 //  8. nyalakan lagi container yang tadi berjalan.
 //
+// Beberapa folder sekaligus: dikelompokkan menurut proyek pemakainya.
+// Tiap kelompok — container-nya berhenti SEKALI, semua foldernya dikonversi,
+// lalu menyala lagi — dikerjakan bergantian, jadi hanya satu app yang mati
+// pada satu waktu. Folder yang gagal dikembalikan; folder lain di
+// kelompoknya yang sudah selesai (dan terbukti sama) tetap, lalu job
+// berhenti — kelompok berikutnya tidak disentuh.
+//
 // Gagal di langkah 4–7 = dikembalikan: dataset baru dihapus, folder lama
 // dinamai balik, container dinyalakan lagi. Folder lama TIDAK dihapus job
 // ini: ia muncul di daftar folder biasa dan dihapus orangnya sendiri setelah
@@ -39,6 +46,8 @@ import (
 
 const (
 	DirConvert = "dir.convert"
+	// DirConvertMany: beberapa folder sekaligus (Request.Folders).
+	DirConvertMany = "dir.convert-many"
 	// ConvertJob: unit issboard-job-dir-convert.
 	ConvertJob = "dir-convert"
 	// convertSocket: socket Docker di host (job berjalan di luar sandbox).
@@ -62,10 +71,45 @@ func (e *Executor) convertCheck(ctx context.Context, dataset, name string) (path
 }
 
 func (e *Executor) startConvert(ctx context.Context, dataset, name string) (string, error) {
-	if _, _, err := e.convertCheck(ctx, dataset, name); err != nil {
-		return "", err
+	return e.startConvertMany(ctx, []string{dataset + "/" + name})
+}
+
+// ConvertMax: folder per job "Jadikan dataset" sekaligus.
+const ConvertMax = 16
+
+// splitItem: "tank/prod/aksflow/uploads" → (tank/prod/aksflow, uploads).
+// Nama folder tidak pernah memuat garis miring, jadi yang terakhir pemisahnya.
+func splitItem(it string) (dataset, name string, err error) {
+	i := strings.LastIndex(it, "/")
+	if i <= 0 || i == len(it)-1 {
+		return "", "", fmt.Errorf("folder %q tidak sah (dataset/nama)", it)
 	}
-	return e.startJob(ctx, ConvertJob, dataset, name)
+	return it[:i], it[i+1:], nil
+}
+
+// startConvertMany: dir.convert-many — semua folder diperiksa dulu; satu
+// gagal = tidak ada yang dimulai.
+func (e *Executor) startConvertMany(ctx context.Context, items []string) (string, error) {
+	if len(items) == 0 || len(items) > ConvertMax {
+		return "", fmt.Errorf("pilih 1–%d folder", ConvertMax)
+	}
+	seen := map[string]bool{}
+	for _, it := range items {
+		if seen[it] {
+			return "", fmt.Errorf("%s disebut dua kali", it)
+		}
+		seen[it] = true
+		if _, _, err := splitItem(it); err != nil {
+			return "", err
+		}
+	}
+	for _, it := range items {
+		ds, name, _ := splitItem(it)
+		if _, _, err := e.convertCheck(ctx, ds, name); err != nil {
+			return "", err
+		}
+	}
+	return e.startJob(ctx, ConvertJob, items...)
 }
 
 // convertUsers: container yang memakai p, ditambah semua container di proyek
@@ -183,43 +227,122 @@ func treeSum(root string) (n int, size int64, err error) {
 	return
 }
 
+// convertItem: satu folder dalam job.
+type convertItem struct {
+	dataset, name, path, child string
+	size                       int64
+	users                      []collector.Container
+}
+
+// groupKey: proyek (atau nama container tanpa proyek) pemakai folder ini.
+func groupKey(users []collector.Container) string {
+	ids := map[string]bool{}
+	for _, c := range users {
+		id := c.Project
+		if id == "" {
+			id = c.Name
+		}
+		ids[id] = true
+	}
+	var l []string
+	for id := range ids {
+		l = append(l, id)
+	}
+	sort.Strings(l)
+	return strings.Join(l, ", ")
+}
+
 func runConvertJob(args []string) error {
-	if len(args) != 2 {
+	if len(args) == 0 || len(args) > ConvertMax {
 		return fmt.Errorf("argumen job dir-convert tidak sah: %v", args)
 	}
-	dataset, name := args[0], args[1]
 	e := NewExecutor()
 	ctx := context.Background()
 
-	step("memeriksa " + dataset + " → folder " + name)
-	p, child, err := e.convertCheck(ctx, dataset, name)
-	if err != nil {
-		return err
+	step("memeriksa " + strings.Join(args, ", "))
+	var items []*convertItem
+	need := map[string]int64{} // pool → ruang untuk salinan
+	for _, it := range args {
+		ds, name, err := splitItem(it)
+		if err != nil {
+			return err
+		}
+		p, child, err := e.convertCheck(ctx, ds, name)
+		if err != nil {
+			return err
+		}
+		n, size, err := treeSum(p)
+		if err != nil {
+			return fmt.Errorf("tidak bisa membaca isi %s: %w", p, err)
+		}
+		fmt.Printf("%s: %d entri, %d MiB\n", p, n, size>>20)
+		pool, _, _ := strings.Cut(ds, "/")
+		need[pool] += size + size/10 + 64<<20
+		items = append(items, &convertItem{dataset: ds, name: name, path: p, child: child, size: size})
 	}
-	n0, size, err := treeSum(p)
-	if err != nil {
-		return fmt.Errorf("tidak bisa membaca isi %s: %w", p, err)
-	}
-	availOut, err := e.Run(ctx, "zfs", "get", "-Hp", "-o", "value", "available", dataset)
-	if err != nil {
-		return err
-	}
-	avail, _ := strconv.ParseInt(strings.TrimSpace(availOut), 10, 64)
 	// Salinan butuh ruang sebesar isinya selama folder lama masih ada.
-	if need := size + size/10 + 64<<20; avail < need {
-		return fmt.Errorf("ruang kosong %s tidak cukup: butuh ±%d MiB, tersedia %d MiB", dataset, need>>20, avail>>20)
+	for pool, n := range need {
+		availOut, err := e.Run(ctx, "zfs", "get", "-Hp", "-o", "value", "available", pool)
+		if err != nil {
+			return err
+		}
+		avail, _ := strconv.ParseInt(strings.TrimSpace(availOut), 10, 64)
+		if avail < n {
+			return fmt.Errorf("ruang kosong %s tidak cukup: butuh ±%d MiB, tersedia %d MiB", pool, n>>20, avail>>20)
+		}
+		fmt.Printf("ruang kosong %s: %d MiB (butuh ±%d MiB)\n", pool, avail>>20, n>>20)
 	}
-	fmt.Printf("%s: %d entri, %d MiB · ruang kosong %d MiB\n", p, n0, size>>20, avail>>20)
 
 	cs, err := collector.CollectContainers(ctx, convertSocket)
 	if err != nil {
 		return fmt.Errorf("tidak bisa memeriksa container: %w", err)
 	}
-	users := convertUsers(cs, p)
+	var order []string
+	groups := map[string][]*convertItem{}
+	for _, it := range items {
+		it.users = convertUsers(cs, it.path)
+		k := groupKey(it.users)
+		if _, ok := groups[k]; !ok {
+			order = append(order, k)
+		}
+		groups[k] = append(groups[k], it)
+	}
+
+	var done []string
+	for gi, k := range order {
+		g := groups[k]
+		if len(order) > 1 {
+			label := k
+			if label == "" {
+				label = "tanpa container"
+			}
+			step(fmt.Sprintf("kelompok %d/%d: %s", gi+1, len(order), label))
+		}
+		olds, err := convertGroup(ctx, e, g)
+		done = append(done, olds...)
+		if err != nil {
+			if len(done) > 0 {
+				fmt.Printf("\nSudah jadi dataset sebelum gagal:\n  %s\n", strings.Join(done, "\n  "))
+			}
+			return err
+		}
+	}
+	fmt.Printf("\nSelesai. Folder lama disimpan — hapus dari halaman Dataset (Sisa konversi) setelah app terbukti sehat:\n  %s\n", strings.Join(done, "\n  "))
+	return nil
+}
+
+// convertGroup: satu kelompok — hentikan container-nya sekali, konversi
+// tiap folder, nyalakan lagi. Balikan: "<path> ← lama <path-lama>" untuk
+// tiap folder yang selesai.
+func convertGroup(ctx context.Context, e *Executor, g []*convertItem) ([]string, error) {
 	var running []collector.Container
-	for _, c := range users {
-		if c.State == "running" || c.State == "restarting" {
-			running = append(running, c)
+	seen := map[string]bool{}
+	for _, it := range g {
+		for _, c := range it.users {
+			if !seen[c.ID] && (c.State == "running" || c.State == "restarting") {
+				seen[c.ID] = true
+				running = append(running, c)
+			}
 		}
 	}
 	// Database dinyalakan dulu (app yang menyala lebih dulu langsung gagal
@@ -227,11 +350,24 @@ func runConvertJob(args []string) error {
 	sort.SliceStable(running, func(i, j int) bool { return isDBImage(running[i].Image) && !isDBImage(running[j].Image) })
 
 	step("snapshot titik aman")
-	snap := SnapName(dataset, "pra-konversi", time.Now())
-	if _, err := e.Run(ctx, "zfs", "snapshot", snap); err != nil {
-		return err
+	snapped := map[string]bool{}
+	for _, it := range g {
+		if snapped[it.dataset] {
+			continue
+		}
+		snapped[it.dataset] = true
+		snap := SnapName(it.dataset, "pra-konversi", time.Now())
+		if _, err := e.Run(ctx, "zfs", "list", "-H", "-o", "name", snap); err == nil {
+			// Kelompok sebelumnya membuat snapshot dataset ini di detik yang
+			// sama: tunggu sedetik supaya titik aman ini benar-benar baru.
+			time.Sleep(time.Second)
+			snap = SnapName(it.dataset, "pra-konversi", time.Now())
+		}
+		if _, err := e.Run(ctx, "zfs", "snapshot", snap); err != nil {
+			return nil, err
+		}
+		fmt.Println(snap)
 	}
-	fmt.Println(snap)
 
 	startAll := func() {
 		for i, c := range running {
@@ -255,7 +391,7 @@ func runConvertJob(args []string) error {
 			c := running[i]
 			if _, err := collector.ContainerAction(ctx, convertSocket, c.ID, "stop"); err != nil {
 				startAll()
-				return fmt.Errorf("gagal menghentikan %s: %w", c.Name, err)
+				return nil, fmt.Errorf("gagal menghentikan %s: %w", c.Name, err)
 			}
 			fmt.Printf("berhenti: %s\n", c.Name)
 		}
@@ -263,15 +399,34 @@ func runConvertJob(args []string) error {
 		fmt.Println("tidak ada container yang berjalan memakai folder ini")
 	}
 
-	old := fmt.Sprintf("%s.issboard-lama-%s", p, time.Now().Format("20060102-150405"))
-	step("menggeser folder lama → " + filepath.Base(old))
-	if err := os.Rename(p, old); err != nil {
+	var done []string
+	for _, it := range g {
+		old, err := convertFolder(ctx, e, it)
+		if err != nil {
+			startAll()
+			return done, fmt.Errorf("%s: %w", it.path, err)
+		}
+		done = append(done, it.path+" ← lama "+old)
+	}
+	if len(running) > 0 {
+		step("menyalakan container lagi")
 		startAll()
-		return err
+	}
+	return done, nil
+}
+
+// convertFolder: satu folder, container pemakainya sudah berhenti. Gagal di
+// tengah = dikembalikan (dataset baru dihapus, folder lama dinamai balik).
+func convertFolder(ctx context.Context, e *Executor, it *convertItem) (string, error) {
+	p, child := it.path, it.child
+	old := fmt.Sprintf("%s.issboard-lama-%s", p, time.Now().Format("20060102-150405"))
+	step("menggeser " + p + " → " + filepath.Base(old))
+	if err := os.Rename(p, old); err != nil {
+		return "", err
 	}
 	created := false
-	undo := func(why error) error {
-		step("mengembalikan keadaan semula")
+	undo := func(why error) (string, error) {
+		step("mengembalikan " + p)
 		if created {
 			if out, err := exec.Command("zfs", "destroy", child).CombinedOutput(); err != nil {
 				fmt.Printf("⚠ dataset %s belum terhapus: %v %s\n", child, err, out)
@@ -283,8 +438,7 @@ func runConvertJob(args []string) error {
 		} else {
 			fmt.Println("folder lama kembali ke " + p)
 		}
-		startAll()
-		return why
+		return "", why
 	}
 
 	step("zfs create " + child)
@@ -298,17 +452,16 @@ func runConvertJob(args []string) error {
 
 	// Hitungan pembanding diambil SESUDAH container berhenti: database yang
 	// masih menulis membuat hitungan sebelumnya basi.
-	n0, size, err = treeSum(old)
+	n0, size, err := treeSum(old)
 	if err != nil {
 		return undo(err)
 	}
 
-	step("menyalin isi")
+	step("menyalin isi " + filepath.Base(p))
 	if err := sh("rsync", "-aHAX", "--numeric-ids", old+"/", p+"/"); err != nil {
 		return undo(err)
 	}
 
-	step("membandingkan salinan")
 	n1, size1, err := treeSum(p)
 	if err != nil {
 		return undo(err)
@@ -317,11 +470,6 @@ func runConvertJob(args []string) error {
 	if n1 != n0 || size1 != size {
 		return undo(fmt.Errorf("salinan tidak sama dengan aslinya"))
 	}
-
-	if len(running) > 0 {
-		step("menyalakan container lagi")
-		startAll()
-	}
-	fmt.Printf("\n%s sekarang dataset %s. Folder lama disimpan di %s — hapus dari halaman Dataset setelah app terbukti sehat.\n", p, child, old)
-	return nil
+	fmt.Printf("%s sekarang dataset %s\n", p, child)
+	return old, nil
 }

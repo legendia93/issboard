@@ -208,3 +208,62 @@ func (s *Server) actFolderDestroyOld(r *http.Request, actor string) (string, err
 	}
 	return msg, nil
 }
+
+// actFolderConvertMany: {"items":[{"dataset","name"}]} — beberapa folder
+// jadi dataset dalam satu job (dikelompokkan per proyek; container tiap
+// kelompok berhenti sekali). Sisa konversi dan isi folder data container
+// ditolak.
+func (s *Server) actFolderConvertMany(r *http.Request, actor string) (string, error) {
+	var b struct {
+		Items []folderReq `json:"items"`
+	}
+	if err := decode(r, &b); err != nil {
+		return "", err
+	}
+	if len(b.Items) == 0 || len(b.Items) > ops.ConvertMax {
+		return "", bad("pilih 1–%d folder", ops.ConvertMax)
+	}
+	var cs []collector.Container
+	if !s.conf().Demo {
+		var err error
+		if cs, err = collector.CollectContainers(r.Context(), s.conf().DockerSocket); err != nil {
+			return "", fmt.Errorf("tidak bisa memeriksa container: %w", err)
+		}
+	}
+	seen := map[string]bool{}
+	var list []string
+	for _, it := range b.Items {
+		k := it.Dataset + "/" + it.Name
+		if seen[k] {
+			return "", bad("%s disebut dua kali", k)
+		}
+		seen[k] = true
+		p, err := s.folderTarget(r, it)
+		if err != nil {
+			return "", err
+		}
+		if err := ops.ValidName(it.Name); err != nil {
+			return "", bad("%s: nama folder tidak bisa jadi nama dataset — %v", k, err)
+		}
+		f := ops.Folder{Name: it.Name}
+		classifyFolder(&f, it.Dataset, filepath.Dir(p), cs, nil)
+		if s.conf().Demo {
+			for _, d := range ops.DemoFolders(it.Dataset) {
+				if d.Name == it.Name {
+					f.Kind = d.Kind
+				}
+			}
+		}
+		switch f.Kind {
+		case ops.FolderOld:
+			return "", bad("%s adalah sisa konversi — hapus, bukan dijadikan dataset", k)
+		case ops.FolderInner:
+			return "", bad("%s ada di dalam folder data container — biarkan", k)
+		}
+		list = append(list, k)
+	}
+	if s.conf().Demo {
+		return demoOut(ops.DirConvertMany, strings.Join(list, ", ")), nil
+	}
+	return s.helper(r, ops.Request{Action: ops.DirConvertMany, Folders: list, Actor: actor})
+}

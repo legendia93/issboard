@@ -628,6 +628,10 @@ function FolderSummary({ run, onChanged }: { run: Run; onChanged: () => void }) 
   const [list, setList] = useState<FolderEntry[] | null>(null)
   const [size, setSize] = useState<Record<string, number | string>>({})
   const [off, setOff] = useState<Set<string>>(new Set())
+  // Konversi: yang menumpang tercentang sejak awal, data app dipilih sendiri.
+  const [conv, setConv] = useState<Set<string> | null>(null)
+  const [started, setStarted] = useState(false)
+  const { refresh } = useAdmin()
   const key = (f: FolderEntry) => f.dataset + '/' + f.name
   const load = useCallback(async () => {
     try {
@@ -640,12 +644,21 @@ function FolderSummary({ run, onChanged }: { run: Run; onChanged: () => void }) 
   useEffect(() => {
     void load()
   }, [load])
+  const { job, reload: reloadJob } = useJob('dir-convert', async () => {
+    setConv(null)
+    await load()
+    await getJSON('api/v1/status?fresh=1').catch(() => null)
+    await refresh()
+    onChanged()
+  })
+  const jobRunning = job?.state === 'running'
   const old = useMemo(() => (list || []).filter((f) => f.kind === 'old' && f.converted && !f.used_by?.length), [list])
-  // Ukuran sisa konversi diukur satu per satu (du lewat helper).
+  const convertible = useMemo(() => (list || []).filter((f) => (f.kind === 'shared' || f.kind === 'app') && DS_NAME.test(f.name)), [list])
+  // Ukuran diukur satu per satu (du lewat helper).
   useEffect(() => {
     let stop = false
     void (async () => {
-      for (const f of old) {
+      for (const f of [...old, ...convertible]) {
         if (stop) return
         try {
           const r = await getJSON<{ bytes?: number; error?: string }>(
@@ -660,7 +673,7 @@ function FolderSummary({ run, onChanged }: { run: Run; onChanged: () => void }) 
     return () => {
       stop = true
     }
-  }, [old])
+  }, [old, convertible])
   if (!list) return null
   const shared = list.filter((f) => f.kind === 'shared')
   const app = list.filter((f) => f.kind === 'app')
@@ -668,6 +681,12 @@ function FolderSummary({ run, onChanged }: { run: Run; onChanged: () => void }) 
   const pick = old.filter((f) => !off.has(key(f)))
   const total = pick.reduce((n, f) => n + (typeof size[key(f)] === 'number' ? (size[key(f)] as number) : 0), 0)
   const k = 'folder.destroy-old'
+  const chosen = conv ?? new Set(convertible.filter((f) => f.kind === 'shared').map(key))
+  const cpick = convertible.filter((f) => chosen.has(key(f)))
+  const ctotal = cpick.reduce((n, f) => n + (typeof size[key(f)] === 'number' ? (size[key(f)] as number) : 0), 0)
+  // Kelompok yang akan berhenti bergantian (sama dengan job: per proyek pemakai).
+  const groups = [...new Set(cpick.map((f) => (f.projects || []).join(', ')).filter(Boolean))]
+  const ck = 'folder.convert-many'
   return (
     <Card className="grid gap-3 p-4 md:p-5">
       <h3 className="text-sm font-semibold">{tr('Folder biasa di semua dataset', 'Plain folders across datasets')}</h3>
@@ -700,6 +719,78 @@ function FolderSummary({ run, onChanged }: { run: Run; onChanged: () => void }) 
             `${app.length} app data folder${app.length > 1 ? 's are' : ' is'} inside the app's own dataset and follow its snapshots — that is fine. Make one a dataset only if it needs its own rollback or recordsize.`,
           )}
         </p>
+      ) : null}
+      {started && job && job.state !== 'none' ? <JobLog job={job} title={tr('Jadikan dataset', 'Make dataset')} /> : null}
+      {convertible.length && !jobRunning ? (
+        <div className="grid gap-1.5 rounded-md border p-3">
+          <p className="text-sm font-medium">{tr('Jadikan dataset sekaligus', 'Make datasets in one go')}</p>
+          <p className="text-xs text-muted-foreground">
+            {tr(
+              'Satu job: per proyek, container-nya berhenti sekali, semua foldernya disalin ke dataset baru di path yang sama, lalu menyala lagi — proyek demi proyek. Folder lama disimpan sebagai sisa konversi.',
+              'One job: per project, its containers stop once, all its folders are copied into new datasets at the same path, then start again — one project at a time. Old folders are kept as conversion leftovers.',
+            )}
+          </p>
+          {convertible.map((f) => {
+            const sz = size[key(f)]
+            return (
+              <Check
+                key={key(f)}
+                checked={chosen.has(key(f))}
+                onChange={(e) => {
+                  const n = new Set(chosen)
+                  if (e.target.checked) n.add(key(f))
+                  else n.delete(key(f))
+                  setConv(n)
+                }}
+                label={
+                  <span className="break-all">
+                    <span className="font-mono text-xs">{key(f)}</span> {f.kind === 'shared' ? <Badge variant="warn">{tr('menumpang', 'shared dataset')}</Badge> : null}{' '}
+                    <span className="text-xs text-muted-foreground">
+                      {typeof sz === 'number' ? bytes(sz) : sz === undefined ? '…' : sz}
+                      {f.projects?.length ? ' · ' + f.projects.join(', ') : ''}
+                    </span>
+                  </span>
+                }
+              />
+            )
+          })}
+          <BtnRow>
+            {cpick.length && cpick.length <= 16 ? (
+              <ActBtn
+                root
+                k={ck}
+                label={tr(`Jadikan ${cpick.length} folder dataset${ctotal ? ` (${bytes(ctotal)})` : ''}`, `Make ${cpick.length} folder${cpick.length > 1 ? 's' : ''} datasets${ctotal ? ` (${bytes(ctotal)})` : ''}`)}
+                onClick={async () => {
+                  const ok = await run(
+                    ck,
+                    'api/v1/folders/convert-many',
+                    { items: cpick.map((f) => ({ dataset: f.dataset, name: f.name })) },
+                    {
+                      title: tr(`Jadikan ${cpick.length} folder dataset?`, `Make ${cpick.length} folder${cpick.length > 1 ? 's' : ''} datasets?`),
+                      text:
+                        cpick.map(key).join('\n') +
+                        '\n\n' +
+                        (groups.length
+                          ? tr(`Berhenti bergantian: ${groups.join(' → ')}. `, `Stopped one after another: ${groups.join(' → ')}. `)
+                          : tr('Tidak ada container yang perlu dihentikan. ', 'No containers need to stop. ')) +
+                        tr(
+                          'Sebelum tiap proyek: snapshot induknya. Folder yang gagal disalin dikembalikan seperti semula dan job berhenti.',
+                          'Before each project: a snapshot of the parents. A folder that fails to copy is put back and the job stops.',
+                        ),
+                      okLabel: tr('Jadikan dataset', 'Make datasets'),
+                    },
+                  )
+                  if (ok) setStarted(true)
+                  await reloadJob()
+                }}
+              />
+            ) : (
+              <Button size="sm" variant="outline" disabled>
+                {cpick.length > 16 ? tr('Paling banyak 16 folder', 'At most 16 folders') : tr('Pilih folder', 'Pick folders')}
+              </Button>
+            )}
+          </BtnRow>
+        </div>
       ) : null}
       {old.length ? (
         <div className="grid gap-1.5 rounded-md border p-3">
