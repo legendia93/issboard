@@ -273,3 +273,31 @@ func demoCleaner(keep []string) (ops.HostClean, collector.DockerClean) {
 }
 
 const pad = "0123456789abcdef0123456789abcdef0123456789abcdef0123456789ab"
+
+// handleImages: semua image Docker + ukurannya, baca saja (Docker → Image).
+func (s *Server) handleImages(w http.ResponseWriter, r *http.Request) {
+	c := s.conf()
+	type resp struct {
+		Images []collector.DockerImage `json:"images"`
+		Error  string                  `json:"error,omitempty"`
+	}
+	if c.Demo {
+		_, d := demoCleaner(c.CleanKeep)
+		out := resp{Images: []collector.DockerImage{}}
+		for i, im := range d.Images {
+			sh := int64(-1)
+			if i%3 == 0 {
+				sh = im.Size / 3
+			}
+			out.Images = append(out.Images, collector.DockerImage{CleanImage: im, Shared: sh})
+		}
+		writeJSON(w, http.StatusOK, out)
+		return
+	}
+	imgs, err := collector.DockerImages(r.Context(), c.DockerSocket, c.CleanKeep)
+	if err != nil {
+		writeJSON(w, http.StatusOK, resp{Images: []collector.DockerImage{}, Error: err.Error()})
+		return
+	}
+	writeJSON(w, http.StatusOK, resp{Images: imgs})
+}

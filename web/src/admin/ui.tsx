@@ -5,6 +5,8 @@ import { cn } from '@/lib/format'
 import type { Level } from '@/lib/types'
 import { Button } from '@/components/ui/button'
 import { useAdmin } from './ctx'
+import { ftitle } from '@/lib/findings'
+import { tr } from '@/lib/i18n'
 
 /* Tombol aksi. root = lewat issboard-helper, jadi ikut mati kalau helper
    tidak ada. Alasan mati ditulis sebagai title DAN teks pembaca layar. */
@@ -36,7 +38,7 @@ export function ActBtn({
     >
       {running ? <Loader2 className="animate-spin" aria-hidden /> : null}
       {label}
-      {w ? <span className="sr-only"> (tidak tersedia: {w})</span> : null}
+      {w ? <span className="sr-only"> ({tr('tidak tersedia', 'unavailable')}: {w})</span> : null}
     </Button>
   )
 }
@@ -54,7 +56,7 @@ export function SubmitBtn({ label, k, root = true }: { label: string; k: string;
           {label}
         </Button>
       </div>
-      {w ? <p className="text-sm text-muted-foreground">Belum bisa dijalankan: {w}.</p> : null}
+      {w ? <p className="text-sm text-muted-foreground">{tr('Belum bisa dijalankan', "Can't run yet")}: {w}.</p> : null}
     </div>
   )
 }
@@ -136,12 +138,12 @@ export function FoldBody({ children, className }: { children: React.ReactNode; c
 }
 
 /* Judul temuan di bawah nama (dipakai sebagai `sub` Fold atau baris daftar). */
-export function FindingLines({ found }: { found: { key: string; level: Level; title: string }[] }) {
+export function FindingLines({ found }: { found: { key: string; level: Level; title: string; title_en?: string }[] }) {
   return (
     <>
       {found.map((f) => (
         <span key={f.key} className={cn('text-sm font-medium', f.level === 'crit' ? 'text-crit' : 'text-warn')}>
-          {f.title}
+          {ftitle(f)}
         </span>
       ))}
     </>

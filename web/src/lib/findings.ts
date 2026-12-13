@@ -1,3 +1,4 @@
+import { isEN } from './i18n'
 import { RANK } from './sections'
 import type { Finding, Level } from './types'
 
@@ -10,4 +11,13 @@ export function findingsFor(fs: Finding[] | undefined, prefix: string, name: str
 
 export function worstLevel(fs: { level: Level }[]): Level | undefined {
   return fs.reduce<Level | undefined>((w, f) => (!w || RANK[f.level] > RANK[w] ? f.level : w), undefined)
+}
+
+/* Teks temuan sesuai bahasa tampilan: Go mengirim keduanya (title/detail dan
+   title_en/detail_en); yang belum punya terjemahan jatuh ke bahasa Indonesia. */
+export function ftitle(f: { title: string; title_en?: string }): string {
+  return (isEN && f.title_en) || f.title
+}
+export function fdetail(f: { detail?: string; detail_en?: string }): string {
+  return (isEN && f.detail_en) || f.detail || ''
 }

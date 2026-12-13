@@ -5,6 +5,7 @@ import { bytes, cn, relTime } from '@/lib/format'
 import { RANK } from '@/lib/sections'
 import type { DBReport, Level, PGContainer } from '@/lib/types'
 import { Meter, Tile } from './parts'
+import { tr } from '@/lib/i18n'
 
 type Worst = Map<string, Level>
 
@@ -15,7 +16,7 @@ type Worst = Map<string, Level>
 
 const KELOLA = (
   <a href="admin.html#db" className="inline-flex items-center gap-0.5 hover:text-foreground">
-    Kelola <ChevronRight className="size-3.5" aria-hidden />
+    {tr('Kelola', 'Manage')} <ChevronRight className="size-3.5" aria-hidden />
   </a>
 )
 

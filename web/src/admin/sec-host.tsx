@@ -6,10 +6,11 @@ import { StatusDot } from '@/components/StatusDot'
 import { getJSON, usePoll } from '@/lib/api'
 import { bytes, cn, poolShape, scrubText } from '@/lib/format'
 import { RANK } from '@/lib/sections'
-import { findingsFor, worstLevel } from '@/lib/findings'
+import { fdetail, findingsFor, ftitle, worstLevel } from '@/lib/findings'
 import type { Container, Finding, Level, Pool } from '@/lib/types'
 import { useAdmin } from './ctx'
 import { ActBtn, BtnRow, FindingLines, Fold, FoldBody, InlineFold, KV, Note, SectionHead } from './ui'
+import { tr } from '@/lib/i18n'
 
 /* ---------- container ---------- */
 /* Pemakaian resource per container (GET /api/v1/containers/stats). Diambil
@@ -55,7 +56,7 @@ function UsageLine({ cpu, mem, className }: { cpu: number; mem: number; classNam
 /* Peringkat app (stack) menurut RAM, dengan batang terhadap RAM host. */
 function UsageByApp({ groups, stats, memTotal, cores }: { groups: { name: string; list: Container[] }[]; stats: Map<string, CStats>; memTotal: number; cores: number }) {
   const rows = groups
-    .map((g) => ({ name: g.name || 'Tanpa stack', ...sumStats(g.list.map((c) => stats.get(c.name))) }))
+    .map((g) => ({ name: g.name || tr('Tanpa stack', 'No stack'), ...sumStats(g.list.map((c) => stats.get(c.name))) }))
     .filter((r) => r.n > 0)
     .sort((a, b) => b.mem - a.mem)
   if (!rows.length) return null
@@ -64,11 +65,11 @@ function UsageByApp({ groups, stats, memTotal, cores }: { groups: { name: string
   return (
     <Card className="mb-4 grid gap-3 p-4 md:p-5">
       <div className="flex flex-wrap items-baseline gap-x-3 gap-y-1">
-        <h2 className="text-base font-semibold tracking-tight">Pemakaian per app</h2>
+        <h2 className="text-base font-semibold tracking-tight">{tr('Pemakaian per app', 'Usage per app')}</h2>
         <span className="text-sm tabular-nums text-muted-foreground">
           total CPU {pct(tot.cpu)}
-          {cores ? ` dari ${cores * 100}%` : ''} · RAM {bytes(tot.mem)}
-          {memTotal ? ` dari ${bytes(memTotal)} (${Math.round((tot.mem / memTotal) * 100)}%)` : ''}
+          {cores ? ` ${tr('dari', 'of')} ${cores * 100}%` : ''} · RAM {bytes(tot.mem)}
+          {memTotal ? ` ${tr('dari', 'of')} ${bytes(memTotal)} (${Math.round((tot.mem / memTotal) * 100)}%)` : ''}
         </span>
       </div>
       <ul className="grid gap-2">
@@ -84,7 +85,7 @@ function UsageByApp({ groups, stats, memTotal, cores }: { groups: { name: string
           </li>
         ))}
       </ul>
-      <Note>CPU 100% = satu inti penuh. RAM tanpa page cache, sama seperti docker stats. Diperbarui tiap 10 detik selama halaman ini terbuka.</Note>
+      <Note>{tr('CPU 100% = satu inti penuh. RAM tanpa page cache, sama seperti docker stats. Diperbarui tiap 10 detik selama halaman ini terbuka.', 'CPU 100% = one full core. RAM excludes page cache, same as docker stats. Refreshed every 10 seconds while this page is open.')}</Note>
     </Card>
   )
 }
@@ -134,20 +135,22 @@ export function SecContainers() {
   return (
     <>
       <SectionHead title="Container">
-        Dikelompokkan per stack compose. Ketuk stack untuk membuka, ketuk container untuk aksi. Hapus hanya untuk container yang sudah berhenti;
-        volume tidak ikut terhapus.
+        {tr(
+          'Dikelompokkan per stack compose. Ketuk stack untuk membuka, ketuk container untuk aksi. Hapus hanya untuk container yang sudah berhenti; volume tidak ikut terhapus.',
+          'Grouped by compose stack. Tap a stack to open it, tap a container for actions. Delete is only for stopped containers; volumes are not deleted.',
+        )}
       </SectionHead>
       {!cs.length ? (
         <Card className="p-4 md:p-5">
-          <Note>Tidak ada container terbaca — apakah socket Docker terjangkau?</Note>
+          <Note>{tr('Tidak ada container terbaca — apakah socket Docker terjangkau?', 'No containers found — is the Docker socket reachable?')}</Note>
         </Card>
       ) : (
         <>
           <p className="mb-3 text-sm text-muted-foreground">
-            {groups.length} stack · {cs.length} container · {jalan} jalan · {cs.length - jalan} berhenti
-            {nIssues ? <span className="font-medium text-warn"> · {nIssues} bermasalah</span> : null}
+            {groups.length} stack · {cs.length} container · {jalan} {tr('jalan', 'running')} · {cs.length - jalan} {tr('berhenti', 'stopped')}
+            {nIssues ? <span className="font-medium text-warn"> · {nIssues} {tr('bermasalah', 'with problems')}</span> : null}
           </p>
-          {statsErr ? <p className="mb-3 text-sm text-warn">Pemakaian resource tidak terbaca: {statsErr}</p> : null}
+          {statsErr ? <p className="mb-3 text-sm text-warn">{tr('Pemakaian resource tidak terbaca', 'Resource usage unreadable')}: {statsErr}</p> : null}
           <UsageByApp groups={groups} stats={stats} memTotal={status?.host?.mem_total_bytes || 0} cores={status?.system?.cpu_cores || 0} />
           <StatsCtx.Provider value={stats}>
             <div className="grid gap-2">
@@ -188,16 +191,16 @@ function StackGroup({
     // Stack bermasalah terbuka sendiri; yang sehat cukup satu baris.
     <Fold
       level={level}
-      title={name || 'Tanpa stack'}
+      title={name || tr('Tanpa stack', 'No stack')}
       mono={!!name}
       open={bad > 0}
       aside={
         <>
-          {bad ? <Badge variant={worst === 'crit' ? 'crit' : 'warn'}>{bad} bermasalah</Badge> : null}
+          {bad ? <Badge variant={worst === 'crit' ? 'crit' : 'warn'}>{bad} {tr('bermasalah', 'with problems')}</Badge> : null}
           {use.n ? <UsageLine cpu={use.cpu} mem={use.mem} className="max-sm:hidden" /> : null}
           <span className="text-sm tabular-nums text-muted-foreground">
             {up}/{list.length}
-            <span className="sr-only"> jalan</span>
+            <span className="sr-only"> {tr('jalan', 'running')}</span>
           </span>
         </>
       }
@@ -244,23 +247,23 @@ function CtrRow({ c, found, level }: { c: Container; found: Finding[]; level: Le
               ['Status', c.status || state],
               ...(use
                 ? ([
-                    ['CPU', `${pct(use.cpu_pct)} · ${use.pids} proses`],
+                    ['CPU', tr(`${pct(use.cpu_pct)} · ${use.pids} proses`, `${pct(use.cpu_pct)} · ${use.pids} processes`)],
                     [
                       'RAM',
                       // Tanpa batas, limit cgroup = RAM host: tidak perlu disebut.
                       use.mem_limit && hostMem && use.mem_limit < hostMem * 0.98
-                        ? `${bytes(use.mem_bytes)} dari batas ${bytes(use.mem_limit)} (${Math.round((use.mem_bytes / use.mem_limit) * 100)}%)`
-                        : `${bytes(use.mem_bytes)} · tanpa batas`,
+                        ? tr(`${bytes(use.mem_bytes)} dari batas ${bytes(use.mem_limit)} (${Math.round((use.mem_bytes / use.mem_limit) * 100)}%)`, `${bytes(use.mem_bytes)} of limit ${bytes(use.mem_limit)} (${Math.round((use.mem_bytes / use.mem_limit) * 100)}%)`)
+                        : tr(`${bytes(use.mem_bytes)} · tanpa batas`, `${bytes(use.mem_bytes)} · no limit`),
                     ],
-                    ['Jaringan', `terima ${bytes(use.net_rx)} · kirim ${bytes(use.net_tx)} (sejak mulai)`],
-                    ['Disk', `baca ${bytes(use.blk_read)} · tulis ${bytes(use.blk_write)} (sejak mulai)`],
+                    [tr('Jaringan', 'Network'), tr(`terima ${bytes(use.net_rx)} · kirim ${bytes(use.net_tx)} (sejak mulai)`, `rx ${bytes(use.net_rx)} · tx ${bytes(use.net_tx)} (since start)`)],
+                    ['Disk', tr(`baca ${bytes(use.blk_read)} · tulis ${bytes(use.blk_write)} (sejak mulai)`, `read ${bytes(use.blk_read)} · write ${bytes(use.blk_write)} (since start)`)],
                   ] as [string, React.ReactNode][])
                 : st?.error
-                  ? ([['Pemakaian', <span className="text-warn">{st.error}</span>]] as [string, React.ReactNode][])
+                  ? ([[tr('Pemakaian', 'Usage'), <span className="text-warn">{st.error}</span>]] as [string, React.ReactNode][])
                   : []),
-              ...(ports.length ? [['Port terbuka', <span className="font-mono">{ports.join(' ')}</span>] as [string, React.ReactNode]] : []),
+              ...(ports.length ? [[tr('Port terbuka', 'Open ports'), <span className="font-mono">{ports.join(' ')}</span>] as [string, React.ReactNode]] : []),
               ...(c.networks?.length ? [['Network', <span className="font-mono">{c.networks.join(', ')}</span>] as [string, React.ReactNode]] : []),
-              ...found.filter((f) => f.detail).map((f) => [f.title, f.detail] as [string, React.ReactNode]),
+              ...found.filter((f) => f.detail).map((f) => [ftitle(f), fdetail(f)] as [string, React.ReactNode]),
             ]}
           />
           <BtnRow>
@@ -272,38 +275,38 @@ function CtrRow({ c, found, level }: { c: Container; found: Finding[]; level: Le
                   onClick={() =>
                     act(k('restart'), url('restart'), null, {
                       title: `Restart ${c.name}?`,
-                      text: 'Container dihentikan (tunggu sampai 10 detik) lalu dinyalakan lagi. Layanan di dalamnya putus sebentar.',
-                      okLabel: 'Restart container',
+                      text: tr('Container dihentikan (tunggu sampai 10 detik) lalu dinyalakan lagi. Layanan di dalamnya putus sebentar.', 'The container is stopped (waits up to 10 seconds) and started again. Its service drops briefly.'),
+                      okLabel: tr('Restart container', 'Restart container'),
                     })
                   }
                 />
                 <ActBtn
-                  label="Hentikan"
+                  label={tr('Hentikan', 'Stop')}
                   k={k('stop')}
                   onClick={() =>
                     act(k('stop'), url('stop'), null, {
-                      title: `Hentikan ${c.name}?`,
-                      text: 'Layanan di dalamnya berhenti sampai dinyalakan lagi. Kebijakan restart Docker tidak akan menyalakannya sendiri.',
-                      okLabel: 'Hentikan container',
+                      title: tr(`Hentikan ${c.name}?`, `Stop ${c.name}?`),
+                      text: tr('Layanan di dalamnya berhenti sampai dinyalakan lagi. Kebijakan restart Docker tidak akan menyalakannya sendiri.', "Its service stops until started again. Docker's restart policy will not start it on its own."),
+                      okLabel: tr('Hentikan container', 'Stop container'),
                     })
                   }
                 />
               </>
             ) : (
               <>
-                <ActBtn label="Nyalakan" k={k('start')} onClick={() => act(k('start'), url('start'), null)} />
+                <ActBtn label={tr('Nyalakan', 'Start')} k={k('start')} onClick={() => act(k('start'), url('start'), null)} />
                 <ActBtn
-                  label="Hapus"
+                  label={tr('Hapus', 'Delete')}
                   danger
                   k={k('remove')}
                   onClick={() =>
                     act(k('remove'), url('remove'), null, {
-                      title: `Hapus ${c.name}?`,
+                      title: tr(`Hapus ${c.name}?`, `Delete ${c.name}?`),
                       text:
-                        `Container ${c.name} (${c.image}) dihapus. Volume dan image TIDAK ikut dihapus, tapi apa pun yang ditulis di dalam container di luar volume hilang, dan tidak ada undo. ` +
-                        'Kalau dibuat lewat compose, `docker compose up -d` akan membuatnya lagi.',
+                        tr(`Container ${c.name} (${c.image}) dihapus. Volume dan image TIDAK ikut dihapus, tapi apa pun yang ditulis di dalam container di luar volume hilang, dan tidak ada undo. `, `Container ${c.name} (${c.image}) is deleted. Volumes and the image are NOT deleted, but anything written inside the container outside volumes is lost, with no undo. `) +
+                        tr('Kalau dibuat lewat compose, `docker compose up -d` akan membuatnya lagi.', 'If it was made with compose, `docker compose up -d` creates it again.'),
                       typeName: c.name,
-                      okLabel: 'Hapus container',
+                      okLabel: tr('Hapus container', 'Delete container'),
                       danger: true,
                     })
                   }
@@ -360,25 +363,25 @@ function PoolCard({ p }: { p: Pool }) {
       <FoldBody>
         <KV
           rows={[
-            ['Terpakai', `${bytes(p.alloc_bytes)} / ${bytes(p.size_bytes)}`],
-            ['Bentuk', poolShape(p)],
-            ['Error', `baca ${p.read_errors} · tulis ${p.write_errors} · checksum ${p.cksum_errors}`],
+            [tr('Terpakai', 'Used'), `${bytes(p.alloc_bytes)} / ${bytes(p.size_bytes)}`],
+            [tr('Bentuk', 'Layout'), poolShape(p)],
+            ['Error', tr(`baca ${p.read_errors} · tulis ${p.write_errors} · checksum ${p.cksum_errors}`, `read ${p.read_errors} · write ${p.write_errors} · checksum ${p.cksum_errors}`)],
             ['Scrub', scrubText(p.scan_line)],
           ]}
         />
         <BtnRow>
           {st === 'running' ? (
             <>
-              <ActBtn root label="Jeda scrub" k={k('pause')} onClick={() => act(k('pause'), url('pause'), null)} />
+              <ActBtn root label={tr('Jeda scrub', 'Pause scrub')} k={k('pause')} onClick={() => act(k('pause'), url('pause'), null)} />
               <ActBtn
                 root
-                label="Hentikan scrub"
+                label={tr('Hentikan scrub', 'Stop scrub')}
                 k={k('stop')}
                 onClick={() =>
                   act(k('stop'), url('stop'), null, {
-                    title: `Hentikan scrub ${p.name}?`,
-                    text: 'Scrub yang dihentikan TIDAK bisa dilanjutkan — mulai lagi berarti dari awal. Pakai "Jeda scrub" kalau hanya ingin menunda.',
-                    okLabel: 'Hentikan scrub',
+                    title: tr(`Hentikan scrub ${p.name}?`, `Stop scrub on ${p.name}?`),
+                    text: tr('Scrub yang dihentikan TIDAK bisa dilanjutkan — mulai lagi berarti dari awal. Pakai "Jeda scrub" kalau hanya ingin menunda.', 'A stopped scrub can NOT be resumed — starting again means from the beginning. Use "Pause scrub" if you only want to postpone.'),
+                    okLabel: tr('Hentikan scrub', 'Stop scrub'),
                   })
                 }
               />
@@ -387,7 +390,7 @@ function PoolCard({ p }: { p: Pool }) {
             <>
               <ActBtn
                 root
-                label={st === 'paused' ? 'Lanjutkan scrub' : 'Mulai scrub'}
+                label={st === 'paused' ? tr('Lanjutkan scrub', 'Resume scrub') : tr('Mulai scrub', 'Start scrub')}
                 k={k('start')}
                 onClick={() =>
                   act(
@@ -399,16 +402,16 @@ function PoolCard({ p }: { p: Pool }) {
                       : {
                           title: `Scrub ${p.name}?`,
                           text:
-                            `Scrub membaca seluruh ${bytes(p.alloc_bytes)} data di pool ini dan memverifikasi checksum-nya. Bisa berjam-jam dan membebani disk selama berjalan. ` +
+                            tr(`Scrub membaca seluruh ${bytes(p.alloc_bytes)} data di pool ini dan memverifikasi checksum-nya. Bisa berjam-jam dan membebani disk selama berjalan. `, `Scrub reads all ${bytes(p.alloc_bytes)} of data in this pool and verifies its checksums. It can take hours and loads the disks while running. `) +
                             (p.mirrored
-                              ? 'Pool ini redundan: blok yang rusak akan diperbaiki.'
-                              : 'Pool ini TIDAK redundan: scrub hanya bisa melaporkan kerusakan, tidak memperbaikinya.'),
-                          okLabel: 'Mulai scrub',
+                              ? tr('Pool ini redundan: blok yang rusak akan diperbaiki.', 'This pool is redundant: damaged blocks will be repaired.')
+                              : tr('Pool ini TIDAK redundan: scrub hanya bisa melaporkan kerusakan, tidak memperbaikinya.', 'This pool is NOT redundant: scrub can only report damage, not repair it.')),
+                          okLabel: tr('Mulai scrub', 'Start scrub'),
                         },
                   )
                 }
               />
-              {st === 'paused' ? <ActBtn root label="Hentikan scrub" k={k('stop')} onClick={() => act(k('stop'), url('stop'), null)} /> : null}
+              {st === 'paused' ? <ActBtn root label={tr('Hentikan scrub', 'Stop scrub')} k={k('stop')} onClick={() => act(k('stop'), url('stop'), null)} /> : null}
             </>
           )}
         </BtnRow>
@@ -426,52 +429,52 @@ function PoolOps({ p, kern }: { p: Pool; kern: boolean }) {
   const k = (op: string) => `pool.${op} ${p.name}`
   const url = (op: string) => `api/v1/pools/${encodeURIComponent(p.name)}/${op}`
   return (
-    <InlineFold label={kern ? "Nomor seri, lepas, atau hapus pool" : "Lepas atau hapus pool"}>
+    <InlineFold label={kern ? tr('Nomor seri, lepas, atau hapus pool', 'Serial numbers, export or destroy pool') : tr('Lepas atau hapus pool', 'Export or destroy pool')}>
       <div className="grid gap-3">
         <BtnRow>
           {kern ? (
             <ActBtn
               root
-              label="Pindah ke nomor seri"
+              label={tr('Pindah ke nomor seri', 'Switch to serial numbers')}
               k={k('byid')}
               onClick={() =>
                 act(k('byid'), url('byid'), null, {
-                  title: `Pindahkan ${p.name} ke nomor seri?`,
-                  text: 'Pool dilepas lalu dipasang lagi — beberapa detik tidak bisa dipakai. Hentikan dulu container yang menulis ke pool ini.',
-                  okLabel: 'Pindahkan',
+                  title: tr(`Pindahkan ${p.name} ke nomor seri?`, `Switch ${p.name} to serial numbers?`),
+                  text: tr('Pool dilepas lalu dipasang lagi — beberapa detik tidak bisa dipakai. Hentikan dulu container yang menulis ke pool ini.', 'The pool is exported and imported again — unusable for a few seconds. Stop containers that write to this pool first.'),
+                  okLabel: tr('Pindahkan', 'Switch'),
                 })
               }
             />
           ) : null}
           <ActBtn
             root
-            label="Lepas (export)"
+            label={tr('Lepas (export)', 'Export')}
             k={k('export')}
             onClick={() =>
               act(k('export'), url('export'), null, {
-                title: `Lepas ${p.name}?`,
-                text: 'Pool dilepas dari host ini tanpa menghapus data — dipakai sebelum memindah disk ke server lain. Pasang lagi lewat Siapkan ZFS → Pasang lagi pool lama.',
-                okLabel: 'Lepas',
+                title: tr(`Lepas ${p.name}?`, `Export ${p.name}?`),
+                text: tr('Pool dilepas dari host ini tanpa menghapus data — dipakai sebelum memindah disk ke server lain. Pasang lagi lewat Siapkan ZFS → Pasang lagi pool lama.', 'The pool is detached from this host without deleting data — used before moving disks to another server. Bring it back via Set up ZFS → Bring back an old pool.'),
+                okLabel: tr('Lepas', 'Export'),
               })
             }
           />
           <ActBtn
             root
             danger
-            label="Hancurkan pool"
+            label={tr('Hancurkan pool', 'Destroy pool')}
             k={k('destroy')}
             onClick={() =>
               act(k('destroy'), url('destroy'), null, {
-                title: `Hancurkan ${p.name}?`,
-                text: `Seluruh ${bytes(p.alloc_bytes)} data, dataset, zvol, dan snapshot di pool ini hilang permanen. Disk-nya menjadi kosong.`,
+                title: tr(`Hancurkan ${p.name}?`, `Destroy ${p.name}?`),
+                text: tr(`Seluruh ${bytes(p.alloc_bytes)} data, dataset, zvol, dan snapshot di pool ini hilang permanen. Disk-nya menjadi kosong.`, `All ${bytes(p.alloc_bytes)} of data, datasets, zvols and snapshots in this pool are lost for good. Its disks become empty.`),
                 typeName: p.name,
-                okLabel: 'Hancurkan',
+                okLabel: tr('Hancurkan', 'Destroy'),
                 danger: true,
               })
             }
           />
         </BtnRow>
-        <Note>Lepas: data tetap ada di disk. Hancurkan: data hilang. Keduanya ditolak bila masih ada container yang memakai pool.</Note>
+        <Note>{tr('Lepas: data tetap ada di disk. Hancurkan: data hilang. Keduanya ditolak bila masih ada container yang memakai pool.', 'Export: data stays on the disks. Destroy: data is lost. Both are refused while a container still uses the pool.')}</Note>
       </div>
     </InlineFold>
   )
@@ -483,14 +486,14 @@ export function SecPools() {
   return (
     <>
       <SectionHead title="Pool & scrub">
-        Scrub membaca seluruh data dan memverifikasi checksum. Pool tanpa redundansi hanya bisa melaporkan kerusakan, tidak memperbaikinya.
+        {tr('Scrub membaca seluruh data dan memverifikasi checksum. Pool tanpa redundansi hanya bisa melaporkan kerusakan, tidak memperbaikinya.', 'Scrub reads all data and verifies checksums. A pool without redundancy can only report damage, not repair it.')}
       </SectionHead>
       {!pools.length ? (
         <Card className="p-4 md:p-5">
           <Note>
-            Tidak ada pool ZFS. Buat di{' '}
+            {tr('Tidak ada pool ZFS. Buat di', 'No ZFS pools. Create one in')}{' '}
             <a href="#zfs" className="underline">
-              Siapkan ZFS
+              {tr('Siapkan ZFS', 'Set up ZFS')}
             </a>
             .
           </Note>
@@ -513,22 +516,24 @@ export function SecDisks() {
   return (
     <>
       <SectionHead title="Disk — SMART self-test">
-        Tes membangunkan disk yang sedang tidur. Hasilnya baru terlihat setelah tes selesai dan cache SMART diperbarui: ±2 menit untuk tes singkat,
-        berjam-jam untuk tes panjang.
+        {tr(
+          'Tes membangunkan disk yang sedang tidur. Hasilnya baru terlihat setelah tes selesai dan cache SMART diperbarui: ±2 menit untuk tes singkat, berjam-jam untuk tes panjang.',
+          'Tests wake sleeping disks. Results show only after the test finishes and the SMART cache refreshes: ±2 minutes for a short test, hours for a long one.',
+        )}
       </SectionHead>
       <div className="mb-4">
-        <ActBtn root label="Segarkan cache SMART" k="smart.refresh" onClick={() => act('smart.refresh', 'api/v1/smart/refresh', null)} />
+        <ActBtn root label={tr('Segarkan cache SMART', 'Refresh SMART cache')} k="smart.refresh" onClick={() => act('smart.refresh', 'api/v1/smart/refresh', null)} />
       </div>
       {!disks.length ? (
         <Card className="p-4 md:p-5">
-          <Note>Belum ada disk di cache SMART.</Note>
+          <Note>{tr('Belum ada disk di cache SMART.', 'No disks in the SMART cache yet.')}</Note>
         </Card>
       ) : (
         <div className="grid items-start gap-2 lg:grid-cols-2 lg:gap-4">
           {disks.map((d) => {
             const k = (op: string) => `smart.${op} ${d.device}`
             const go = (op: string, c?: Parameters<typeof act>[3]) => act(k(op), `api/v1/smart/${op}`, { device: d.device }, c)
-            const bangun = d.standby ? 'Disk ini SEDANG TIDUR dan akan dibangunkan. ' : 'Disk yang tidur akan dibangunkan. '
+            const bangun = d.standby ? tr('Disk ini SEDANG TIDUR dan akan dibangunkan. ', 'This disk is ASLEEP and will be woken. ') : tr('Disk yang tidur akan dibangunkan. ', 'A sleeping disk will be woken. ')
             const found = findingsFor(status?.findings, 'smart.', d.device)
             return (
               <Fold
@@ -546,46 +551,46 @@ export function SecDisks() {
                 aside={
                   <>
                     {!d.standby && d.temperature_c ? <span className="text-sm tabular-nums text-muted-foreground">{d.temperature_c}°</span> : null}
-                    {d.standby ? <Badge>tidur</Badge> : <Badge variant={d.passed ? 'outline' : 'crit'}>{d.passed ? 'lolos' : 'gagal'}</Badge>}
+                    {d.standby ? <Badge>{tr('tidur', 'asleep')}</Badge> : <Badge variant={d.passed ? 'outline' : 'crit'}>{d.passed ? tr('lolos', 'passed') : tr('gagal', 'failed')}</Badge>}
                   </>
                 }
               >
                 <FoldBody>
                   <KV
                     rows={[
-                      ['Suhu', d.standby || !d.temperature_c ? '—' : `${d.temperature_c} °C`],
+                      [tr('Suhu', 'Temperature'), d.standby || !d.temperature_c ? '—' : `${d.temperature_c} °C`],
                       ['Realloc', `${d.reallocated_sectors} · pending ${d.pending_sectors}`],
-                      ['Self-test', d.last_self_test || 'belum pernah selesai'],
+                      ['Self-test', d.last_self_test || tr('belum pernah selesai', 'never completed')],
                     ]}
                   />
                   <BtnRow>
                     <ActBtn
                       root
-                      label="Tes singkat"
+                      label={tr('Tes singkat', 'Short test')}
                       k={k('short')}
                       onClick={() =>
                         go('short', {
-                          title: `Tes singkat ${d.device}?`,
-                          text: bangun + 'Tes singkat butuh sekitar 2 menit dan berjalan di dalam disk; disk tetap bisa dipakai.',
-                          okLabel: 'Mulai tes singkat',
+                          title: tr(`Tes singkat ${d.device}?`, `Short test on ${d.device}?`),
+                          text: bangun + tr('Tes singkat butuh sekitar 2 menit dan berjalan di dalam disk; disk tetap bisa dipakai.', 'A short test takes about 2 minutes and runs inside the disk; the disk stays usable.'),
+                          okLabel: tr('Mulai tes singkat', 'Start short test'),
                         })
                       }
                     />
                     <ActBtn
                       root
-                      label="Tes panjang"
+                      label={tr('Tes panjang', 'Long test')}
                       k={k('long')}
                       onClick={() =>
                         go('long', {
-                          title: `Tes panjang ${d.device}?`,
+                          title: tr(`Tes panjang ${d.device}?`, `Long test on ${d.device}?`),
                           text:
                             bangun +
-                            'Tes panjang membaca seluruh permukaan disk — berjam-jam, dan disk tidak akan tidur selama itu. Kinerja disk turun selama tes berjalan.',
-                          okLabel: 'Mulai tes panjang',
+                            tr('Tes panjang membaca seluruh permukaan disk — berjam-jam, dan disk tidak akan tidur selama itu. Kinerja disk turun selama tes berjalan.', 'A long test reads the whole disk surface — hours, and the disk will not sleep meanwhile. Disk performance drops while it runs.'),
+                          okLabel: tr('Mulai tes panjang', 'Start long test'),
                         })
                       }
                     />
-                    <ActBtn root label="Batalkan tes" k={k('abort')} onClick={() => go('abort')} />
+                    <ActBtn root label={tr('Batalkan tes', 'Abort test')} k={k('abort')} onClick={() => go('abort')} />
                   </BtnRow>
                 </FoldBody>
               </Fold>

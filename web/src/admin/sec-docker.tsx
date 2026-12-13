@@ -8,6 +8,7 @@ import { getJSON, usePoll } from '@/lib/api'
 import { useAdmin } from './ctx'
 import { JobLog, StepCard, useJob } from './steps'
 import { ActBtn, BtnRow, Fold, FoldBody, InlineFold, KV, Note, SectionHead, SubmitBtn } from './ui'
+import { tr } from '@/lib/i18n'
 
 interface DockerState {
   installed: boolean
@@ -44,7 +45,7 @@ interface StackList {
   error?: string
 }
 
-const SOURCE_LABEL = { debian: 'paket distro (docker.io)', docker: 'repo resmi Docker (docker-ce)' }
+const SOURCE_LABEL = { debian: tr('paket distro (docker.io)', 'distro package (docker.io)'), docker: tr('repo resmi Docker (docker-ce)', 'official Docker repo (docker-ce)') }
 
 /* Siapkan Docker — pasang Docker Engine dengan pengaturan aman untuk server
    (log dibatasi, data boleh di dataset ZFS), lalu periksa hasilnya. */
@@ -70,76 +71,76 @@ export function SecDockerSetup() {
     e.preventDefault()
     if (!guard('docker.install', true)) return
     await act('docker.install', 'api/v1/docker/install', { source, pool }, {
-      title: 'Pasang Docker?',
-      text: `Docker Engine dari ${SOURCE_LABEL[source]}, data di ${pool ? `dataset ${pool}/docker` : '/var/lib/docker'}, log container dibatasi. issboard dinyalakan ulang sesaat di akhir.`,
-      okLabel: 'Pasang',
+      title: tr('Pasang Docker?', 'Install Docker?'),
+      text: tr(`Docker Engine dari ${SOURCE_LABEL[source]}, data di ${pool ? `dataset ${pool}/docker` : '/var/lib/docker'}, log container dibatasi. issboard dinyalakan ulang sesaat di akhir.`, `Docker Engine from ${SOURCE_LABEL[source]}, data in ${pool ? `dataset ${pool}/docker` : '/var/lib/docker'}, container logs capped. issboard restarts briefly at the end.`),
+      okLabel: tr('Pasang', 'Install'),
     })
     await reloadJob()
   }
 
   return (
     <>
-      <SectionHead title="Siapkan Docker">Pasang Docker Engine dengan pengaturan yang aman untuk server, lalu buat app di Stack.</SectionHead>
+      <SectionHead title={tr('Siapkan Docker', 'Set up Docker')}>{tr('Pasang Docker Engine dengan pengaturan yang aman untuk server, lalu buat app di Stack.', 'Install Docker Engine with server-safe settings, then create apps under Stacks.')}</SectionHead>
       <div className="grid gap-4">
-        {err ? <Alert tone="warn">Keadaan Docker gagal dimuat: {err}</Alert> : !st ? <Note>Memuat…</Note> : null}
+        {err ? <Alert tone="warn">{tr('Keadaan Docker gagal dimuat', 'Failed to load Docker state')}: {err}</Alert> : !st ? <Note>{tr('Memuat…', 'Loading…')}</Note> : null}
         {st ? (
           <>
             <StepCard
               n={1}
-              title="Pasang Docker"
+              title={tr('Pasang Docker', 'Install Docker')}
               done={st.installed}
-              hint={st.installed ? `Docker ${st.version || ''} terpasang dari ${st.source ? SOURCE_LABEL[st.source] : 'sumber lain'}.` : 'Sekali saja, beberapa menit.'}
+              hint={st.installed ? tr(`Docker ${st.version || ''} terpasang dari ${st.source ? SOURCE_LABEL[st.source] : 'sumber lain'}.`, `Docker ${st.version || ''} installed from ${st.source ? SOURCE_LABEL[st.source] : 'another source'}.`) : tr('Sekali saja, beberapa menit.', 'Once only, a few minutes.')}
             >
               {!st.installed && !running ? (
                 st.supported ? (
                   <form className="grid max-w-xl gap-4" onSubmit={install}>
                     <Field
-                      label="Sumber"
+                      label={tr('Sumber', 'Source')}
                       htmlFor="docker-src"
-                      help={source === 'debian' ? 'Ditandatangani distro, tanpa repo luar.' : 'Versi terbaru; kunci repo dicocokkan dengan sidik jari resmi Docker.'}
+                      help={source === 'debian' ? tr('Ditandatangani distro, tanpa repo luar.', 'Signed by the distro, no external repo.') : tr('Versi terbaru; kunci repo dicocokkan dengan sidik jari resmi Docker.', "Latest version; the repo key is checked against Docker's official fingerprint.")}
                     >
                       <Select id="docker-src" value={source} onChange={(e) => setSource(e.target.value as 'debian' | 'docker')}>
-                        <option value="debian">Paket distro (bawaan)</option>
-                        <option value="docker">Repo resmi Docker</option>
+                        <option value="debian">{tr('Paket distro (bawaan)', 'Distro package (default)')}</option>
+                        <option value="docker">{tr('Repo resmi Docker', 'Official Docker repo')}</option>
                       </Select>
                     </Field>
                     {st.compose_note && source === 'debian' ? <Alert tone="warn">{st.compose_note}</Alert> : null}
-                    <Field label="Tempat data Docker" htmlFor="docker-root" help="Image dan volume. Hanya bisa dipilih sekarang; memindahkannya nanti merepotkan.">
+                    <Field label={tr('Tempat data Docker', 'Docker data location')} htmlFor="docker-root" help={tr('Image dan volume. Hanya bisa dipilih sekarang; memindahkannya nanti merepotkan.', 'Images and volumes. Only chosen now; moving it later is painful.')}>
                       <Select id="docker-root" value={pool} onChange={(e) => setPool(e.target.value)}>
-                        <option value="">/var/lib/docker (disk sistem)</option>
+                        <option value="">{tr('/var/lib/docker (disk sistem)', '/var/lib/docker (system disk)')}</option>
                         {st.pools.map((p) => (
                           <option key={p} value={p}>
-                            dataset {p}/docker
+                            {tr('dataset', 'dataset')} {p}/docker
                           </option>
                         ))}
                       </Select>
                     </Field>
-                    {st.busy ? <Note>{st.busy} — tunggu sampai selesai.</Note> : null}
-                    <SubmitBtn label="Pasang Docker" k="docker.install" />
+                    {st.busy ? <Note>{st.busy} — {tr('tunggu sampai selesai.', 'wait until it finishes.')}</Note> : null}
+                    <SubmitBtn label={tr('Pasang Docker', 'Install Docker')} k="docker.install" />
                   </form>
                 ) : (
-                  <Note>Pemasang otomatis hanya untuk Debian dan Ubuntu ({st.distro}).</Note>
+                  <Note>{tr('Pemasang otomatis hanya untuk Debian dan Ubuntu', 'The automatic installer only supports Debian and Ubuntu')} ({st.distro}).</Note>
                 )
               ) : null}
-              {job && job.state !== 'none' ? <JobLog job={job} title="Pekerjaan Docker" /> : null}
+              {job && job.state !== 'none' ? <JobLog job={job} title={tr('Pekerjaan Docker', 'Docker job')} /> : null}
             </StepCard>
 
             {st.installed ? (
-              <StepCard n={2} title="Periksa" done={st.active && !!st.compose && st.log_bounded && st.group} hint="Yang perlu benar sebelum app dijalankan.">
+              <StepCard n={2} title={tr('Periksa', 'Check')} done={st.active && !!st.compose && st.log_bounded && st.group} hint={tr('Yang perlu benar sebelum app dijalankan.', 'What must be right before running apps.')}>
                 <KV
                   rows={[
-                    ['Layanan', st.active ? 'docker.service jalan' : <span className="text-crit">docker.service tidak jalan</span>],
-                    ['Compose', st.compose ? `${st.compose === 'plugin' ? 'docker compose' : 'docker-compose (v1)'} ${st.compose_version || ''}` : <span className="text-crit">belum terpasang</span>],
+                    [tr('Layanan', 'Service'), st.active ? tr('docker.service jalan', 'docker.service running') : <span className="text-crit">{tr('docker.service tidak jalan', 'docker.service not running')}</span>],
+                    ['Compose', st.compose ? `${st.compose === 'plugin' ? 'docker compose' : 'docker-compose (v1)'} ${st.compose_version || ''}` : <span className="text-crit">{tr('belum terpasang', 'not installed')}</span>],
                     ['Data', <span className="break-all font-mono text-xs">{st.data_root || '—'}</span>],
                     [
-                      'Log container',
+                      tr('Log container', 'Container logs'),
                       st.log_bounded ? (
-                        `${st.log_driver}, ukurannya dibatasi`
+                        tr(`${st.log_driver}, ukurannya dibatasi`, `${st.log_driver}, size capped`)
                       ) : (
-                        <span className="text-warn">{st.log_driver || 'json-file'} tanpa batas ukuran — bisa memenuhi disk</span>
+                        <span className="text-warn">{st.log_driver || 'json-file'} {tr('tanpa batas ukuran — bisa memenuhi disk', 'with no size cap — can fill the disk')}</span>
                       ),
                     ],
-                    ['issboard', st.group ? 'anggota grup docker' : <span className="text-crit">bukan anggota grup docker — container tidak terbaca</span>],
+                    ['issboard', st.group ? tr('anggota grup docker', 'member of the docker group') : <span className="text-crit">{tr('bukan anggota grup docker — container tidak terbaca', 'not in the docker group — containers cannot be read')}</span>],
                   ]}
                 />
                 {!st.log_bounded && !running ? (
@@ -147,19 +148,19 @@ export function SecDockerSetup() {
                     <div>
                       <ActBtn
                         root
-                        label="Batasi log"
+                        label={tr('Batasi log', 'Cap logs')}
                         k="docker.logs"
                         onClick={async () => {
                           await act('docker.logs', 'api/v1/docker/logs', null, {
-                            title: 'Batasi log container?',
-                            text: 'daemon.json diberi batas 20 MB × 5 per container, lalu Docker di-restart: container berhenti sebentar dan yang tadi jalan dinyalakan lagi. Berlaku untuk container yang dibuat ulang sesudahnya.',
-                            okLabel: 'Batasi',
+                            title: tr('Batasi log container?', 'Cap container logs?'),
+                            text: tr('daemon.json diberi batas 20 MB × 5 per container, lalu Docker di-restart: container berhenti sebentar dan yang tadi jalan dinyalakan lagi. Berlaku untuk container yang dibuat ulang sesudahnya.', 'daemon.json gets a 20 MB × 5 cap per container, then Docker restarts: containers stop briefly and the ones that were running start again. Applies to containers recreated afterwards.'),
+                            okLabel: tr('Batasi', 'Cap'),
                           })
                           await reloadJob()
                         }}
                       />
                     </div>
-                    <Note>Container lama memakai batas baru setelah dibuat ulang (Stack → Perbarui image).</Note>
+                    <Note>{tr('Container lama memakai batas baru setelah dibuat ulang (Stack → Perbarui image).', 'Existing containers use the new cap after they are recreated (Stacks → Update images).')}</Note>
                   </div>
                 ) : null}
                 <Note>
@@ -210,19 +211,19 @@ export function SecStacks() {
 
   return (
     <>
-      <SectionHead title="Stack">Satu app compose per folder: tulis compose.yaml, simpan, lalu jalankan.</SectionHead>
+      <SectionHead title="Stack">{tr('Satu app compose per folder: tulis compose.yaml, simpan, lalu jalankan.', 'One compose app per folder: write compose.yaml, save, then run.')}</SectionHead>
       <div className="grid gap-4">
         {job && job.state !== 'none' ? (
           <Card className="p-4 md:p-5">
-            <JobLog job={job} title="Pekerjaan stack" />
+            <JobLog job={job} title={tr('Pekerjaan stack', 'Stack job')} />
           </Card>
         ) : null}
-        {err ? <Alert tone="warn">Daftar stack gagal dimuat: {err}</Alert> : !d ? <Note>Memuat…</Note> : null}
+        {err ? <Alert tone="warn">{tr('Daftar stack gagal dimuat', 'Failed to load stacks')}: {err}</Alert> : !d ? <Note>{tr('Memuat…', 'Loading…')}</Note> : null}
         {d && !d.docker ? (
           <Alert tone="warn">
-            Docker belum terpasang.{' '}
+            {tr('Docker belum terpasang.', 'Docker is not installed.')}{' '}
             <a href="#docker" className="underline">
-              Pasang dulu
+              {tr('Pasang dulu', 'Install it first')}
             </a>
             .
           </Alert>
@@ -231,12 +232,12 @@ export function SecStacks() {
         {d?.stacks.map((s) => (
           <StackFold key={s.name} s={s} running={running} onDone={after} />
         ))}
-        {d && !d.stacks.length && d.docker ? <Note>Belum ada stack di {d.roots.map((r) => r.dir).join(' atau ')}.</Note> : null}
+        {d && !d.stacks.length && d.docker ? <Note>{tr('Belum ada stack di', 'No stacks yet in')} {d.roots.map((r) => r.dir).join(tr(' atau ', ' or '))}.</Note> : null}
         {d?.docker ? <NewStack pools={d.pools} taken={d.stacks.map((s) => s.name)} onDone={after} /> : null}
         {d?.external.length ? (
-          <InlineFold label={`${d.external.length} proyek compose dari folder lain`}>
+          <InlineFold label={tr(`${d.external.length} proyek compose dari folder lain`, `${d.external.length} compose projects from other folders`)}>
             <Card className="p-4">
-              <Note>Dijalankan dari folder lain. Kelola dari sini supaya bisa dijalankan, diperbarui, dan dilihat lognya; folder dan berkasnya tetap di tempatnya.</Note>
+              <Note>{tr('Dijalankan dari folder lain. Kelola dari sini supaya bisa dijalankan, diperbarui, dan dilihat lognya; folder dan berkasnya tetap di tempatnya.', 'Run from another folder. Manage it here to run, update and view its logs; the folder and files stay where they are.')}</Note>
               <ul className="mt-2 divide-y text-sm">
                 {d.external.map((x) => (
                   <li key={x.name} className="flex flex-wrap items-center gap-x-2 gap-y-1 py-2">
@@ -249,7 +250,7 @@ export function SecStacks() {
                       <span className="ml-auto">
                         <ActBtn
                           root
-                          label="Kelola dari sini"
+                          label={tr('Kelola dari sini', 'Manage here')}
                           k={`stack.adopt ${x.dir}`}
                           onClick={async () => {
                             await act(`stack.adopt ${x.dir}`, 'api/v1/stacks/adopt', { dir: x.dir, on: true })
@@ -283,40 +284,40 @@ function StackFold({ s, running, onDone }: { s: Stack; running: boolean; onDone:
       mono
       sub={
         <span className="truncate font-mono text-xs text-muted-foreground">
-          {s.extra ? 'folder sendiri · ' : ''}
+          {s.extra ? tr('folder sendiri · ', 'own folder · ') : ''}
           {s.dir}
         </span>
       }
-      aside={<Badge variant={s.running ? 'secondary' : 'outline'}>{s.total ? `${s.running}/${s.total} jalan` : 'belum dijalankan'}</Badge>}
+      aside={<Badge variant={s.running ? 'secondary' : 'outline'}>{s.total ? tr(`${s.running}/${s.total} jalan`, `${s.running}/${s.total} running`) : tr('belum dijalankan', 'not started')}</Badge>}
     >
       <FoldBody>
         {running ? (
-          <Note>Menunggu pekerjaan stack yang sedang berjalan.</Note>
+          <Note>{tr('Menunggu pekerjaan stack yang sedang berjalan.', 'Waiting for the running stack job.')}</Note>
         ) : (
           <BtnRow>
-            <ActBtn root variant="default" label="Jalankan" k={`stack.up ${s.name}`} onClick={() => op('up')} />
-            <ActBtn root label="Perbarui image" k={`stack.pull ${s.name}`} onClick={() => op('pull')} />
+            <ActBtn root variant="default" label={tr('Jalankan', 'Run')} k={`stack.up ${s.name}`} onClick={() => op('up')} />
+            <ActBtn root label={tr('Perbarui image', 'Update images')} k={`stack.pull ${s.name}`} onClick={() => op('pull')} />
             {s.total ? <ActBtn root label="Restart" k={`stack.restart ${s.name}`} onClick={() => op('restart')} /> : null}
             {s.total ? (
               <ActBtn
                 root
-                label="Hentikan"
+                label={tr('Hentikan', 'Stop')}
                 k={`stack.down ${s.name}`}
                 onClick={() =>
-                  op('down', { title: `Hentikan ${s.name}?`, text: 'Container dihentikan dan dilepas. Volume dan berkas tetap ada; Jalankan untuk menyalakan lagi.', okLabel: 'Hentikan' })
+                  op('down', { title: tr(`Hentikan ${s.name}?`, `Stop ${s.name}?`), text: tr('Container dihentikan dan dilepas. Volume dan berkas tetap ada; Jalankan untuk menyalakan lagi.', 'Containers are stopped and removed. Volumes and files remain; Run starts them again.'), okLabel: tr('Hentikan', 'Stop') })
                 }
               />
             ) : null}
             {s.extra ? (
               <ActBtn
                 root
-                label="Lepas dari issboard"
+                label={tr('Lepas dari issboard', 'Release from issboard')}
                 k={`stack.adopt ${s.dir}`}
                 onClick={async () => {
                   await act(`stack.adopt ${s.dir}`, 'api/v1/stacks/adopt', { dir: s.dir, on: false }, {
-                    title: `Lepas ${s.name}?`,
-                    text: 'Hanya berhenti dikelola dari sini. Container tetap jalan; folder dan berkasnya tidak disentuh.',
-                    okLabel: 'Lepas',
+                    title: tr(`Lepas ${s.name}?`, `Release ${s.name}?`),
+                    text: tr('Hanya berhenti dikelola dari sini. Container tetap jalan; folder dan berkasnya tidak disentuh.', 'It just stops being managed here. Containers keep running; the folder and files are untouched.'),
+                    okLabel: tr('Lepas', 'Release'),
                   })
                   await onDone()
                 }}
@@ -325,14 +326,14 @@ function StackFold({ s, running, onDone }: { s: Stack; running: boolean; onDone:
               <ActBtn
                 root
                 danger
-                label="Hapus stack"
+                label={tr('Hapus stack', 'Delete stack')}
                 k={`stack.remove ${s.name}`}
                 onClick={() =>
                   op('remove', {
-                    title: `Hapus stack ${s.name}?`,
-                    text: `Container dihentikan dan stack hilang dari daftar. Folder ${s.dir}, volume, dan dataset-nya TIDAK dihapus — berkas compose diganti nama, bisa dikembalikan.`,
+                    title: tr(`Hapus stack ${s.name}?`, `Delete stack ${s.name}?`),
+                    text: tr(`Container dihentikan dan stack hilang dari daftar. Folder ${s.dir}, volume, dan dataset-nya TIDAK dihapus — berkas compose diganti nama, bisa dikembalikan.`, `Containers are stopped and the stack leaves the list. Folder ${s.dir}, its volumes and dataset are NOT deleted — the compose file is renamed and can be restored.`),
                     typeName: s.name,
-                    okLabel: 'Hapus stack',
+                    okLabel: tr('Hapus stack', 'Delete stack'),
                     danger: true,
                   })
                 }
@@ -340,7 +341,7 @@ function StackFold({ s, running, onDone }: { s: Stack; running: boolean; onDone:
             )}
           </BtnRow>
         )}
-        <InlineFold label="Sunting compose.yaml & .env">
+        <InlineFold label={tr('Sunting compose.yaml & .env', 'Edit compose.yaml & .env')}>
           <StackEditor s={s} onDone={onDone} />
         </InlineFold>
         <InlineFold label="Log">
@@ -376,7 +377,7 @@ function StackEditor({ s, onDone }: { s: Stack; onDone: () => Promise<void> }) {
     if (ok) await onDone()
   }
   if (err) return <p className="text-sm text-warn">{err}</p>
-  if (compose === null) return <Note>Memuat…</Note>
+  if (compose === null) return <Note>{tr('Memuat…', 'Loading…')}</Note>
   return (
     <form className="grid gap-4" onSubmit={save}>
       <Field label={s.file} htmlFor={`compose-${s.name}`}>
@@ -384,18 +385,18 @@ function StackEditor({ s, onDone }: { s: Stack; onDone: () => Promise<void> }) {
       </Field>
       {env === null ? (
         <div className="flex flex-wrap items-center gap-2 text-sm text-muted-foreground">
-          {hasEnv ? '.env ada (biasanya memuat kata sandi) dan tetap dipakai saat disimpan.' : 'Belum ada .env.'}
+          {hasEnv ? tr('.env ada (biasanya memuat kata sandi) dan tetap dipakai saat disimpan.', '.env exists (usually holds passwords) and is kept when saving.') : tr('Belum ada .env.', 'No .env yet.')}
           <Button type="button" size="sm" variant="outline" onClick={hasEnv ? showEnv : () => setEnv('')}>
-            {hasEnv ? 'Tampilkan & sunting .env' : 'Buat .env'}
+            {hasEnv ? tr('Tampilkan & sunting .env', 'Show & edit .env') : tr('Buat .env', 'Create .env')}
           </Button>
         </div>
       ) : (
-        <Field label=".env" htmlFor={`env-${s.name}`} help="Dikosongkan = .env dihapus.">
+        <Field label=".env" htmlFor={`env-${s.name}`} help={tr('Dikosongkan = .env dihapus.', 'Empty = .env is deleted.')}>
           <Textarea id={`env-${s.name}`} rows={6} spellCheck={false} autoComplete="off" value={env} onChange={(e) => setEnv(e.target.value)} />
         </Field>
       )}
-      <SubmitBtn label="Simpan" k={`stack.save ${s.name}`} />
-      <Note>Disimpan setelah lolos docker compose config; yang lama dicadangkan sebagai {s.file}.issboard-bak. Klik Jalankan untuk menerapkan.</Note>
+      <SubmitBtn label={tr('Simpan', 'Save')} k={`stack.save ${s.name}`} />
+      <Note>{tr('Disimpan setelah lolos docker compose config; yang lama dicadangkan sebagai', 'Saved after passing docker compose config; the old one is kept as')} {s.file}.issboard-bak. {tr('Klik Jalankan untuk menerapkan.', 'Click Run to apply.')}</Note>
     </form>
   )
 }
@@ -419,7 +420,7 @@ function StackLogs({ name }: { name: string }) {
     <div className="grid gap-2">
       <div>
         <Button size="sm" variant="outline" onClick={load} aria-busy={loading || undefined}>
-          {log === null ? 'Muat 200 baris terakhir' : 'Muat ulang'}
+          {log === null ? tr('Muat 200 baris terakhir', 'Load last 200 lines') : tr('Muat ulang', 'Reload')}
         </Button>
       </div>
       {err ? <p className="text-sm text-warn">{err}</p> : null}
@@ -441,8 +442,8 @@ function NewStack({ pools, taken, onDone }: { pools: string[]; taken: string[]; 
     e.preventDefault()
     const k = 'stack.save baru'
     if (!guard(k, true)) return
-    if (!/^[a-z0-9][a-z0-9_-]{0,47}$/.test(name) || name === 'stacks') return setMiss('Huruf kecil, angka, - _ saja; diawali huruf atau angka.')
-    if (taken.includes(name)) return setMiss('Sudah ada stack dengan nama itu.')
+    if (!/^[a-z0-9][a-z0-9_-]{0,47}$/.test(name) || name === 'stacks') return setMiss(tr('Huruf kecil, angka, - _ saja; diawali huruf atau angka.', 'Lowercase letters, digits, - _ only; must start with a letter or digit.'))
+    if (taken.includes(name)) return setMiss(tr('Sudah ada stack dengan nama itu.', 'A stack with that name already exists.'))
     const ok = await act(k, 'api/v1/stacks', { name, pool, compose, env })
     if (ok) {
       setName('')
@@ -452,11 +453,11 @@ function NewStack({ pools, taken, onDone }: { pools: string[]; taken: string[]; 
     }
   }
   return (
-    <Fold title="Stack baru" open={!taken.length}>
+    <Fold title={tr('Stack baru', 'New stack')} open={!taken.length}>
       <FoldBody>
         <form className="grid max-w-3xl gap-4" onSubmit={submit} noValidate>
           <div className="grid gap-4 sm:grid-cols-2">
-            <Field label="Nama" htmlFor="stack-name" help="Juga nama proyek compose dan folder.">
+            <Field label={tr('Nama', 'Name')} htmlFor="stack-name" help={tr('Juga nama proyek compose dan folder.', 'Also the compose project and folder name.')}>
               <Input
                 id="stack-name"
                 autoCapitalize="off"
@@ -470,14 +471,14 @@ function NewStack({ pools, taken, onDone }: { pools: string[]; taken: string[]; 
                 }}
               />
             </Field>
-            <Field label="Tempat" htmlFor="stack-pool" help={pool ? 'Dataset sendiri: bisa di-snapshot per app.' : 'Folder biasa di disk sistem.'}>
+            <Field label={tr('Tempat', 'Location')} htmlFor="stack-pool" help={pool ? tr('Dataset sendiri: bisa di-snapshot per app.', 'Own dataset: can be snapshotted per app.') : tr('Folder biasa di disk sistem.', 'Plain folder on the system disk.')}>
               <Select id="stack-pool" value={pool} onChange={(e) => setPool(e.target.value)}>
                 {pools.map((p) => (
                   <option key={p} value={p}>
-                    {p}/stacks/{name || '<nama>'}
+                    {p}/stacks/{name || tr('<nama>', '<name>')}
                   </option>
                 ))}
-                <option value="">/srv/stacks/{name || '<nama>'}</option>
+                <option value="">/srv/stacks/{name || tr('<nama>', '<name>')}</option>
               </Select>
             </Field>
           </div>
@@ -485,10 +486,10 @@ function NewStack({ pools, taken, onDone }: { pools: string[]; taken: string[]; 
           <Field label="compose.yaml" htmlFor="stack-compose">
             <Textarea id="stack-compose" rows={12} spellCheck={false} value={compose} onChange={(e) => setCompose(e.target.value)} />
           </Field>
-          <Field label=".env (opsional)" htmlFor="stack-env" help="Kata sandi dan pengaturan; disimpan 0600, tidak ditampilkan lagi tanpa kata sandi.">
+          <Field label={tr('.env (opsional)', '.env (optional)')} htmlFor="stack-env" help={tr('Kata sandi dan pengaturan; disimpan 0600, tidak ditampilkan lagi tanpa kata sandi.', 'Passwords and settings; stored 0600, not shown again without your password.')}>
             <Textarea id="stack-env" rows={4} spellCheck={false} autoComplete="off" value={env} onChange={(e) => setEnv(e.target.value)} />
           </Field>
-          <SubmitBtn label="Buat stack" k="stack.save baru" />
+          <SubmitBtn label={tr('Buat stack', 'Create stack')} k="stack.save baru" />
         </form>
       </FoldBody>
     </Fold>

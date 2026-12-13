@@ -9,6 +9,7 @@ import type { DBReport } from '@/lib/types'
 import { useAdmin } from './ctx'
 import { JobLog, StepCard, useJob } from './steps'
 import { ActBtn, BtnRow, InlineFold, Note, SubmitBtn } from './ui'
+import { tr } from '@/lib/i18n'
 
 interface TargetView {
   account: string
@@ -82,8 +83,8 @@ export function BackupSetup({ db }: { db?: DBReport }) {
   const run = useJob('backup-run', after)
   const uji = useJob('backup-uji', after)
 
-  if (err) return <p className="text-sm text-warn">Pengaturan backup gagal dimuat: {err}</p>
-  if (!v) return <Note>Memuat…</Note>
+  if (err) return <p className="text-sm text-warn">{tr('Pengaturan backup gagal dimuat', 'Backup settings failed to load')}: {err}</p>
+  if (!v) return <Note>{tr('Memuat…', 'Loading…')}</Note>
   const mode = pick || (v.mode === 'sendiri' ? 'sendiri' : 'bawaan')
   const last = db?.backup.status?.lastRun
   const builtin = v.mode === 'bawaan'
@@ -95,11 +96,11 @@ export function BackupSetup({ db }: { db?: DBReport }) {
   return (
     <div className="grid gap-4">
       {v.error ? <p className="text-sm text-warn">{v.error}</p> : null}
-      <div className="grid gap-2 sm:grid-cols-2" role="radiogroup" aria-label="Cara backup">
+      <div className="grid gap-2 sm:grid-cols-2" role="radiogroup" aria-label={tr('Cara backup', 'Backup method')}>
         {(
           [
-            ['bawaan', 'Backup bawaan issboard', 'Ke Cloudflare R2 dan/atau Backblaze B2, terenkripsi.'],
-            ['sendiri', 'Skrip backup sendiri', 'Sudah punya skrip? issboard cukup membaca hasilnya.'],
+            ['bawaan', tr('Backup bawaan issboard', 'Built-in issboard backup'), tr('Ke Cloudflare R2 dan/atau Backblaze B2, terenkripsi.', 'To Cloudflare R2 and/or Backblaze B2, encrypted.')],
+            ['sendiri', tr('Skrip backup sendiri', 'Your own backup script'), tr('Sudah punya skrip? issboard cukup membaca hasilnya.', 'Already have a script? issboard just reads its results.')],
           ] as const
         ).map(([id, t, d]) => (
           <label
@@ -121,9 +122,12 @@ export function BackupSetup({ db }: { db?: DBReport }) {
         <>
           <StepCard
             n={1}
-            title="Kunci & isi backup"
+            title={tr('Kunci & isi backup', 'Keys & backup contents')}
             done={v.configured}
-            hint="Bucket dan kunci dari dasbor Cloudflare dan Backblaze. Disimpan di server (root saja) dan tidak pernah ditampilkan lagi."
+            hint={tr(
+              'Bucket dan kunci dari dasbor Cloudflare dan Backblaze. Disimpan di server (root saja) dan tidak pernah ditampilkan lagi.',
+              'Buckets and keys from the Cloudflare and Backblaze dashboards. Stored on the server (root only) and never shown again.',
+            )}
           >
             {v.configured ? (
               <>
@@ -131,7 +135,7 @@ export function BackupSetup({ db }: { db?: DBReport }) {
                   {[v.r2 ? `R2 · ${v.r2.bucket}` : '', v.b2 ? `B2 · ${v.b2.bucket}` : ''].filter(Boolean).join('  ·  ')} · {v.stacks.length} container
                   {v.files.length ? ` · ${v.files.length} folder` : ''}
                 </p>
-                <InlineFold label="Ubah kunci, container, atau folder">
+                <InlineFold label={tr('Ubah kunci, container, atau folder', 'Change keys, containers or folders')}>
                   <KeysForm v={v} db={db} onSaved={after} />
                 </InlineFold>
               </>
@@ -142,53 +146,58 @@ export function BackupSetup({ db }: { db?: DBReport }) {
 
           <StepCard
             n={2}
-            title="Siapkan repo"
+            title={tr('Siapkan repo', 'Prepare repos')}
             done={init.job?.state === 'ok' || !!last}
             hint={
               v.restic === 'docker'
-                ? 'Membuat repo terenkripsi di tiap bucket (restic lewat Docker). Sekali saja.'
-                : 'Memasang restic dan membuat repo terenkripsi di tiap bucket. Sekali saja.'
+                ? tr('Membuat repo terenkripsi di tiap bucket (restic lewat Docker). Sekali saja.', 'Creates an encrypted repo in each bucket (restic via Docker). Once only.')
+                : tr('Memasang restic dan membuat repo terenkripsi di tiap bucket. Sekali saja.', 'Installs restic and creates an encrypted repo in each bucket. Once only.')
             }
           >
             {v.configured ? (
               <>
                 <div>
-                  <ActBtn root variant={last ? 'outline' : 'default'} label="Siapkan repo" k="backup.init" onClick={job('backup.init', 'api/v1/backup/init', init)} />
+                  <ActBtn root variant={last ? 'outline' : 'default'} label={tr('Siapkan repo', 'Prepare repos')} k="backup.init" onClick={job('backup.init', 'api/v1/backup/init', init)} />
                 </div>
-                {init.job && init.job.state !== 'none' ? <JobLog job={init.job} title="Penyiapan" /> : null}
+                {init.job && init.job.state !== 'none' ? <JobLog job={init.job} title={tr('Penyiapan', 'Setup')} /> : null}
               </>
             ) : (
-              <Note>Simpan kunci dulu (langkah 1).</Note>
+              <Note>{tr('Simpan kunci dulu (langkah 1).', 'Save the keys first (step 1).')}</Note>
             )}
           </StepCard>
 
           <StepCard
             n={3}
-            title="Backup pertama & uji pulih"
+            title={tr('Backup pertama & uji pulih', 'First backup & restore test')}
             done={!!last?.ok && !!db?.backup.status?.restoreTest?.ok}
-            hint="Kirim backup sekarang, lalu buktikan bisa dipulihkan ke container sementara."
+            hint={tr('Kirim backup sekarang, lalu buktikan bisa dipulihkan ke container sementara.', 'Send a backup now, then prove it restores into a temporary container.')}
           >
             {v.configured ? (
               <>
                 <BtnRow>
-                  <ActBtn root variant={last ? 'outline' : 'default'} label="Backup sekarang" k="backup.run" onClick={job('backup.run', 'api/v1/backup/run', run)} />
-                  <ActBtn root label="Uji pulih" k="backup.uji" onClick={job('backup.uji', 'api/v1/backup/uji', uji)} />
+                  <ActBtn root variant={last ? 'outline' : 'default'} label={tr('Backup sekarang', 'Back up now')} k="backup.run" onClick={job('backup.run', 'api/v1/backup/run', run)} />
+                  <ActBtn root label={tr('Uji pulih', 'Restore test')} k="backup.uji" onClick={job('backup.uji', 'api/v1/backup/uji', uji)} />
                 </BtnRow>
                 {run.job && run.job.state !== 'none' ? <JobLog job={run.job} title="Backup" /> : null}
-                {uji.job && uji.job.state !== 'none' ? <JobLog job={uji.job} title="Uji pulih" /> : null}
+                {uji.job && uji.job.state !== 'none' ? <JobLog job={uji.job} title={tr('Uji pulih', 'Restore test')} /> : null}
               </>
             ) : (
-              <Note>Simpan kunci dulu (langkah 1).</Note>
+              <Note>{tr('Simpan kunci dulu (langkah 1).', 'Save the keys first (step 1).')}</Note>
             )}
           </StepCard>
 
-          <StepCard n={4} title="Jadwal otomatis" done={v.timer} hint="Backup tiap malam pukul 02.30, uji pulih tiap tanggal 1.">
+          <StepCard
+            n={4}
+            title={tr('Jadwal otomatis', 'Automatic schedule')}
+            done={v.timer}
+            hint={tr('Backup tiap malam pukul 02.30, uji pulih tiap tanggal 1.', 'Backup every night at 02:30, restore test on the 1st of each month.')}
+          >
             {v.configured ? (
               <div>
                 <ActBtn
                   root
                   variant={v.timer ? 'outline' : 'default'}
-                  label={v.timer ? 'Matikan jadwal' : 'Nyalakan jadwal'}
+                  label={v.timer ? tr('Matikan jadwal', 'Turn off schedule') : tr('Nyalakan jadwal', 'Turn on schedule')}
                   k="backup.timer"
                   onClick={async () => {
                     await act('backup.timer', 'api/v1/backup/timer', {
@@ -199,11 +208,16 @@ export function BackupSetup({ db }: { db?: DBReport }) {
                 />
               </div>
             ) : (
-              <Note>Simpan kunci dulu (langkah 1).</Note>
+              <Note>{tr('Simpan kunci dulu (langkah 1).', 'Save the keys first (step 1).')}</Note>
             )}
           </StepCard>
           {v.configured && !builtin ? (
-            <Note>Pemantauan issboard sekarang membaca {v.status_path || '(belum diatur)'}. Menyimpan kunci di langkah 1 memindahkannya ke backup bawaan.</Note>
+            <Note>
+              {tr(
+                `Pemantauan issboard sekarang membaca ${v.status_path || '(belum diatur)'}. Menyimpan kunci di langkah 1 memindahkannya ke backup bawaan.`,
+                `issboard monitoring currently reads ${v.status_path || '(not set)'}. Saving keys in step 1 switches it to the built-in backup.`,
+              )}
+            </Note>
           ) : null}
         </>
       )}
@@ -255,9 +269,9 @@ function KeysForm({ v, db, onSaved }: { v: BackupView; db?: DBReport; onSaved: (
     e.preventDefault()
     const k = 'backup.save'
     if (!guard(k, true)) return
-    if (!useR2 && !useB2) return setMiss('Pilih minimal satu tujuan.')
-    if (useR2 && !/^[0-9a-f]{32}$/.test(r2.account)) return setMiss('R2: Account ID 32 karakter (huruf a–f dan angka).')
-    if (useB2 && !/^[a-z]{2}-[a-z]+-\d{3}$/.test(b2.account)) return setMiss('B2: region seperti us-west-004 (lihat Endpoint bucket).')
+    if (!useR2 && !useB2) return setMiss(tr('Pilih minimal satu tujuan.', 'Choose at least one destination.'))
+    if (useR2 && !/^[0-9a-f]{32}$/.test(r2.account)) return setMiss(tr('R2: Account ID 32 karakter (huruf a–f dan angka).', 'R2: Account ID is 32 characters (letters a–f and digits).'))
+    if (useB2 && !/^[a-z]{2}-[a-z]+-\d{3}$/.test(b2.account)) return setMiss(tr('B2: region seperti us-west-004 (lihat Endpoint bucket).', 'B2: region like us-west-004 (see the bucket Endpoint).'))
     for (const [n, on, t, view] of [
       ['R2', useR2, r2, v.r2],
       ['B2', useB2, b2, v.b2],
@@ -267,8 +281,8 @@ function KeysForm({ v, db, onSaved }: { v: BackupView; db?: DBReport; onSaved: (
       if (!view && (!t.key_id || !t.secret)) return setMiss(`${n}: kunci belum diisi.`)
     }
     if (needPw) {
-      if (pw.length < 12) return setMiss('Kata sandi enkripsi minimal 12 karakter.')
-      if (pw !== pw2) return setMiss('Kata sandi enkripsi dan ulangannya belum sama.')
+      if (pw.length < 12) return setMiss(tr('Kata sandi enkripsi minimal 12 karakter.', 'The encryption password needs at least 12 characters.'))
+      if (pw !== pw2) return setMiss(tr('Kata sandi enkripsi dan ulangannya belum sama.', "The encryption password and its confirmation don't match."))
     }
     const fileSrc = files
       .filter((f) => f.name.trim() || f.paths.trim())
@@ -278,11 +292,11 @@ function KeysForm({ v, db, onSaved }: { v: BackupView; db?: DBReport; onSaved: (
         Excludes: f.excl.split(/\s+/).filter(Boolean),
       }))
     for (const f of fileSrc) {
-      if (!/^[A-Za-z0-9][A-Za-z0-9_.-]*$/.test(f.Name)) return setMiss(`Folder: nama "${f.Name}" — huruf, angka, _ . - saja.`)
+      if (!/^[A-Za-z0-9][A-Za-z0-9_.-]*$/.test(f.Name)) return setMiss(tr(`Folder: nama "${f.Name}" — huruf, angka, _ . - saja.`, `Folder: name "${f.Name}" — letters, digits, _ . - only.`))
       if (!f.Paths.length || f.Paths.some((x) => !x.startsWith('/'))) return setMiss(`${f.Name}: jalur harus absolut (diawali /).`)
     }
-    if (!sel.length && !fileSrc.length) return setMiss('Pilih minimal satu container atau tambahkan folder.')
-    if (hc && !/^https:\/\/\S+\/\S+$/.test(hc)) return setMiss('Alamat healthchecks: https://hc-ping.com/<id>.')
+    if (!sel.length && !fileSrc.length) return setMiss(tr('Pilih minimal satu container atau tambahkan folder.', 'Choose at least one container or add a folder.'))
+    if (hc && !/^https:\/\/\S+\/\S+$/.test(hc)) return setMiss(tr('Alamat healthchecks: https://hc-ping.com/<id>.', 'Healthchecks address: https://hc-ping.com/<id>.'))
     const stacks = all
       .filter((s) => sel.includes(s.container))
       .map((s) => ({
@@ -315,27 +329,37 @@ function KeysForm({ v, db, onSaved }: { v: BackupView; db?: DBReport; onSaved: (
         </legend>
         {on ? (
           <>
-            <InlineFold label={R2 ? 'Cara dapat kunci R2' : 'Cara dapat kunci B2'}>
+            <InlineFold label={R2 ? tr('Cara dapat kunci R2', 'How to get R2 keys') : tr('Cara dapat kunci B2', 'How to get B2 keys')}>
               <Note>
-                {R2 ? (
-                  <>
-                    Dasbor Cloudflare → <b>R2</b> → <i>Create bucket</i>. Lalu <i>Manage API tokens</i> → <i>Create API token</i>, izin <b>Object Read &amp; Write</b>{' '}
-                    untuk bucket itu. Account ID ada di halaman R2.
-                  </>
-                ) : (
-                  <>
-                    <b>Buckets</b> → <i>Create a Bucket</i> (Private); region ada di <i>Endpoint</i> (s3.<b>us-west-004</b>
-                    .backblazeb2.com). Lalu <b>Application Keys</b> → <i>Add a New Application Key</i>, hanya untuk bucket itu, Read and Write.
-                  </>
-                )}
+                {R2
+                  ? tr(
+                      <>
+                        Dasbor Cloudflare → <b>R2</b> → <i>Create bucket</i>. Lalu <i>Manage API tokens</i> → <i>Create API token</i>, izin{' '}
+                        <b>Object Read &amp; Write</b> untuk bucket itu. Account ID ada di halaman R2.
+                      </>,
+                      <>
+                        Cloudflare dashboard → <b>R2</b> → <i>Create bucket</i>. Then <i>Manage API tokens</i> → <i>Create API token</i> with{' '}
+                        <b>Object Read &amp; Write</b> on that bucket. The Account ID is on the R2 page.
+                      </>,
+                    )
+                  : tr(
+                      <>
+                        <b>Buckets</b> → <i>Create a Bucket</i> (Private); region ada di <i>Endpoint</i> (s3.<b>us-west-004</b>
+                        .backblazeb2.com). Lalu <b>Application Keys</b> → <i>Add a New Application Key</i>, hanya untuk bucket itu, Read and Write.
+                      </>,
+                      <>
+                        <b>Buckets</b> → <i>Create a Bucket</i> (Private); the region is in the <i>Endpoint</i> (s3.<b>us-west-004</b>
+                        .backblazeb2.com). Then <b>Application Keys</b> → <i>Add a New Application Key</i>, for that bucket only, Read and Write.
+                      </>,
+                    )}
               </Note>
             </InlineFold>
             <div className="grid gap-3 sm:grid-cols-2">
-              <Field label={R2 ? 'Account ID' : 'Region (dari Endpoint)'} htmlFor={`${id}-acc`}>
+              <Field label={R2 ? 'Account ID' : tr('Region (dari Endpoint)', 'Region (from Endpoint)')} htmlFor={`${id}-acc`}>
                 <Input
                   id={`${id}-acc`}
                   value={t.account}
-                  placeholder={R2 ? '32 karakter' : 'us-west-004'}
+                  placeholder={R2 ? tr('32 karakter', '32 characters') : 'us-west-004'}
                   autoComplete="off"
                   spellCheck={false}
                   onChange={(e) =>
@@ -353,7 +377,7 @@ function KeysForm({ v, db, onSaved }: { v: BackupView; db?: DBReport; onSaved: (
                 <Input
                   id={`${id}-key`}
                   value={t.key_id}
-                  placeholder={view ? `tersimpan ${view.key_hint} — kosongkan bila tetap` : ''}
+                  placeholder={view ? tr(`tersimpan ${view.key_hint} — kosongkan bila tetap`, `saved ${view.key_hint} — leave empty to keep`) : ''}
                   autoComplete="off"
                   spellCheck={false}
                   onChange={(e) => set({ ...t, key_id: e.target.value.trim() })}
@@ -364,7 +388,7 @@ function KeysForm({ v, db, onSaved }: { v: BackupView; db?: DBReport; onSaved: (
                   id={`${id}-secret`}
                   type="password"
                   value={t.secret}
-                  placeholder={view?.secret_set ? 'tersimpan — kosongkan bila tetap' : ''}
+                  placeholder={view?.secret_set ? tr('tersimpan — kosongkan bila tetap', 'saved — leave empty to keep') : ''}
                   autoComplete="new-password"
                   onChange={(e) => set({ ...t, secret: e.target.value.trim() })}
                 />
@@ -382,13 +406,23 @@ function KeysForm({ v, db, onSaved }: { v: BackupView; db?: DBReport; onSaved: (
       {target('b2', useB2, setUseB2, b2, setB2, v.b2)}
 
       {!needPw ? (
-        <Note>Kata sandi enkripsi tersimpan untuk tiap repo dan tidak bisa diganti dari sini (repo yang sudah ada terkunci dengan sandinya).</Note>
+        <Note>
+          {tr(
+            'Kata sandi enkripsi tersimpan untuk tiap repo dan tidak bisa diganti dari sini (repo yang sudah ada terkunci dengan sandinya).',
+            "Each repo's encryption password is saved and can't be changed here (an existing repo is locked with its password).",
+          )}
+        </Note>
       ) : (
         <fieldset className="grid gap-3">
-          <legend className="mb-1 text-sm font-medium">Kata sandi enkripsi</legend>
-          <p className="text-sm text-muted-foreground">Untuk repo baru. Simpan juga di pengelola kata sandi: tanpa ini backup tidak bisa dibuka.</p>
+          <legend className="mb-1 text-sm font-medium">{tr('Kata sandi enkripsi', 'Encryption password')}</legend>
+          <p className="text-sm text-muted-foreground">
+            {tr(
+              'Untuk repo baru. Simpan juga di pengelola kata sandi: tanpa ini backup tidak bisa dibuka.',
+              'For new repos. Also keep it in a password manager: without it the backup cannot be opened.',
+            )}
+          </p>
           <div className="grid gap-3 sm:grid-cols-2">
-            <Field label="Kata sandi" htmlFor="bk-pw">
+            <Field label={tr('Kata sandi', 'Password')} htmlFor="bk-pw">
               <div className="flex gap-2">
                 <Input
                   id="bk-pw"
@@ -405,8 +439,8 @@ function KeysForm({ v, db, onSaved }: { v: BackupView; db?: DBReport; onSaved: (
                   type="button"
                   variant="outline"
                   size="icon"
-                  title="Buat acak"
-                  aria-label="Buat kata sandi acak"
+                  title={tr('Buat acak', 'Generate')}
+                  aria-label={tr('Buat kata sandi acak', 'Generate a random password')}
                   onClick={() => {
                     const p = randomPassword()
                     setPw(p)
@@ -418,7 +452,7 @@ function KeysForm({ v, db, onSaved }: { v: BackupView; db?: DBReport; onSaved: (
                 </Button>
               </div>
             </Field>
-            <Field label="Ulangi" htmlFor="bk-pw2">
+            <Field label={tr('Ulangi', 'Repeat')} htmlFor="bk-pw2">
               <Input
                 id="bk-pw2"
                 type={shown ? 'text' : 'password'}
@@ -429,12 +463,16 @@ function KeysForm({ v, db, onSaved }: { v: BackupView; db?: DBReport; onSaved: (
               />
             </Field>
           </div>
-          {shown ? <p className="text-sm text-warn">Salin kata sandi acak ini ke pengelola kata sandi sebelum menyimpan.</p> : null}
+          {shown ? (
+            <p className="text-sm text-warn">
+              {tr('Salin kata sandi acak ini ke pengelola kata sandi sebelum menyimpan.', 'Copy this random password into a password manager before saving.')}
+            </p>
+          ) : null}
         </fieldset>
       )}
 
       <fieldset className="grid gap-1">
-        <legend className="mb-1 text-sm font-medium">Container Postgres yang dibackup</legend>
+        <legend className="mb-1 text-sm font-medium">{tr('Container Postgres yang dibackup', 'Postgres containers to back up')}</legend>
         {all.length ? (
           all.map((s) => (
             <CheckBox
@@ -444,34 +482,52 @@ function KeysForm({ v, db, onSaved }: { v: BackupView; db?: DBReport; onSaved: (
               label={
                 <>
                   <span className="font-mono">{s.container}</span>
-                  {!found.some((f) => f.container === s.container) ? <span className="text-warn"> · tidak ditemukan</span> : null}
+                  {!found.some((f) => f.container === s.container) ? <span className="text-warn"> · {tr('tidak ditemukan', 'not found')}</span> : null}
                 </>
               }
             />
           ))
         ) : (
-          <Note>Belum ada container Postgres yang terdeteksi.</Note>
+          <Note>{tr('Belum ada container Postgres yang terdeteksi.', 'No Postgres containers detected yet.')}</Note>
         )}
       </fieldset>
       <FilesEditor rows={files} set={setFiles} />
 
-      <Field label="Healthchecks (opsional)" htmlFor="bk-hc" help="Alamat ping dari healthchecks.io — memberi kabar bila backup malam tidak jalan sama sekali.">
+      <Field
+        label={tr('Healthchecks (opsional)', 'Healthchecks (optional)')}
+        htmlFor="bk-hc"
+        help={tr('Alamat ping dari healthchecks.io — memberi kabar bila backup malam tidak jalan sama sekali.', "Ping address from healthchecks.io — alerts you if the nightly backup doesn't run at all.")}
+      >
         <div className="flex flex-wrap items-center gap-3">
           <Input
             id="bk-hc"
             className="max-w-md flex-1"
             value={hc}
             disabled={hcOff}
-            placeholder={v.hc_set ? 'tersimpan — kosongkan bila tetap' : 'https://hc-ping.com/…'}
+            placeholder={v.hc_set ? tr('tersimpan — kosongkan bila tetap', 'saved — leave empty to keep') : 'https://hc-ping.com/…'}
             autoComplete="off"
             spellCheck={false}
             onChange={(e) => setHc(e.target.value.trim())}
           />
-          {v.hc_set ? <CheckBox checked={hcOff} onChange={(e) => setHcOff(e.target.checked)} label="Hapus" /> : null}
+          {v.hc_set ? <CheckBox checked={hcOff} onChange={(e) => setHcOff(e.target.checked)} label={tr('Hapus', 'Remove')} /> : null}
         </div>
+        <InlineFold label={tr('Cara dapat alamat ping', 'How to get a ping address')}>
+          <Note>
+            {tr(
+              <>
+                Daftar gratis di <b>healthchecks.io</b> → <i>Add Check</i>: period <b>1 day</b>, grace <b>2 hours</b> → salin <i>Ping URL</i>.
+                Sambungkan notifikasinya (Telegram, email) di <i>Integrations</i>.
+              </>,
+              <>
+                Sign up free at <b>healthchecks.io</b> → <i>Add Check</i>: period <b>1 day</b>, grace <b>2 hours</b> → copy the <i>Ping URL</i>.
+                Connect notifications (Telegram, email) under <i>Integrations</i>.
+              </>,
+            )}
+          </Note>
+        </InlineFold>
       </Field>
       {miss ? <p className="text-sm text-crit">{miss}</p> : null}
-      <SubmitBtn label="Simpan" k="backup.save" />
+      <SubmitBtn label={tr('Simpan', 'Save')} k="backup.save" />
     </form>
   )
 }
@@ -488,13 +544,15 @@ function FilesEditor({ rows, set }: { rows: FileRow[]; set: (r: FileRow[]) => vo
   const upd = (i: number, p: Partial<FileRow>) => set(rows.map((r, j) => (j === i ? { ...r, ...p } : r)))
   return (
     <fieldset className="grid gap-2">
-      <legend className="mb-1 text-sm font-medium">Folder & berkas yang dibackup</legend>
-      <p className="text-sm text-muted-foreground">Data app di luar Postgres (upload, konfigurasi, SQLite). SQLite disalin aman otomatis.</p>
+      <legend className="mb-1 text-sm font-medium">{tr('Folder & berkas yang dibackup', 'Folders & files to back up')}</legend>
+      <p className="text-sm text-muted-foreground">
+        {tr('Data app di luar Postgres (upload, konfigurasi, SQLite). SQLite disalin aman otomatis.', 'App data outside Postgres (uploads, config, SQLite). SQLite is copied safely automatically.')}
+      </p>
       {rows.map((r, i) => (
         <div key={i} className="grid gap-2 rounded-md border p-3 sm:grid-cols-[10rem_1fr_12rem_auto] sm:items-start">
-          <Input aria-label="Nama" placeholder="nama" value={r.name} spellCheck={false} onChange={(e) => upd(i, { name: e.target.value.trim() })} />
+          <Input aria-label={tr('Nama', 'Name')} placeholder={tr('nama', 'name')} value={r.name} spellCheck={false} onChange={(e) => upd(i, { name: e.target.value.trim() })} />
           <Textarea
-            aria-label="Jalur, satu per baris"
+            aria-label={tr('Jalur, satu per baris', 'Paths, one per line')}
             className="min-h-10"
             rows={Math.max(1, r.paths.split('\n').length)}
             placeholder="/srv/app/storage"
@@ -502,15 +560,15 @@ function FilesEditor({ rows, set }: { rows: FileRow[]; set: (r: FileRow[]) => vo
             spellCheck={false}
             onChange={(e) => upd(i, { paths: e.target.value })}
           />
-          <Input aria-label="Kecualikan" placeholder="kecualikan: cache */tmp" value={r.excl} spellCheck={false} onChange={(e) => upd(i, { excl: e.target.value })} />
-          <Button type="button" variant="ghost" size="icon" aria-label={`Hapus ${r.name || 'baris'}`} onClick={() => set(rows.filter((_, j) => j !== i))}>
+          <Input aria-label={tr('Kecualikan', 'Exclude')} placeholder={tr('kecualikan: cache */tmp', 'exclude: cache */tmp')} value={r.excl} spellCheck={false} onChange={(e) => upd(i, { excl: e.target.value })} />
+          <Button type="button" variant="ghost" size="icon" aria-label={tr(`Hapus ${r.name || 'baris'}`, `Remove ${r.name || 'row'}`)} onClick={() => set(rows.filter((_, j) => j !== i))}>
             <X />
           </Button>
         </div>
       ))}
       <div>
         <Button type="button" variant="outline" size="sm" onClick={() => set([...rows, { name: '', paths: '', excl: '' }])}>
-          <Plus /> Tambah folder
+          <Plus /> {tr('Tambah folder', 'Add folder')}
         </Button>
       </div>
     </fieldset>
@@ -528,9 +586,9 @@ function OwnScript({ v, onDone }: { v: BackupView; onDone: () => void }) {
   const submit = async (e: React.FormEvent) => {
     e.preventDefault()
     if (!guard('backup.dbenv', true)) return
-    if (!/^\/[A-Za-z0-9._/-]+\.json$/.test(status) || status.includes('/.')) return setMiss('Jalur absolut berakhiran .json, tanpa spasi atau ..')
-    if (status === DEFAULT_STATUS) return setMiss('Itu jalur backup bawaan — pilih "Backup bawaan issboard" di atas.')
-    if (lib && !/^\/[A-Za-z0-9._/-]+\.(sh|env|conf)$/.test(lib)) return setMiss('Berkas daftar: jalur absolut berakhiran .sh, .env, atau .conf.')
+    if (!/^\/[A-Za-z0-9._/-]+\.json$/.test(status) || status.includes('/.')) return setMiss(tr('Jalur absolut berakhiran .json, tanpa spasi atau ..', 'An absolute path ending in .json, without spaces or ..'))
+    if (status === DEFAULT_STATUS) return setMiss(tr('Itu jalur backup bawaan — pilih "Backup bawaan issboard" di atas.', 'That is the built-in backup path — choose "Built-in issboard backup" above.'))
+    if (lib && !/^\/[A-Za-z0-9._/-]+\.(sh|env|conf)$/.test(lib)) return setMiss(tr('Berkas daftar: jalur absolut berakhiran .sh, .env, atau .conf.', 'List file: an absolute path ending in .sh, .env or .conf.'))
     if (
       await act('backup.dbenv', 'api/v1/backup/dbenv', {
         status_path: status,
@@ -542,23 +600,30 @@ function OwnScript({ v, onDone }: { v: BackupView; onDone: () => void }) {
   return (
     <Card className="grid gap-4 p-4 md:p-5">
       <p className="text-sm text-muted-foreground">
-        Skrip Anda menulis status.json setiap selesai backup (bentuknya di "Format status.json" di bawah). issboard memeriksanya tiap menit.
+        {tr(
+          'Skrip Anda menulis status.json setiap selesai backup (bentuknya di "Format status.json" di bawah). issboard memeriksanya tiap menit.',
+          'Your script writes status.json after every backup (see "status.json format" below). issboard checks it every minute.',
+        )}
       </p>
       <form className="grid max-w-2xl gap-4" onSubmit={submit} noValidate>
-        <Field label="Berkas status" htmlFor="own-status" help="Contoh: /srv/backup/status.json">
+        <Field label={tr('Berkas status', 'Status file')} htmlFor="own-status" help={tr('Contoh: /srv/backup/status.json', 'Example: /srv/backup/status.json')}>
           <Input id="own-status" value={status} autoComplete="off" spellCheck={false} onChange={(e) => (setStatus(e.target.value.trim()), setMiss(''))} />
         </Field>
-        <Field label="Berkas daftar container (opsional)" htmlFor="own-lib" help="Berkas berisi PG_STACKS=( … ) — supaya container yang tidak ikut dibackup ditandai.">
+        <Field
+          label={tr('Berkas daftar container (opsional)', 'Container list file (optional)')}
+          htmlFor="own-lib"
+          help={tr('Berkas berisi PG_STACKS=( … ) — supaya container yang tidak ikut dibackup ditandai.', 'A file containing PG_STACKS=( … ) — so containers left out of the backup get flagged.')}
+        >
           <Input id="own-lib" value={lib} autoComplete="off" spellCheck={false} onChange={(e) => (setLib(e.target.value.trim()), setMiss(''))} />
         </Field>
         {miss ? <p className="text-sm text-crit">{miss}</p> : null}
-        <SubmitBtn label="Simpan" k="backup.dbenv" />
+        <SubmitBtn label={tr('Simpan', 'Save')} k="backup.dbenv" />
       </form>
       {v.mode !== 'off' ? (
         <div className="border-t pt-4">
           <ActBtn
             root
-            label="Matikan pemantauan backup"
+            label={tr('Matikan pemantauan backup', 'Turn off backup monitoring')}
             k="backup.off"
             onClick={async () => {
               if (
@@ -567,9 +632,12 @@ function OwnScript({ v, onDone }: { v: BackupView; onDone: () => void }) {
                   'api/v1/backup/dbenv',
                   {},
                   {
-                    title: 'Matikan pemantauan backup?',
-                    text: 'issboard berhenti memeriksa backup dan kartu Backup hilang dari dashboard. Skrip backup itu sendiri tidak disentuh.',
-                    okLabel: 'Matikan',
+                    title: tr('Matikan pemantauan backup?', 'Turn off backup monitoring?'),
+                    text: tr(
+                      'issboard berhenti memeriksa backup dan kartu Backup hilang dari dashboard. Skrip backup itu sendiri tidak disentuh.',
+                      'issboard stops checking backups and the Backup card disappears from the dashboard. The backup script itself is not touched.',
+                    ),
+                    okLabel: tr('Matikan', 'Turn off'),
                   },
                 )
               )

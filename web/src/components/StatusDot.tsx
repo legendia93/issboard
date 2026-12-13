@@ -1,11 +1,12 @@
 import { cn } from '@/lib/format'
 import type { Level } from '@/lib/types'
+import { tr } from '@/lib/i18n'
 
 const LABEL: Record<Level | 'off', string> = {
-  ok: 'sehat',
-  warn: 'perlu diperiksa',
-  crit: 'perlu ditangani',
-  off: 'tidak aktif',
+  ok: tr('sehat', 'healthy'),
+  warn: tr('perlu diperiksa', 'needs a look'),
+  crit: tr('perlu ditangani', 'needs action'),
+  off: tr('tidak aktif', 'inactive'),
 }
 
 // Titik status. Bentuknya ikut berubah (cincin untuk "mati"), jadi tidak

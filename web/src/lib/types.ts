@@ -9,6 +9,8 @@ export interface Finding {
   subject?: string
   title: string
   detail: string
+  title_en?: string
+  detail_en?: string
 }
 
 export interface Host {

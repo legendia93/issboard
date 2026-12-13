@@ -5,6 +5,7 @@ import { StatusDot } from '@/components/StatusDot'
 import { cn } from '@/lib/format'
 import type { AppCard, Apps, Level } from '@/lib/types'
 import { Tile } from './parts'
+import { tr } from '@/lib/i18n'
 
 /* Kartu app (9B): vonis + yang perlu ditindak + tautan ke master. BUKAN
    metrik app (design.md §2) dan bukan aksi bisnis — tombolnya membuka
@@ -26,9 +27,9 @@ function useWide() {
 }
 
 const VERDICT: Record<Level, string> = {
-  ok: 'Sehat',
-  warn: 'Perlu dicek',
-  crit: 'Bermasalah',
+  ok: tr('Sehat', 'Healthy'),
+  warn: tr('Perlu dicek', 'Check'),
+  crit: tr('Bermasalah', 'Problem'),
 }
 
 function Out({
@@ -108,7 +109,7 @@ function Body({ a, wide }: { a: AppCard; wide: boolean }) {
                   {t.url && t.count > t.items.length ? (
                     <li>
                       <Out href={t.url} wide={wide} className="underline-offset-4 hover:underline">
-                        Semua {t.count} di master
+                        {tr(`Semua ${t.count} di master`, `All ${t.count} in master`)}
                       </Out>
                     </li>
                   ) : null}
@@ -125,8 +126,8 @@ function Body({ a, wide }: { a: AppCard; wide: boolean }) {
         )
       })}
       {!bad.length && !a.todo.length ? (
-        <li className="truncate px-4 py-2 text-muted-foreground" title={good.map((c) => `${c.label}: ${c.detail || 'sehat'}`).join('\n')}>
-          Tidak ada yang perlu ditindak
+        <li className="truncate px-4 py-2 text-muted-foreground" title={good.map((c) => `${c.label}: ${c.detail || tr('sehat', 'healthy')}`).join('\n')}>
+          {tr('Tidak ada yang perlu ditindak', 'Nothing needs action')}
         </li>
       ) : null}
     </ul>
@@ -149,7 +150,7 @@ function Aside({ a, wide }: { a: AppCard; wide: boolean }) {
       <Out
         href={a.masterUrl}
         wide={wide}
-        label={`Buka master ${a.name}`}
+        label={tr(`Buka master ${a.name}`, `Open ${a.name} master`)}
         className="inline-flex shrink-0 items-center gap-0.5 text-xs text-muted-foreground"
       >
         Master <ArrowUpRight className="size-3.5" aria-hidden />
@@ -212,7 +213,7 @@ export function AppsRow({ d, className }: { d: Apps; className?: string }) {
         {hidden ? (
           <a href="admin.html" className="inline-flex items-center gap-1 text-xs text-muted-foreground hover:text-foreground">
             <LogIn className="size-3.5" aria-hidden />
-            Masuk untuk rincian & tautan master
+            {tr('Masuk untuk rincian & tautan master', 'Sign in for details & master links')}
           </a>
         ) : null}
       </div>

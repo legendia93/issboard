@@ -13,6 +13,7 @@ import { SparkCtx } from './parts'
 import { collectLive } from './spark'
 import { BackupTile, DbTile } from './db'
 import { DiskTile, FsTile, PoolTile, SetupTile } from './storage'
+import { tr } from '@/lib/i18n'
 
 const REFRESH_MS = 15000
 // Riwayat ditulis agent tiap menit; menariknya lebih sering hanya membaca berkas yang sama.
@@ -49,7 +50,7 @@ export function Dashboard({ embedded }: { embedded?: boolean } = {}) {
     try {
       setHist(await getJSON<History>('api/v1/history'))
     } catch (e) {
-      setHist({ note: 'Riwayat gagal dimuat: ' + (e as Error).message })
+      setHist({ note: tr('Riwayat gagal dimuat: ', 'History failed to load: ') + (e as Error).message })
     }
   }, HISTORY_MS)
   // Kartu app: endpoint terpisah, supaya app yang lambat (maks. 2 detik)
@@ -93,19 +94,19 @@ export function Dashboard({ embedded }: { embedded?: boolean } = {}) {
     return { worst, hot, ctrIssues: ctr.size, dsIssues: ds.size, coverNotes: cover }
   }, [d])
 
-  const updated = err ? `Gagal memuat: ${err}` : d ? `Diperbarui ${relTime(d.collected_at)}` : 'Memuat…'
-  const rangeTitle = range === 'coarse' ? 'Grafik 24 jam: 48 titik berjarak 30 menit' : 'Grafik 1 jam: 60 titik berjarak 1 menit'
+  const updated = err ? tr(`Gagal memuat: ${err}`, `Failed to load: ${err}`) : d ? tr(`Diperbarui ${relTime(d.collected_at)}`, `Updated ${relTime(d.collected_at)}`) : tr('Memuat…', 'Loading…')
+  const rangeTitle = range === 'coarse' ? tr('Grafik 24 jam: 48 titik berjarak 30 menit', 'Charts 24 h: 48 points 30 minutes apart') : tr('Grafik 1 jam: 60 titik berjarak 1 menit', 'Charts 1 h: 60 points 1 minute apart')
 
   const rangeBtn = (
     <Button
       variant="outline"
       size="sm"
       title={rangeTitle}
-      aria-label={`Rentang grafik: ${range === 'coarse' ? '24 jam' : '1 jam'}. ${rangeTitle}`}
+      aria-label={`${tr('Rentang grafik', 'Chart range')}: ${range === 'coarse' ? tr('24 jam', '24 h') : tr('1 jam', '1 h')}. ${rangeTitle}`}
       onClick={() => setRange(range === 'coarse' ? 'fine' : 'coarse')}
     >
-      <span className="sm:hidden">{range === 'coarse' ? '24j' : '1j'}</span>
-      <span className="max-sm:hidden">{range === 'coarse' ? '24 jam' : '1 jam'}</span>
+      <span className="sm:hidden">{range === 'coarse' ? tr('24j', '24h') : tr('1j', '1h')}</span>
+      <span className="max-sm:hidden">{range === 'coarse' ? tr('24 jam', '24 h') : tr('1 jam', '1 h')}</span>
     </Button>
   )
 
@@ -126,13 +127,13 @@ export function Dashboard({ embedded }: { embedded?: boolean } = {}) {
         {/* Halaman sendiri di tab yang sama: dashboard tetap halaman baca. */}
         <a className={buttonVariants({ variant: 'outline', size: 'sm' })} href="admin.html">
           <Settings2 aria-hidden />
-          <span className="max-sm:sr-only">Kelola</span>
+          <span className="max-sm:sr-only">{tr('Kelola', 'Manage')}</span>
         </a>
       </AppHeader>
       )}
 
       <main className={embedded ? '' : 'mx-auto max-w-[1440px] px-3 pb-8 pt-3 sm:px-4 md:px-6 md:pt-4'}>
-        <h1 className="sr-only">Kesehatan host</h1>
+        <h1 className="sr-only">{tr('Kesehatan host', 'Host health')}</h1>
         <div className="grid gap-3 sm:gap-4 md:grid-cols-2 lg:grid-cols-4">
           {/* ≥1024px: ubin kanan atas yang mengisi tinggi grid KPI dan menggulung
               isinya sendiri (absolute), jadi daftar temuan panjang tidak

@@ -5,6 +5,7 @@ import { Input, Label } from '@/components/ui/form'
 import { postJSON } from '@/lib/api'
 import { cn } from '@/lib/format'
 import type { Manage, Session, Status } from '@/lib/types'
+import { tr } from '@/lib/i18n'
 
 export interface ConfirmOpts {
   title: string
@@ -104,7 +105,7 @@ function ConfirmDialog({ opts, onClose }: { opts: ConfirmOpts | null; onClose: (
           {opts.typeName ? (
             <div className="grid gap-2">
               <Label htmlFor="confirm-input">
-                Ketik <b className="font-mono">{opts.typeName}</b> untuk melanjutkan
+                {tr('Ketik', 'Type')} <b className="font-mono">{opts.typeName}</b> {tr('untuk melanjutkan', 'to continue')}
               </Label>
               <Input
                 id="confirm-input"
@@ -122,14 +123,17 @@ function ConfirmDialog({ opts, onClose }: { opts: ConfirmOpts | null; onClose: (
               />
               {miss ? (
                 <p id="confirm-miss" className="text-sm text-crit">
-                  Nama belum sama. Ketik persis {opts.typeName} supaya penghapusan tidak salah sasaran.
+                  {tr(
+                    `Nama belum sama. Ketik persis ${opts.typeName} supaya penghapusan tidak salah sasaran.`,
+                    `The name doesn't match yet. Type exactly ${opts.typeName} so nothing wrong gets deleted.`,
+                  )}
                 </p>
               ) : null}
             </div>
           ) : null}
           <div className="flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
             <Button variant="outline" onClick={() => onClose(false)}>
-              Batal
+              {tr('Batal', 'Cancel')}
             </Button>
             <Button type="submit" variant={opts.danger ? 'destructive' : 'default'} autoFocus={!opts.typeName}>
               {opts.okLabel}
@@ -190,7 +194,7 @@ function SudoDialog({ open, csrf, totp, onClose }: { open: boolean; csrf: () => 
       const r = await postJSON('api/v1/sudo', { password: pw, code }, csrf())
       if (r.ok) onClose(true)
       else {
-        setErr(r.error || 'gagal')
+        setErr(r.error || tr('gagal', 'failed'))
         setCode('')
         if (r.totp) setAskCode(true)
         else setPw('')
@@ -214,11 +218,11 @@ function SudoDialog({ open, csrf, totp, onClose }: { open: boolean; csrf: () => 
       {open ? (
         <form className="grid gap-4 p-4 md:p-5" onSubmit={submit}>
           <h2 id="sudo-title" className="text-lg font-semibold">
-            Ketik ulang kata sandi
+            {tr('Ketik ulang kata sandi', 'Re-enter your password')}
           </h2>
-          <p className="text-sm text-muted-foreground">Aksi ini mengubah disk atau sistem. Setelah ini, aksi sejenis tidak bertanya lagi selama 10 menit.</p>
+          <p className="text-sm text-muted-foreground">{tr('Aksi ini mengubah disk atau sistem. Setelah ini, aksi sejenis tidak bertanya lagi selama 10 menit.', "This action changes disks or the system. After this, similar actions won't ask again for 10 minutes.")}</p>
           <div className="grid gap-2">
-            <Label htmlFor="sudo-pw">Kata sandi issboard</Label>
+            <Label htmlFor="sudo-pw">{tr('Kata sandi issboard', 'issboard password')}</Label>
             <Input
               id="sudo-pw"
               type="password"
@@ -235,7 +239,7 @@ function SudoDialog({ open, csrf, totp, onClose }: { open: boolean; csrf: () => 
             {totp || askCode ? (
               <>
                 <Label htmlFor="sudo-code" className="mt-2">
-                  Kode 6 digit
+                  {tr('Kode 6 digit', '6-digit code')}
                 </Label>
                 <Input
                   id="sudo-code"
@@ -259,10 +263,10 @@ function SudoDialog({ open, csrf, totp, onClose }: { open: boolean; csrf: () => 
           </div>
           <div className="flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
             <Button variant="outline" onClick={() => onClose(false)}>
-              Batal
+              {tr('Batal', 'Cancel')}
             </Button>
             <Button type="submit" aria-busy={sending || undefined}>
-              Lanjutkan
+              {tr('Lanjutkan', 'Continue')}
             </Button>
           </div>
         </form>
@@ -307,10 +311,10 @@ export function useToasts() {
             <CircleX className="mt-0.5 size-4 shrink-0 text-crit" aria-hidden />
           )}
           <div className="min-w-0 flex-1">
-            <p className="font-medium">{t.ok ? 'Berhasil' : 'Gagal'}: <span className="font-mono text-sm">{t.key}</span></p>
+            <p className="font-medium">{t.ok ? tr('Berhasil', 'Done') : tr('Gagal', 'Failed')}: <span className="font-mono text-sm">{t.key}</span></p>
             <p className="break-words text-sm text-muted-foreground">{t.text}</p>
           </div>
-          <Button variant="ghost" size="icon" className="-m-2" aria-label="Tutup pesan" onClick={() => remove(t.id)}>
+          <Button variant="ghost" size="icon" className="-m-2" aria-label={tr('Tutup pesan', 'Close message')} onClick={() => remove(t.id)}>
             <X />
           </Button>
         </div>
@@ -350,8 +354,8 @@ export function makeAct(
       ok = r.ok
       if (ok && onOut) {
         onOut(r.output || '')
-        note(ok, key, 'Selesai.')
-      } else note(ok, key, ok ? out || 'Selesai.' : `${r.error}${out ? ' — ' + out : ''}`)
+        note(ok, key, tr('Selesai.', 'Done.'))
+      } else note(ok, key, ok ? out || tr('Selesai.', 'Done.') : `${r.error}${out ? ' — ' + out : ''}`)
     } catch (e) {
       note(false, key, (e as Error).message)
     } finally {

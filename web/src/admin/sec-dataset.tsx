@@ -7,11 +7,12 @@ import { StatusDot } from '@/components/StatusDot'
 import { Check, Field, Input, Select } from '@/components/ui/form'
 import { getJSON } from '@/lib/api'
 import { bytes, cn, relTime } from '@/lib/format'
-import { findingsFor, worstLevel } from '@/lib/findings'
+import { findingsFor, ftitle, worstLevel } from '@/lib/findings'
 import { RANK } from '@/lib/sections'
 import type { Dataset, DatasetDetail, Finding, Level } from '@/lib/types'
 import { useAdmin } from './ctx'
 import { ActBtn, BtnRow, Fold, InlineFold, Note, SectionHead, SubmitBtn } from './ui'
+import { tr } from '@/lib/i18n'
 
 const SNAP_MAX = 50
 
@@ -78,11 +79,11 @@ function buildTree(ds: Dataset[], fs: Finding[]): Node[] {
 /* Satu kata untuk kolom kebijakan; titiknya membawa arti yang sama. */
 function policyOf(n: Node, fs: Finding[]): { dot: Level | 'off'; text: string } {
   const f = findingsFor(fs, 'snap.', n.d.name)[0]
-  if (f) return { dot: f.level, text: f.title }
-  if (n.d.virtual) return { dot: 'off', text: 'tidak ditampilkan' }
-  if (n.d.snap_exempt) return { dot: 'off', text: 'dikecualikan' }
+  if (f) return { dot: f.level, text: ftitle(f) }
+  if (n.d.virtual) return { dot: 'off', text: tr('tidak ditampilkan', 'not shown') }
+  if (n.d.snap_exempt) return { dot: 'off', text: tr('dikecualikan', 'exempt') }
   if (n.d.snap_policy) return { dot: 'ok', text: n.d.snap_policy.template || n.d.snap_policy.section }
-  return { dot: 'off', text: 'tidak dijadwalkan' }
+  return { dot: 'off', text: tr('tidak dijadwalkan', 'not scheduled') }
 }
 
 export function SecDatasets() {
@@ -154,7 +155,7 @@ export function SecDatasets() {
       <>
         <SectionHead title="Dataset & snapshot" />
         <Card className="p-4 md:p-5">
-          <Note>Tidak ada dataset.</Note>
+          <Note>{tr('Tidak ada dataset.', 'No datasets.')}</Note>
         </Card>
       </>
     )
@@ -164,7 +165,7 @@ export function SecDatasets() {
 
   return (
     <>
-      <SectionHead title="Dataset & snapshot">Ketuk ▸ untuk membuka cabang, ketuk nama untuk rincian, snapshot, dan aksi.</SectionHead>
+      <SectionHead title="Dataset & snapshot">{tr('Ketuk ▸ untuk membuka cabang, ketuk nama untuk rincian, snapshot, dan aksi.', 'Tap ▸ to open a branch, tap a name for details, snapshots and actions.')}</SectionHead>
       <div className="grid gap-4 lg:grid-cols-[minmax(0,1.25fr)_minmax(0,1fr)] lg:items-start">
         {/* ---------- pohon (HP: disembunyikan saat rincian dibuka) ---------- */}
         <div className={cn('grid gap-3', selValid && 'hidden lg:grid')}>
@@ -197,35 +198,35 @@ export function SecDatasets() {
           {root ? (
             <Card className="overflow-hidden">
               <div className="hidden grid-cols-[minmax(0,1fr)_4.5rem_4.5rem_8.5rem] gap-2 border-b px-3 py-2 text-xs font-medium text-muted-foreground lg:grid">
-                <span>Nama</span>
+                <span>{tr('Nama', 'Name')}</span>
                 <span className="text-right">Terpakai</span>
                 <span className="text-right">Snapshot</span>
                 <span>Kebijakan</span>
               </div>
-              <ul role="tree" aria-label={`Dataset di ${root.d.name}`} className="py-1">
+              <ul role="tree" aria-label={tr(`Dataset di ${root.d.name}`, `Datasets in ${root.d.name}`)} className="py-1">
                 <TreeRow n={root} fs={fs} cur={cur} isOpen={isOpen} toggle={toggle} />
               </ul>
             </Card>
           ) : null}
           <p className="flex flex-wrap gap-x-3 gap-y-1 px-1 text-xs text-muted-foreground">
             <span className="inline-flex items-center gap-1.5">
-              <StatusDot level="ok" /> tercakup sanoid
+              <StatusDot level="ok" /> {tr('tercakup sanoid', 'covered by sanoid')}
             </span>
             <span className="inline-flex items-center gap-1.5">
-              <StatusDot level="off" /> tidak dijadwalkan / dikecualikan
+              <StatusDot level="off" /> {tr('tidak dijadwalkan / dikecualikan', 'not scheduled / exempt')}
             </span>
             <span className="inline-flex items-center gap-1.5">
-              <StatusDot level="warn" /> bermasalah
+              <StatusDot level="warn" /> {tr('bermasalah', 'has problems')}
             </span>
           </p>
         </div>
 
         {/* ---------- rincian (HP: hanya saat dataset dipilih) ---------- */}
         <div className={cn('grid min-w-0 gap-2', !selValid && 'hidden lg:grid')}>
-          <nav aria-label="Jejak dataset" className="flex min-w-0 flex-wrap items-center gap-1 text-sm">
+          <nav aria-label={tr('Jejak dataset', 'Dataset path')} className="flex min-w-0 flex-wrap items-center gap-1 text-sm">
             <a href="#dataset" className="inline-flex items-center gap-1 rounded-md py-1 pr-1 text-muted-foreground hover:text-foreground lg:hidden">
               <ArrowLeft className="size-4" aria-hidden />
-              <span className="sr-only">Kembali ke pohon</span>
+              <span className="sr-only">{tr('Kembali ke pohon', 'Back to tree')}</span>
             </a>
             {cur
               .split('/')
@@ -247,7 +248,7 @@ export function SecDatasets() {
           </nav>
           {!cur ? (
             <Card className="p-4 md:p-5">
-              <Note>Pilih dataset di pohon untuk melihat rincian dan snapshot-nya.</Note>
+              <Note>{tr('Pilih dataset di pohon untuk melihat rincian dan snapshot-nya.', 'Pick a dataset in the tree to see its details and snapshots.')}</Note>
             </Card>
           ) : (
             <>
@@ -256,12 +257,12 @@ export function SecDatasets() {
                 {curDs ? (
                   <p className="mt-0.5 text-sm text-muted-foreground">
                     {bytes(curDs.used_bytes)} · {curDs.snapshot_count} snapshot
-                    {curDs.last_snapshot ? ` · terakhir ${relTime(curDs.last_snapshot)}` : ''}
+                    {curDs.last_snapshot ? tr(` · terakhir ${relTime(curDs.last_snapshot)}`, ` · last ${relTime(curDs.last_snapshot)}`) : ''}
                   </p>
                 ) : null}
                 {kids.length ? (
                   <div className="mt-3 flex flex-wrap gap-1.5">
-                    <span className="mr-1 text-sm text-muted-foreground">Anak ({kids.length}):</span>
+                    <span className="mr-1 text-sm text-muted-foreground">{tr('Anak', 'Children')} ({kids.length}):</span>
                     {kids.map((k) => (
                       <a key={k.name} href={'#dataset/' + k.name} className="rounded-md border px-2 py-0.5 font-mono text-xs hover:bg-accent">
                         {k.name.slice(cur.length + 1)}
@@ -350,15 +351,15 @@ function TreeRow({ n, fs, cur, isOpen, toggle }: { n: Node; fs: Finding[]; cur: 
 type Run = ReturnType<typeof useAdmin>['act']
 
 function Detail({ det, cur, run }: { det: DatasetDetail | null; cur: string; run: Run }) {
-  if (!det || det.name !== cur) return <p className="mt-3 text-sm text-muted-foreground">Memuat…</p>
-  if (det.error) return <p className="mt-3 text-sm text-crit">Gagal memuat: {det.error}</p>
+  if (!det || det.name !== cur) return <p className="mt-3 text-sm text-muted-foreground">{tr('Memuat…', 'Loading…')}</p>
+  if (det.error) return <p className="mt-3 text-sm text-crit">{tr('Gagal memuat', 'Failed to load')}: {det.error}</p>
   const snaps = det.snapshots || []
   return (
     <div className="mt-4 grid gap-5">
       {(det.errors || []).map((e) => (
         <Note key={e}>{e}</Note>
       ))}
-      <InlineFold label={`Properti (${(det.props || []).length})`}>
+      <InlineFold label={tr(`Properti (${(det.props || []).length})`, `Properties (${(det.props || []).length})`)}>
         <dl className="grid grid-cols-[minmax(0,7rem)_1fr] gap-x-3 gap-y-1.5 text-sm sm:grid-cols-[minmax(0,9rem)_1fr] sm:gap-x-4">
           {(det.props || []).map((p) => (
             <div key={p.name} className="contents">
@@ -366,7 +367,7 @@ function Detail({ det, cur, run }: { det: DatasetDetail | null; cur: string; run
               <dd className="min-w-0 break-words">
                 {p.value}
                 {p.source && p.source !== 'local' ? (
-                  <span className="text-muted-foreground"> · {p.source.replace('inherited from', 'warisan')}</span>
+                  <span className="text-muted-foreground"> · {p.source.replace('inherited from', tr('warisan', 'inherited'))}</span>
                 ) : null}
               </dd>
             </div>
@@ -375,9 +376,9 @@ function Detail({ det, cur, run }: { det: DatasetDetail | null; cur: string; run
       </InlineFold>
 
       <div>
-        <h3 className="mb-2 text-sm font-semibold">Snapshot ({snaps.length})</h3>
+        <h3 className="mb-2 text-sm font-semibold">{tr('Snapshot', 'Snapshots')} ({snaps.length})</h3>
         {!snaps.length ? (
-          <Note>Belum ada snapshot.</Note>
+          <Note>{tr('Belum ada snapshot.', 'No snapshots yet.')}</Note>
         ) : (
           <ul className="divide-y rounded-lg border">
             {snaps.slice(0, SNAP_MAX).map((sn) => {
@@ -400,7 +401,7 @@ function Detail({ det, cur, run }: { det: DatasetDetail | null; cur: string; run
                     <ActBtn
                       root
                       danger
-                      label="Hapus"
+                      label={tr('Hapus', 'Delete')}
                       k={k}
                       onClick={() =>
                         run(
@@ -408,14 +409,14 @@ function Detail({ det, cur, run }: { det: DatasetDetail | null; cur: string; run
                           'api/v1/snapshots/destroy',
                           { snapshot: sn.name },
                           {
-                            title: 'Hapus snapshot?',
+                            title: tr('Hapus snapshot?', 'Delete snapshot?'),
                             text:
-                              `${sn.name} dihapus, membebaskan sekitar ${bytes(sn.used_bytes)}. Titik pulih ini hilang dan tidak ada undo. ` +
+                              tr(`${sn.name} dihapus, membebaskan sekitar ${bytes(sn.used_bytes)}. Titik pulih ini hilang dan tidak ada undo. `, `${sn.name} is deleted, freeing about ${bytes(sn.used_bytes)}. This restore point is gone and there is no undo. `) +
                               (sanoid
-                                ? 'Ini buatan sanoid — sanoid membuat yang baru sesuai jadwal, tapi yang ini tidak kembali.'
-                                : 'Snapshot yang bukan buatan sanoid TIDAK dipangkas otomatis; menghapusnya memang harus manual.'),
+                                ? tr('Ini buatan sanoid — sanoid membuat yang baru sesuai jadwal, tapi yang ini tidak kembali.', "This one was made by sanoid — sanoid makes new ones on schedule, but this one won't come back.")
+                                : tr('Snapshot yang bukan buatan sanoid TIDAK dipangkas otomatis; menghapusnya memang harus manual.', 'Snapshots not made by sanoid are NOT pruned automatically; deleting them is manual by design.')),
                             typeName: label,
-                            okLabel: 'Hapus snapshot',
+                            okLabel: tr('Hapus snapshot', 'Delete snapshot'),
                             danger: true,
                           },
                         )
@@ -428,7 +429,7 @@ function Detail({ det, cur, run }: { det: DatasetDetail | null; cur: string; run
           </ul>
         )}
         {snaps.length > SNAP_MAX ? (
-          <p className="mt-2 text-sm text-muted-foreground">+ {snaps.length - SNAP_MAX} snapshot lebih lama tidak ditampilkan.</p>
+          <p className="mt-2 text-sm text-muted-foreground">+ {snaps.length - SNAP_MAX} {tr('snapshot lebih lama tidak ditampilkan.', 'older snapshots not shown.')}</p>
         ) : null}
       </div>
     </div>
@@ -464,28 +465,28 @@ function SnapForm({ ds, run }: FormProps) {
   const [rec, setRec] = useState(false)
   return (
     <FormCard
-      title="Buat snapshot"
+      title={tr('Buat snapshot', 'Create snapshot')}
       onSubmit={async () => {
         const ok = await run(
           'snap-form',
           'api/v1/snapshots',
           { dataset: ds, tag: tag.trim(), recursive: rec },
           {
-            title: `Buat snapshot ${ds}?`,
+            title: tr(`Buat snapshot ${ds}?`, `Create snapshot of ${ds}?`),
             text:
-              `Membuat snapshot ${ds}${rec ? ' beserta semua anaknya' : ''}. Awalnya tidak memakan ruang; ruangnya tumbuh seiring data berubah. ` +
-              'Snapshot manual TIDAK dipangkas sanoid — hapus sendiri kalau sudah tidak perlu.',
-            okLabel: 'Buat snapshot',
+              tr(`Membuat snapshot ${ds}${rec ? ' beserta semua anaknya' : ''}. Awalnya tidak memakan ruang; ruangnya tumbuh seiring data berubah. `, `Snapshots ${ds}${rec ? ' and all its children' : ''}. It takes no space at first; it grows as data changes. `) +
+              tr('Snapshot manual TIDAK dipangkas sanoid — hapus sendiri kalau sudah tidak perlu.', 'Manual snapshots are NOT pruned by sanoid — delete them yourself when no longer needed.'),
+            okLabel: tr('Buat snapshot', 'Create snapshot'),
           },
         )
         if (ok) setTag('')
       }}
     >
-      <Field label="Tag (opsional)" htmlFor="snap-tag" help="Contoh: sebelum-upgrade">
+      <Field label={tr('Tag (opsional)', 'Tag (optional)')} htmlFor="snap-tag" help={tr('Contoh: sebelum-upgrade', 'Example: before-upgrade')}>
         <Input id="snap-tag" maxLength={32} autoCapitalize="off" spellCheck={false} value={tag} onChange={(e) => setTag(e.target.value)} />
       </Field>
-      <Check label="Ikut semua anak dataset (-r)" checked={rec} onChange={(e) => setRec(e.target.checked)} />
-      <SubmitBtn label="Buat snapshot" k="snap-form" />
+      <Check label={tr('Ikut semua anak dataset (-r)', 'Include all child datasets (-r)')} checked={rec} onChange={(e) => setRec(e.target.checked)} />
+      <SubmitBtn label={tr('Buat snapshot', 'Create snapshot')} k="snap-form" />
     </FormCard>
   )
 }
@@ -504,7 +505,7 @@ function PropForm({ ds, det, run }: FormProps & { det: DatasetDetail | null }) {
   const choices = [...(sp.inherit ? ['inherit'] : []), ...sp.values]
   return (
     <FormCard
-      title="Ubah properti"
+      title={tr('Ubah properti', 'Change property')}
       onSubmit={() => {
         const v = value.trim()
         void run(
@@ -512,17 +513,17 @@ function PropForm({ ds, det, run }: FormProps & { det: DatasetDetail | null }) {
           'api/v1/datasets/props',
           { dataset: ds, prop: sp.name, value: v },
           {
-            title: `Ubah ${sp.name}?`,
+            title: tr(`Ubah ${sp.name}?`, `Change ${sp.name}?`),
             text:
               `${ds}: ${sp.name} = ${v}. ${sp.help}.` +
-              (sp.name.includes('quota') && v !== 'none' ? ' Kalau batasnya di bawah pemakaian sekarang, tulisan baru akan GAGAL.' : '') +
-              (sp.name === 'readonly' && v === 'on' ? ' Container yang menulis ke dataset ini akan mulai error.' : ''),
-            okLabel: 'Terapkan properti',
+              (sp.name.includes('quota') && v !== 'none' ? tr(' Kalau batasnya di bawah pemakaian sekarang, tulisan baru akan GAGAL.', ' If the limit is below current usage, new writes will FAIL.') : '') +
+              (sp.name === 'readonly' && v === 'on' ? tr(' Container yang menulis ke dataset ini akan mulai error.', ' Containers writing to this dataset will start failing.') : ''),
+            okLabel: tr('Terapkan properti', 'Apply property'),
           },
         )
       }}
     >
-      <Field label="Properti" htmlFor="prop-name">
+      <Field label={tr('Properti', 'Property')} htmlFor="prop-name">
         <Select id="prop-name" value={sp.name} onChange={(e) => setProp(e.target.value)}>
           {specs.map((s) => (
             <option key={s.name} value={s.name}>
@@ -532,11 +533,11 @@ function PropForm({ ds, det, run }: FormProps & { det: DatasetDetail | null }) {
         </Select>
       </Field>
       {sp.size ? (
-        <Field label="Ukuran" htmlFor="prop-size" help={`Contoh 50G, atau none. ${sp.help}`}>
+        <Field label={tr('Ukuran', 'Size')} htmlFor="prop-size" help={tr(`Contoh 50G, atau none. ${sp.help}`, `Example 50G, or none. ${sp.help}`)}>
           <Input id="prop-size" autoCapitalize="off" spellCheck={false} value={value} onChange={(e) => setVal(e.target.value)} />
         </Field>
       ) : (
-        <Field label="Nilai" htmlFor="prop-choice" help={sp.help}>
+        <Field label={tr('Nilai', 'Value')} htmlFor="prop-choice" help={sp.help}>
           <Select id="prop-choice" value={value} onChange={(e) => setVal(e.target.value)}>
             {choices.map((v) => (
               <option key={v} value={v}>
@@ -546,7 +547,7 @@ function PropForm({ ds, det, run }: FormProps & { det: DatasetDetail | null }) {
           </Select>
         </Field>
       )}
-      <SubmitBtn label="Terapkan properti" k="prop-form" />
+      <SubmitBtn label={tr('Terapkan properti', 'Apply property')} k="prop-form" />
     </FormCard>
   )
 }
@@ -557,16 +558,16 @@ function ChildForm({ ds, det, run }: FormProps & { det: DatasetDetail | null }) 
   // Aturan nama ZFS yang aman; server tetap memeriksa ulang.
   const checkName = (v: string) =>
     !v.trim()
-      ? 'Isi nama dataset, misalnya media.'
+      ? tr('Isi nama dataset, misalnya media.', 'Enter a dataset name, e.g. media.')
       : !/^[A-Za-z0-9][A-Za-z0-9_.:-]*$/.test(v.trim())
-        ? 'Pakai huruf, angka, titik, titik dua, garis bawah, atau tanda minus — tanpa spasi atau garis miring.'
+        ? tr('Pakai huruf, angka, titik, titik dua, garis bawah, atau tanda minus — tanpa spasi atau garis miring.', 'Use letters, digits, dots, colons, underscores or hyphens — no spaces or slashes.')
         : ''
   const [comp, setComp] = useState('')
   const [quota, setQuota] = useState('')
   const compValues = (det?.specs || []).find((x) => x.name === 'compression')?.values || []
   return (
     <FormCard
-      title="Buat dataset anak"
+      title={tr('Buat dataset anak', 'Create child dataset')}
       onSubmit={async () => {
         const e = checkName(name)
         if (e) {
@@ -582,16 +583,16 @@ function ChildForm({ ds, det, run }: FormProps & { det: DatasetDetail | null }) 
           'api/v1/datasets',
           { parent: ds, name: name.trim(), props },
           {
-            title: 'Buat dataset?',
+            title: tr('Buat dataset?', 'Create dataset?'),
             text:
-              `Membuat ${ds}/${name.trim()}` +
+              tr(`Membuat ${ds}/${name.trim()}`, `Creates ${ds}/${name.trim()}`) +
               (Object.keys(props).length
                 ? ` (${Object.entries(props)
                     .map(([k, v]) => k + '=' + v)
                     .join(', ')})`
                 : '') +
-              '. Dataset baru TIDAK otomatis masuk kebijakan snapshot — lihat bagian Sanoid sesudahnya.',
-            okLabel: 'Buat dataset',
+              tr('. Dataset baru TIDAK otomatis masuk kebijakan snapshot — lihat bagian Sanoid sesudahnya.', '. New datasets are NOT automatically in a snapshot policy — see the Sanoid section afterwards.'),
+            okLabel: tr('Buat dataset', 'Create dataset'),
           },
         )
         if (ok) {
@@ -600,7 +601,7 @@ function ChildForm({ ds, det, run }: FormProps & { det: DatasetDetail | null }) 
         }
       }}
     >
-      <Field label="Nama" htmlFor="child-name" help={`Dibuat sebagai ${ds}/nama`}>
+      <Field label={tr('Nama', 'Name')} htmlFor="child-name" help={tr(`Dibuat sebagai ${ds}/nama`, `Created as ${ds}/name`)}>
         <Input
           id="child-name"
           maxLength={64}
@@ -623,7 +624,7 @@ function ChildForm({ ds, det, run }: FormProps & { det: DatasetDetail | null }) 
       </Field>
       <Field label="Compression" htmlFor="child-comp">
         <Select id="child-comp" value={comp} onChange={(e) => setComp(e.target.value)}>
-          <option value="">Warisi induk</option>
+          <option value="">{tr('Warisi induk', 'Inherit from parent')}</option>
           {compValues.map((v) => (
             <option key={v} value={v}>
               {v}
@@ -631,10 +632,10 @@ function ChildForm({ ds, det, run }: FormProps & { det: DatasetDetail | null }) 
           ))}
         </Select>
       </Field>
-      <Field label="Quota (opsional)" htmlFor="child-quota" help="Contoh: 50G">
+      <Field label={tr('Quota (opsional)', 'Quota (optional)')} htmlFor="child-quota" help={tr('Contoh: 50G', 'Example: 50G')}>
         <Input id="child-quota" autoCapitalize="off" spellCheck={false} value={quota} onChange={(e) => setQuota(e.target.value)} />
       </Field>
-      <SubmitBtn label="Buat dataset" k="child-form" />
+      <SubmitBtn label={tr('Buat dataset', 'Create dataset')} k="child-form" />
     </FormCard>
   )
 }
@@ -657,25 +658,30 @@ function DestroyForm({ d, kids, run }: { d?: Dataset; kids: number; run: Run }) 
   const k = 'dataset.destroy ' + d.name
   const explicit = d.snap_policy?.section === d.name
   return (
-    <Fold title={<span className="text-crit">Hapus dataset</span>}>
+    <Fold title={<span className="text-crit">{tr('Hapus dataset', 'Delete dataset')}</span>}>
       <div className="grid gap-3 p-4 md:p-5">
         {root ? (
-          <Note>Ini akar pool — tidak bisa dihapus dari dashboard.</Note>
+          <Note>{tr('Ini akar pool — tidak bisa dihapus dari dashboard.', 'This is the pool root — it cannot be deleted from the dashboard.')}</Note>
         ) : kids ? (
           <Note>
-            Dataset ini punya {kids} dataset anak. Hapus anak-anaknya dulu satu per satu, supaya tidak ada cabang yang ikut terhapus tanpa disadari.
+            {tr(
+              `Dataset ini punya ${kids} dataset anak. Hapus anak-anaknya dulu satu per satu, supaya tidak ada cabang yang ikut terhapus tanpa disadari.`,
+              `This dataset has ${kids} child datasets. Delete the children one by one first, so no branch is deleted by accident.`,
+            )}
           </Note>
         ) : (
           <>
             <Note>
-              Menghapus {d.name} beserta {d.snapshot_count} snapshot-nya ({bytes(d.used_bytes)}). Ditolak kalau masih dipakai container. Tidak ada
-              undo.
+              {tr(
+                `Menghapus ${d.name} beserta ${d.snapshot_count} snapshot-nya (${bytes(d.used_bytes)}). Ditolak kalau masih dipakai container. Tidak ada undo.`,
+                `Deletes ${d.name} with its ${d.snapshot_count} snapshots (${bytes(d.used_bytes)}). Refused while a container still uses it. No undo.`,
+              )}
             </Note>
             <BtnRow>
               <ActBtn
                 root
                 danger
-                label="Hapus dataset"
+                label={tr('Hapus dataset', 'Delete dataset')}
                 k={k}
                 onClick={async () => {
                   const ok = await run(
@@ -683,13 +689,13 @@ function DestroyForm({ d, kids, run }: { d?: Dataset; kids: number; run: Run }) 
                     'api/v1/datasets/destroy',
                     { dataset: d.name },
                     {
-                      title: `Hapus dataset ${d.name}?`,
+                      title: tr(`Hapus dataset ${d.name}?`, `Delete dataset ${d.name}?`),
                       text:
-                        `Seluruh isi ${d.name} (${bytes(d.used_bytes)}) dan ${d.snapshot_count} snapshot-nya dihapus permanen — snapshot ikut hilang, jadi tidak ada titik pulih di mesin ini. ` +
-                        'Backup di luar mesin (kalau dataset ini ikut) tidak tersentuh.' +
-                        (explicit ? ` Setelah ini hapus juga bagian [${d.name}] di sanoid.conf.` : ''),
+                        tr(`Seluruh isi ${d.name} (${bytes(d.used_bytes)}) dan ${d.snapshot_count} snapshot-nya dihapus permanen — snapshot ikut hilang, jadi tidak ada titik pulih di mesin ini. `, `All of ${d.name} (${bytes(d.used_bytes)}) and its ${d.snapshot_count} snapshots are permanently deleted — snapshots go too, so there is no restore point on this machine. `) +
+                        tr('Backup di luar mesin (kalau dataset ini ikut) tidak tersentuh.', 'Off-site backups (if this dataset is included) are not touched.') +
+                        (explicit ? tr(` Setelah ini hapus juga bagian [${d.name}] di sanoid.conf.`, ` Afterwards also remove the [${d.name}] section from sanoid.conf.`) : ''),
                       typeName: d.name,
-                      okLabel: 'Hapus dataset',
+                      okLabel: tr('Hapus dataset', 'Delete dataset'),
                       danger: true,
                     },
                   )

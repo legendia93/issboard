@@ -3,6 +3,7 @@ import { useState } from 'react'
 import { Card } from '@/components/ui/card'
 import { cn } from '@/lib/format'
 import { InlineFold } from './ui'
+import { tr } from '@/lib/i18n'
 
 /* Panduan di dalam bagian kelola — "harus diisi di mana, dengan apa".
    Selalu bisa dilipat (<details>): terbuka hanya bila pemanggil memintanya,
@@ -36,7 +37,7 @@ export function Step({ n, title, done, children }: { n: number; title: React.Rea
           'flex size-7 items-center justify-center rounded-full border text-xs font-semibold tabular-nums',
           done === true && 'border-transparent bg-primary text-primary-foreground',
         )}
-        aria-label={done === true ? `langkah ${n}, sudah` : done === false ? `langkah ${n}, belum` : `langkah ${n}`}
+        aria-label={done === true ? tr(`langkah ${n}, sudah`, `step ${n}, done`) : done === false ? tr(`langkah ${n}, belum`, `step ${n}, not yet`) : tr(`langkah ${n}`, `step ${n}`)}
       >
         {done === true ? <Check className="size-3.5" aria-hidden /> : n}
       </span>
@@ -68,8 +69,8 @@ export function Code({ children, label }: { children: string; label?: string }) 
       <button
         type="button"
         onClick={copy}
-        title={ok ? 'Tersalin' : 'Salin'}
-        aria-label={ok ? 'Tersalin' : 'Salin'}
+        title={ok ? tr('Tersalin', 'Copied') : tr('Salin', 'Copy')}
+        aria-label={ok ? tr('Tersalin', 'Copied') : tr('Salin', 'Copy')}
         className={cn('absolute right-1.5 flex size-7 items-center justify-center rounded-md text-muted-foreground hover:bg-accent hover:text-foreground', label ? 'top-9' : 'top-1.5')}
       >
         {ok ? <Check className="size-3.5" aria-hidden /> : <Copy className="size-3.5" aria-hidden />}

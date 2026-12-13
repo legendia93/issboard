@@ -4,6 +4,7 @@ import { Badge } from '@/components/ui/badge'
 import { Card } from '@/components/ui/card'
 import { getJSON, usePoll } from '@/lib/api'
 import { cn } from '@/lib/format'
+import { tr } from '@/lib/i18n'
 
 /* Bagian bersama halaman "lewat tombol": kartu langkah bernomor dan log job
    yang berjalan di helper (systemd-run, log dari journal). */
@@ -23,7 +24,7 @@ export function StepCard({ n, title, hint, done, children }: { n: number; title:
             'flex size-7 shrink-0 items-center justify-center rounded-full border text-xs font-semibold tabular-nums',
             done && 'border-transparent bg-primary text-primary-foreground',
           )}
-          aria-label={done ? `langkah ${n}, sudah` : `langkah ${n}`}
+          aria-label={done ? tr(`langkah ${n}, sudah`, `step ${n}, done`) : tr(`langkah ${n}`, `step ${n}`)}
         >
           {done ? <Check className="size-3.5" aria-hidden /> : n}
         </span>
@@ -62,13 +63,13 @@ export function JobLog({ job, title }: { job: Job; title: string }) {
     const el = ref.current
     if (el) el.scrollTop = el.scrollHeight
   }, [job.log])
-  const label = { running: 'sedang berjalan', ok: 'selesai', failed: 'gagal', none: '' }[job.state]
+  const label = { running: tr('sedang berjalan', 'running'), ok: tr('selesai', 'finished'), failed: tr('gagal', 'failed'), none: '' }[job.state]
   return (
     <div className="grid gap-2">
       <p className="flex items-center gap-2 text-sm font-medium">
         {job.state === 'running' ? <Loader2 className="size-4 animate-spin" aria-hidden /> : null}
         {title} {label}
-        {job.state === 'failed' ? <Badge variant="crit">baca baris terakhir</Badge> : null}
+        {job.state === 'failed' ? <Badge variant="crit">{tr('baca baris terakhir', 'read the last lines')}</Badge> : null}
       </p>
       {job.log ? (
         <pre ref={ref} className="max-h-72 overflow-auto rounded-md border bg-muted/60 px-3 py-2.5 font-mono text-xs leading-relaxed text-foreground">

@@ -1,5 +1,6 @@
 import { clsx, type ClassValue } from 'clsx'
 import { twMerge } from 'tailwind-merge'
+import { tr } from '@/lib/i18n'
 
 export function cn(...inputs: ClassValue[]) {
   return twMerge(clsx(inputs))
@@ -30,11 +31,11 @@ export function relTime(iso?: string): string {
   if (!t) return '—'
   // Jam perangkat bisa sedikit lebih cepat dari server: jangan tulis "-1 dtk lalu".
   const s = Math.max(0, Math.round((Date.now() - t) / 1000))
-  if (s < 5) return 'baru saja'
-  if (s < 60) return `${s} dtk lalu`
-  if (s < 3600) return `${Math.round(s / 60)} mnt lalu`
-  if (s < 86400) return `${Math.round(s / 3600)} jam lalu`
-  return `${Math.round(s / 86400)} hari lalu`
+  if (s < 5) return tr('baru saja', 'just now')
+  if (s < 60) return tr(`${s} dtk lalu`, `${s}s ago`)
+  if (s < 3600) return tr(`${Math.round(s / 60)} mnt lalu`, `${Math.round(s / 60)} min ago`)
+  if (s < 86400) return tr(`${Math.round(s / 3600)} jam lalu`, `${Math.round(s / 3600)} h ago`)
+  return tr(`${Math.round(s / 86400)} hari lalu`, `${Math.round(s / 86400)} days ago`)
 }
 
 // Waktu ke depan ("dalam 5 mnt") — jadwal timer. Waktu lampau jatuh ke relTime.
@@ -43,22 +44,22 @@ export function relWhen(iso?: string): string {
   if (!t) return '—'
   const s = Math.round((t - Date.now()) / 1000)
   if (s <= 0) return relTime(iso)
-  if (s < 60) return `dalam ${s} dtk`
-  if (s < 3600) return `dalam ${Math.round(s / 60)} mnt`
-  if (s < 86400) return `dalam ${Math.round(s / 3600)} jam`
-  return `dalam ${Math.round(s / 86400)} hari`
+  if (s < 60) return tr(`dalam ${s} dtk`, `in ${s}s`)
+  if (s < 3600) return tr(`dalam ${Math.round(s / 60)} mnt`, `in ${Math.round(s / 60)} min`)
+  if (s < 86400) return tr(`dalam ${Math.round(s / 3600)} jam`, `in ${Math.round(s / 3600)} h`)
+  return tr(`dalam ${Math.round(s / 86400)} hari`, `in ${Math.round(s / 86400)} days`)
 }
 
 // zpool status sudah menulis "scrub repaired ..." di baris scan:, jadi label
 // "Scrub:" di kartu akan menghasilkan "Scrub: scrub repaired ...".
 export function scrubText(line?: string): string {
-  if (!line || line === 'none requested') return 'belum pernah'
+  if (!line || line === 'none requested') return tr('belum pernah', 'never')
   return line.replace(/^scrub\s+/, '')
 }
 
 export function poolShape(p: { mirrored: boolean; devices?: string[] }): string {
-  if (p.mirrored) return 'redundan (mirror/raidz)'
-  return p.devices && p.devices.length > 1 ? 'STRIPE — tanpa redundansi' : 'disk tunggal'
+  if (p.mirrored) return tr('redundan (mirror/raidz)', 'redundant (mirror/raidz)')
+  return p.devices && p.devices.length > 1 ? tr('STRIPE — tanpa redundansi', 'STRIPE — no redundancy') : tr('disk tunggal', 'single disk')
 }
 
 /* Pastel = IDENTITAS data ("pool yang mana"), bukan status. Dipetakan dari

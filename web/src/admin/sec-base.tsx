@@ -8,6 +8,7 @@ import { bytes } from '@/lib/format'
 import { useAdmin } from './ctx'
 import { JobLog, useJob } from './steps'
 import { ActBtn, BtnRow, KV, Note, SectionHead, SubmitBtn } from './ui'
+import { tr } from '@/lib/i18n'
 
 interface SwapDev {
   name: string
@@ -54,7 +55,7 @@ function useBase() {
 
 function Head({ err, st }: { err: string; st: BaseState | null }) {
   if (err) return <Alert tone="warn">Keadaan sistem gagal dimuat: {err}</Alert>
-  if (!st) return <Note>Memuat…</Note>
+  if (!st) return <Note>{tr('Memuat…', 'Loading…')}</Note>
   return (
     <>
       {st.errors?.map((e) => (
@@ -69,12 +70,12 @@ function Head({ err, st }: { err: string; st: BaseState | null }) {
 function BaseJob({ job }: { job: ReturnType<typeof useJob>['job'] }) {
   return job && job.state !== 'none' ? (
     <Card className="p-4 md:p-5">
-      <JobLog job={job} title="Pekerjaan terakhir" />
+      <JobLog job={job} title={tr('Pekerjaan terakhir', 'Last job')} />
     </Card>
   ) : null
 }
 
-const kindLabel = { zram: 'zram', file: 'berkas', partition: 'partisi' }
+const kindLabel = { zram: 'zram', file: tr('berkas', 'file'), partition: tr('partisi', 'partition') }
 const SIZES = [1, 2, 4, 8, 16]
 
 /* ---------- Swap ---------- */
@@ -92,13 +93,13 @@ export function SecSwap() {
   const def = st ? String(st.mem_total >= 8 << 30 ? 4 : 2) : '2'
   return (
     <>
-      <SectionHead title="Swap">Cadangan memori saat RAM penuh, supaya aplikasi tidak langsung dimatikan.</SectionHead>
+      <SectionHead title="Swap">{tr('Cadangan memori saat RAM penuh, supaya aplikasi tidak langsung dimatikan.', 'Backup memory when RAM is full, so applications are not killed right away.')}</SectionHead>
       <div className="grid gap-4">
         <Head err={err} st={st} />
         {st ? (
           <>
             <Card className="grid gap-3 p-4 md:p-5">
-              <h2 className="text-base font-semibold tracking-tight">Sekarang</h2>
+              <h2 className="text-base font-semibold tracking-tight">{tr('Sekarang', 'Now')}</h2>
               <KV
                 rows={[
                   ['RAM', bytes(st.mem_total)],
@@ -108,12 +109,12 @@ export function SecSwap() {
                       <span className="grid gap-1">
                         {st.swaps.map((d) => (
                           <span key={d.name}>
-                            <span className="font-mono text-xs">{d.name}</span> · {kindLabel[d.kind] ?? d.kind} · {bytes(d.size)}, terpakai {bytes(d.used)}
+                            <span className="font-mono text-xs">{d.name}</span> · {kindLabel[d.kind] ?? d.kind} · {bytes(d.size)}, {tr('terpakai', 'used')} {bytes(d.used)}
                           </span>
                         ))}
                       </span>
                     ) : (
-                      'tidak ada'
+                      tr('tidak ada', 'none')
                     ),
                   ],
                 ]}
@@ -123,62 +124,62 @@ export function SecSwap() {
             <Card className="grid gap-3 p-4 md:p-5">
               <div className="flex flex-wrap items-center gap-2">
                 <h2 className="text-base font-semibold tracking-tight">zram</h2>
-                <Badge variant="secondary">dianjurkan</Badge>
-                {st.zram_ours ? <Badge variant="outline">nyala</Badge> : null}
+                <Badge variant="secondary">{tr('dianjurkan', 'recommended')}</Badge>
+                {st.zram_ours ? <Badge variant="outline">{tr('nyala', 'on')}</Badge> : null}
               </div>
-              <Note>Swap terkompresi di RAM: setengah RAM, paling besar 4 GiB. Aman untuk root di ZFS.</Note>
+              <Note>{tr('Swap terkompresi di RAM: setengah RAM, paling besar 4 GiB. Aman untuk root di ZFS.', 'Compressed swap in RAM: half of RAM, at most 4 GiB. Safe with root on ZFS.')}</Note>
               {st.zram_foreign ? (
-                <Note>/etc/systemd/zram-generator.conf sudah ada dan bukan buatan issboard — tidak diubah dari sini.</Note>
+                <Note>{tr('/etc/systemd/zram-generator.conf sudah ada dan bukan buatan issboard — tidak diubah dari sini.', '/etc/systemd/zram-generator.conf already exists and was not made by issboard — it is not changed from here.')}</Note>
               ) : (
                 <BtnRow>
                   {st.zram_ours ? (
                     <ActBtn
                       root
                       danger
-                      label="Matikan zram"
+                      label={tr('Matikan zram', 'Turn off zram')}
                       k="swap.zram"
                       onClick={() =>
                         run('swap.zram', 'zram', 'off', {
-                          title: 'Matikan zram?',
-                          text: 'Isi zram dipindah ke RAM dulu. Kalau tidak muat, zram tetap nyala dan tidak ada yang berubah.',
-                          okLabel: 'Matikan',
+                          title: tr('Matikan zram?', 'Turn off zram?'),
+                          text: tr('Isi zram dipindah ke RAM dulu. Kalau tidak muat, zram tetap nyala dan tidak ada yang berubah.', 'zram contents move to RAM first. If they do not fit, zram stays on and nothing changes.'),
+                          okLabel: tr('Matikan', 'Turn off'),
                           danger: true,
                         })
                       }
                     />
                   ) : (
-                    <ActBtn root variant="default" label="Nyalakan zram" k="swap.zram" onClick={() => run('swap.zram', 'zram', 'on')} />
+                    <ActBtn root variant="default" label={tr('Nyalakan zram', 'Turn on zram')} k="swap.zram" onClick={() => run('swap.zram', 'zram', 'on')} />
                   )}
                 </BtnRow>
               )}
-              {!st.zram_installed && !st.zram_ours ? <Note>Paket systemd-zram-generator dipasang otomatis.</Note> : null}
+              {!st.zram_installed && !st.zram_ours ? <Note>{tr('Paket systemd-zram-generator dipasang otomatis.', 'The systemd-zram-generator package is installed automatically.')}</Note> : null}
             </Card>
 
             <Card className="grid gap-3 p-4 md:p-5">
               <div className="flex flex-wrap items-center gap-2">
                 <h2 className="text-base font-semibold tracking-tight">Swapfile</h2>
                 <span className="font-mono text-xs text-muted-foreground">/swapfile</span>
-                {st.swapfile ? <Badge variant="outline">ada{st.swapfile_size ? ` · ${bytes(st.swapfile_size)}` : ''}</Badge> : null}
+                {st.swapfile ? <Badge variant="outline">{tr('ada', 'present')}{st.swapfile_size ? ` · ${bytes(st.swapfile_size)}` : ''}</Badge> : null}
               </div>
               {st.swapfile ? (
                 <BtnRow>
                   <ActBtn
                     root
                     danger
-                    label="Hapus swapfile"
+                    label={tr('Hapus swapfile', 'Delete swapfile')}
                     k="swap.file"
                     onClick={() =>
                       run('swap.file', 'file', 'off', {
-                        title: 'Hapus /swapfile?',
-                        text: 'Swap dimatikan, baris di /etc/fstab dibuang, lalu berkasnya dihapus.',
-                        okLabel: 'Hapus',
+                        title: tr('Hapus /swapfile?', 'Delete /swapfile?'),
+                        text: tr('Swap dimatikan, baris di /etc/fstab dibuang, lalu berkasnya dihapus.', 'Swap is turned off, its /etc/fstab line removed, then the file deleted.'),
+                        okLabel: tr('Hapus', 'Delete'),
                         danger: true,
                       })
                     }
                   />
                 </BtnRow>
               ) : st.swapfile_why ? (
-                <Note>Tidak tersedia: {st.swapfile_why}.</Note>
+                <Note>{tr('Tidak tersedia', 'Not available')}: {st.swapfile_why}.</Note>
               ) : (
                 <form
                   className="grid max-w-md gap-3"
@@ -187,7 +188,7 @@ export function SecSwap() {
                     void run('swap.file', 'file', gib || def)
                   }}
                 >
-                  <Field label="Ukuran" htmlFor="swap-size">
+                  <Field label={tr('Ukuran', 'Size')} htmlFor="swap-size">
                     <Select id="swap-size" value={gib || def} onChange={(e) => setGib(e.target.value)}>
                       {SIZES.map((n) => (
                         <option key={n} value={n} disabled={(n + 2) * 2 ** 30 > st.root_free}>
@@ -197,9 +198,9 @@ export function SecSwap() {
                     </Select>
                   </Field>
                   <Note>
-                    Di {st.root_fs || '/'} — sisa {bytes(st.root_free)}. Ditambahkan ke /etc/fstab supaya tetap ada setelah reboot.
+                    {tr('Di', 'On')} {st.root_fs || '/'} — {tr('sisa', 'free')} {bytes(st.root_free)}. {tr('Ditambahkan ke /etc/fstab supaya tetap ada setelah reboot.', 'Added to /etc/fstab so it survives a reboot.')}
                   </Note>
-                  <SubmitBtn label="Buat swapfile" k="swap.file" />
+                  <SubmitBtn label={tr('Buat swapfile', 'Create swapfile')} k="swap.file" />
                 </form>
               )}
             </Card>
@@ -227,7 +228,7 @@ export function SecLocale() {
   }
   return (
     <>
-      <SectionHead title="Locale">Locale: bahasa dan format tanggal/angka untuk terminal dan layanan.</SectionHead>
+      <SectionHead title="Locale">{tr('Locale: bahasa dan format tanggal/angka untuk terminal dan layanan.', 'Locale: language and date/number formats for terminals and services.')}</SectionHead>
       <div className="grid gap-4">
         <Head err={err} st={st} />
         {st ? (
@@ -235,9 +236,9 @@ export function SecLocale() {
             <Card className="grid gap-4 p-4 md:p-5">
               <KV
                 rows={[
-                  ['Bawaan', st.lang ? <span className="font-mono text-xs">{st.lang}</span> : 'belum diatur'],
+                  [tr('Bawaan', 'Default'), st.lang ? <span className="font-mono text-xs">{st.lang}</span> : tr('belum diatur', 'not set')],
                   [
-                    'Sudah dibuat',
+                    tr('Sudah dibuat', 'Generated'),
                     st.generated.length ? (
                       <span className="flex flex-wrap gap-1">
                         {st.generated.map((l) => (
@@ -247,15 +248,18 @@ export function SecLocale() {
                         ))}
                       </span>
                     ) : (
-                      'belum ada'
+                      tr('belum ada', 'none yet')
                     ),
                   ],
                 ]}
               />
               {!st.lang || !st.generated.includes(st.lang) ? (
                 <Alert tone="warn">
-                  {st.lang ? `${st.lang} belum dibuat` : 'Locale bawaan belum diatur'} — apt dan SSH bisa menampilkan peringatan "Setting locale failed". Pilih
-                  satu di bawah lalu tekan Jadikan bawaan.
+                  {st.lang ? tr(`${st.lang} belum dibuat`, `${st.lang} is not generated`) : tr('Locale bawaan belum diatur', 'No default locale set')}{' '}
+                  {tr(
+                    '— apt dan SSH bisa menampilkan peringatan "Setting locale failed". Pilih satu di bawah lalu tekan Jadikan bawaan.',
+                    '— apt and SSH may show a "Setting locale failed" warning. Pick one below and press Make default.',
+                  )}
                 </Alert>
               ) : null}
               <form
@@ -275,12 +279,12 @@ export function SecLocale() {
                   </Select>
                 </Field>
                 <BtnRow>
-                  <SubmitBtn label="Jadikan bawaan" k="locale.default" />
-                  <ActBtn root label="Buat saja" k="locale.add" onClick={() => void run('add')} />
+                  <SubmitBtn label={tr('Jadikan bawaan', 'Make default')} k="locale.default" />
+                  <ActBtn root label={tr('Buat saja', 'Generate only')} k="locale.add" onClick={() => void run('add')} />
                 </BtnRow>
                 <Note>
-                  Bawaan berlaku untuk login berikutnya; layanan memakainya setelah reboot.
-                  {!st.locale_gen ? ' Paket locales dipasang otomatis.' : ''}
+                  {tr('Bawaan berlaku untuk login berikutnya; layanan memakainya setelah reboot.', 'The default applies to the next login; services use it after a reboot.')}
+                  {!st.locale_gen ? tr(' Paket locales dipasang otomatis.', ' The locales package is installed automatically.') : ''}
                 </Note>
               </form>
             </Card>

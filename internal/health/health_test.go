@@ -518,3 +518,13 @@ func TestPoolNamaDiskKernel(t *testing.T) {
 		}
 	}
 }
+
+// Tiap temuan membawa teks EN; UI berbahasa Inggris tidak boleh jatuh ke
+// teks Indonesia hanya karena satu aturan lupa diterjemahkan.
+func TestTemuanPunyaTeksEN(t *testing.T) {
+	for _, f := range Evaluate(collector.DemoSnapshot()) {
+		if f.TitleEN == "" || f.DetailEN == "" {
+			t.Errorf("%s: title_en/detail_en kosong", f.Key)
+		}
+	}
+}

@@ -4,6 +4,7 @@ import { StatusDot } from '@/components/StatusDot'
 import { bytes, cn, pct, relTime, scrubText } from '@/lib/format'
 import { fsPct, type Comp, type Dataset, type Filesystem, type Level, type Pool, type SmartReport } from '@/lib/types'
 import { Meter, Spark, Tile } from './parts'
+import { tr } from '@/lib/i18n'
 
 type Worst = Map<string, Level>
 
@@ -12,16 +13,16 @@ type Worst = Map<string, Level>
 const dot = (w: Worst, name: string, fallback: Level | 'off' = 'ok') => <StatusDot level={w.get(name) || fallback} />
 
 function shape(p: Pool): { text: string; loud: boolean } {
-  if (p.mirrored) return { text: 'redundan', loud: false }
-  return p.devices && p.devices.length > 1 ? { text: 'STRIPE', loud: true } : { text: 'disk tunggal', loud: false }
+  if (p.mirrored) return { text: tr('redundan', 'redundant'), loud: false }
+  return p.devices && p.devices.length > 1 ? { text: 'STRIPE', loud: true } : { text: tr('disk tunggal', 'single disk'), loud: false }
 }
 
 // "repaired 0B in 01:28:23 with 0 errors on Sat Nov 14 03:52:06 2026" → "14 Nov · 0 galat"
 function scrubShort(line?: string): string {
   const t = scrubText(line)
   const m = t.match(/with (\d+) errors on\s+\w+\s+(\w+)\s+(\d+)/)
-  if (m) return `scrub ${m[3]} ${m[2]} · ${m[1]} galat`
-  if (/in progress/.test(t)) return 'scrub berjalan'
+  if (m) return `scrub ${m[3]} ${m[2]} · ${m[1]} ${tr('galat', 'errors')}`
+  if (/in progress/.test(t)) return tr('scrub berjalan', 'scrub running')
   return 'scrub ' + t
 }
 
@@ -46,12 +47,12 @@ export function PoolTile({
       bodyClassName="flex flex-col"
       aside={
         <a href="admin.html#pool" className="inline-flex items-center gap-0.5 hover:text-foreground">
-          Kelola <ChevronRight className="size-3.5" aria-hidden />
+          {tr('Kelola', 'Manage')} <ChevronRight className="size-3.5" aria-hidden />
         </a>
       }
     >
       {!pools.length ? (
-        <p className="px-4 py-4 text-sm text-muted-foreground">Tidak ada pool ZFS terbaca di host ini.</p>
+        <p className="px-4 py-4 text-sm text-muted-foreground">{tr('Tidak ada pool ZFS terbaca di host ini.', 'No ZFS pools found on this host.')}</p>
       ) : (
         <ul className="divide-y">
           {pools.map((p) => {
@@ -68,7 +69,7 @@ export function PoolTile({
                       memperbaiki atau cuma bisa memberi tahu. */}
                   <Badge
                     variant={sh.loud ? 'warn' : 'outline'}
-                    title={sh.loud ? 'tanpa redundansi' : undefined}
+                    title={sh.loud ? tr('tanpa redundansi', 'no redundancy') : undefined}
                     className={sh.loud ? undefined : 'max-sm:hidden'}
                   >
                     {sh.text}
@@ -106,8 +107,8 @@ export function PoolTile({
         <span className="font-medium">Dataset</span>
         <span className="min-w-0 truncate text-muted-foreground">
           {ds.length}
-          <span className="max-sm:hidden"> · {withSnap} punya snapshot</span>
-          {dsIssues ? <span className="font-medium text-warn"> · {dsIssues} bermasalah</span> : null}
+          <span className="max-sm:hidden"> · {withSnap} {tr('punya snapshot', 'with snapshots')}</span>
+          {dsIssues ? <span className="font-medium text-warn"> · {dsIssues} {tr('bermasalah', 'with problems')}</span> : null}
         </span>
         <ChevronRight className="ml-auto size-4 shrink-0 text-muted-foreground" aria-hidden />
       </a>
@@ -118,13 +119,19 @@ export function PoolTile({
 export function DiskTile({ smart, worst, hot, className }: { smart?: SmartReport; worst: Worst; hot: Set<string>; className?: string }) {
   const disks = smart?.disks || []
   const note = !disks.length
-    ? 'belum ada cache'
+    ? tr('belum ada cache', 'no cache yet')
     : smart?.stale
-      ? `cache basi · ${relTime(smart.written_at)}`
+      ? `${tr('cache basi', 'stale cache')} · ${relTime(smart.written_at)}`
       : `cache ${relTime(smart?.written_at)}`
   const help = !disks.length
-    ? 'Belum ada data SMART. issboard tidak pernah memanggil smartctl sendiri — datanya ditulis issboard-smart.timer.'
-    : 'smartctl tidak dipanggil saat halaman dibuka, supaya disk yang tidur tetap tidur. Data dibaca dari cache yang ditulis issboard-smart.timer.'
+    ? tr(
+        'Belum ada data SMART. issboard tidak pernah memanggil smartctl sendiri — datanya ditulis issboard-smart.timer.',
+        'No SMART data yet. issboard never calls smartctl itself — the data is written by issboard-smart.timer.',
+      )
+    : tr(
+        'smartctl tidak dipanggil saat halaman dibuka, supaya disk yang tidur tetap tidur. Data dibaca dari cache yang ditulis issboard-smart.timer.',
+        'smartctl is not called when the page opens, so sleeping disks stay asleep. Data is read from the cache written by issboard-smart.timer.',
+      )
   return (
     <Tile
       title="Disk SMART"
@@ -142,11 +149,11 @@ export function DiskTile({ smart, worst, hot, className }: { smart?: SmartReport
           <thead className="sr-only">
             <tr>
               <th>Disk</th>
-              <th>Suhu</th>
+              <th>{tr('Suhu', 'Temperature')}</th>
               <th>Model</th>
-              <th>Umur</th>
-              <th>Sektor</th>
-              <th>Grafik suhu</th>
+              <th>{tr('Umur', 'Age')}</th>
+              <th>{tr('Sektor', 'Sectors')}</th>
+              <th>{tr('Grafik suhu', 'Temperature chart')}</th>
             </tr>
           </thead>
           <tbody className="divide-y">
@@ -166,7 +173,7 @@ export function DiskTile({ smart, worst, hot, className }: { smart?: SmartReport
                   {/* Disk tidur tidak melaporkan suhu: "—", bukan 0 °C yang terbaca dingin. */}
                   <td className="whitespace-nowrap px-2 text-right tabular-nums">
                     {d.standby ? (
-                      <span className="text-muted-foreground">tidur</span>
+                      <span className="text-muted-foreground">{tr('tidur', 'asleep')}</span>
                     ) : (
                       <span className={cn('font-semibold', hot.has(d.device) && (w === 'crit' ? 'text-crit' : 'text-warn'))}>
                         {d.temperature_c ? `${d.temperature_c}°` : '—'}
@@ -174,10 +181,10 @@ export function DiskTile({ smart, worst, hot, className }: { smart?: SmartReport
                     )}
                   </td>
                   <td className="w-full max-w-0 truncate px-2 text-muted-foreground max-md:hidden" title={d.model}>
-                    {d.standby && !d.model ? '' : d.model || 'model tak dikenal'}
+                    {d.standby && !d.model ? '' : d.model || tr('model tak dikenal', 'unknown model')}
                   </td>
                   <td className="whitespace-nowrap px-2 text-right text-muted-foreground tabular-nums max-sm:hidden">
-                    {d.standby && !d.power_on_hours ? '' : `${Math.round(d.power_on_hours / 24)} hr`}
+                    {d.standby && !d.power_on_hours ? '' : `${Math.round(d.power_on_hours / 24)} ${tr('hr', 'd')}`}
                   </td>
                   <td
                     className={cn('whitespace-nowrap px-2 text-right tabular-nums', bad ? 'font-medium text-warn' : 'text-muted-foreground')}
@@ -203,19 +210,19 @@ export function DiskTile({ smart, worst, hot, className }: { smart?: SmartReport
    dipakai tidak disebut lagi. */
 export function SetupTile({ comp, className }: { comp: { zfs: Comp; docker: Comp }; className?: string }) {
   const rows = [
-    comp.zfs === 'missing' ? 'ZFS belum terpasang' : '',
-    comp.docker === 'missing' ? 'Docker belum terpasang' : '',
+    comp.zfs === 'missing' ? tr('ZFS belum terpasang', 'ZFS not installed') : '',
+    comp.docker === 'missing' ? tr('Docker belum terpasang', 'Docker not installed') : '',
   ].filter(Boolean)
   return (
-    <Tile title="Penyiapan" className={className} bodyClassName="grid content-start gap-3 p-4">
-      <p className="text-sm text-muted-foreground">Server ini belum selesai disiapkan. Ini bukan error.</p>
+    <Tile title={tr('Penyiapan', 'Setup')} className={className} bodyClassName="grid content-start gap-3 p-4">
+      <p className="text-sm text-muted-foreground">{tr('Server ini belum selesai disiapkan. Ini bukan error.', 'This server is not fully set up yet. This is not an error.')}</p>
       <ul className="grid gap-1 text-sm">
         {rows.map((r) => (
           <li key={r}>☐ {r}</li>
         ))}
       </ul>
       <a href="admin.html#penyiapan" className="inline-flex items-center gap-1 self-start text-sm font-medium hover:underline">
-        Buka Penyiapan
+        {tr('Buka Penyiapan', 'Open Setup')}
         <ChevronRight className="size-3.5" aria-hidden />
       </a>
     </Tile>
@@ -237,7 +244,7 @@ export function FsTile({ list, worst, className }: { list: Filesystem[]; worst: 
       }
     >
       {!list.length ? (
-        <p className="px-4 py-4 text-sm text-muted-foreground">Tidak ada filesystem disk terbaca.</p>
+        <p className="px-4 py-4 text-sm text-muted-foreground">{tr('Tidak ada filesystem disk terbaca.', 'No disk filesystems found.')}</p>
       ) : (
         <ul className="divide-y">
           {list.map((f) => {
@@ -263,7 +270,7 @@ export function FsTile({ list, worst, className }: { list: Filesystem[]; worst: 
                   <Meter value={used} level={lv} identity={f.mount} />
                 </div>
                 <p className="mt-1.5 truncate text-xs text-muted-foreground max-sm:hidden">
-                  {bytes(f.used)} / {bytes(f.size)} · sisa {bytes(f.avail)} · {f.device}
+                  {bytes(f.used)} / {bytes(f.size)} · {tr('sisa', 'free')} {bytes(f.avail)} · {f.device}
                 </p>
               </li>
             )

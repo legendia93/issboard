@@ -1,5 +1,6 @@
 import { bytes, round1 } from '@/lib/format'
 import type { History, HistoryPoint, Status } from '@/lib/types'
+import { tr } from '@/lib/i18n'
 
 /* Sparkline digambar tangan sebagai satu <path> SVG. TIDAK ADA pustaka
    grafik: deret angka jadi garis itu belasan baris, dan halaman ini harus
@@ -144,7 +145,7 @@ export interface SparkData {
 }
 
 export function sparkData(hist: History | null, range: Range, s: SparkSpec): SparkData {
-  if (!hist) return { path: null, title: 'riwayat belum dimuat' }
+  if (!hist) return { path: null, title: tr('riwayat belum dimuat', 'history not loaded yet') }
   const layer = range === 'coarse' ? hist.coarse : hist.fine
   const step = layer?.step_seconds || 60
   const series: Sample[] = (layer?.points || []).map((p) => ({ t: p.t, v: pointValue(p, s) }))
@@ -156,7 +157,7 @@ export function sparkData(hist: History | null, range: Range, s: SparkSpec): Spa
   }
 
   const vals = series.filter((x) => x.v !== null).map((x) => x.v as number)
-  if (vals.length < 2) return { path: null, title: hist.note || 'belum cukup riwayat untuk digambar' }
+  if (vals.length < 2) return { path: null, title: hist.note || tr('belum cukup riwayat untuk digambar', 'not enough history to draw') }
 
   const [lo, hi] = domain(vals, s)
   const t0 = series[0].t
@@ -177,9 +178,9 @@ export function sparkData(hist: History | null, range: Range, s: SparkSpec): Spa
     })
   }
   const fmt = (v: number) => (s.k === 'mem' || s.k === 'arc' || s.k === 'swap' ? bytes(v) : String(round1(v)))
-  const jam = range === 'coarse' ? '24 jam' : '1 jam'
+  const jam = range === 'coarse' ? tr('24 jam', '24 h') : tr('1 jam', '1 h')
   return {
     path: d.trim() || null,
-    title: `${jam} terakhir · terendah ${fmt(Math.min(...vals))} · tertinggi ${fmt(Math.max(...vals))}`,
+    title: tr(`${jam} terakhir · terendah ${fmt(Math.min(...vals))} · tertinggi ${fmt(Math.max(...vals))}`, `last ${jam} · low ${fmt(Math.min(...vals))} · high ${fmt(Math.max(...vals))}`),
   }
 }

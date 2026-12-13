@@ -34,6 +34,10 @@ type Finding struct {
 	Detail string `json:"detail"`
 	// Subject menautkan temuan ke kartu yang bersangkutan di UI.
 	Subject string `json:"subject,omitempty"`
+	// Teks yang sama dalam bahasa Inggris, untuk UI berbahasa EN. Key tetap
+	// satu-satunya identitas temuan; terjemahan tidak ikut de-duplikasi.
+	TitleEN  string `json:"title_en,omitempty"`
+	DetailEN string `json:"detail_en,omitempty"`
 }
 
 // Verdict adalah ringkasan satu kalimat untuk kartu hero.
@@ -111,7 +115,8 @@ func evalPools(pools []collector.Pool) []Finding {
 	for _, p := range pools {
 		if !strings.EqualFold(p.Health, "ONLINE") {
 			f = append(f, Finding{Crit, "pool.health." + p.Name,
-				"Pool tidak ONLINE", fmt.Sprintf("%s berstatus %s", p.Name, p.Health), p.Name})
+				"Pool tidak ONLINE", fmt.Sprintf("%s berstatus %s", p.Name, p.Health), p.Name,
+				"Pool not ONLINE", fmt.Sprintf("%s is %s", p.Name, p.Health)})
 		}
 
 		// Stripe itu bukan kerusakan, tapi wajib terlihat: satu disk mati dan
@@ -120,8 +125,8 @@ func evalPools(pools []collector.Pool) []Finding {
 		if !p.Mirrored && len(p.Devices) > 1 {
 			f = append(f, Finding{Warn, "pool.stripe." + p.Name,
 				"Pool ini stripe, bukan mirror",
-				fmt.Sprintf("%s menggabungkan %d disk tanpa redundansi — satu disk mati, seluruh pool hilang",
-					p.Name, len(p.Devices)), p.Name})
+				fmt.Sprintf("%s menggabungkan %d disk tanpa redundansi — satu disk mati, seluruh pool hilang", p.Name, len(p.Devices)), p.Name,
+				"This pool is a stripe, not a mirror", fmt.Sprintf("%s combines %d disks without redundancy — one disk fails, the whole pool is lost", p.Name, len(p.Devices))})
 		}
 
 		// Nama kernel (sdX, nvmeXnY) bukan identitas disk: urutannya bisa
@@ -140,14 +145,16 @@ func evalPools(pools []collector.Pool) []Finding {
 			f = append(f, Finding{Warn, "pool.devname." + p.Name,
 				"Pool memakai nama disk sdX, bukan by-id",
 				fmt.Sprintf("%s: %s — urutan nama ini bisa berubah antar boot; pindah ke /dev/disk/by-id (lihat Panduan ZFS)",
-					p.Name, strings.Join(kern, ", ")), p.Name})
+					p.Name, strings.Join(kern, ", ")), p.Name,
+				"Pool uses sdX disk names, not by-id", fmt.Sprintf("%s: %s — these names can change between boots; switch to /dev/disk/by-id (see the ZFS guide)", p.Name, strings.Join(kern, ", "))})
 		}
 
 		if n := p.ReadErr + p.WriteErr + p.CksumErr; n > 0 {
 			f = append(f, Finding{Crit, "pool.errors." + p.Name,
 				"Pool mencatat error I/O",
 				fmt.Sprintf("%s: baca %d, tulis %d, checksum %d",
-					p.Name, p.ReadErr, p.WriteErr, p.CksumErr), p.Name})
+					p.Name, p.ReadErr, p.WriteErr, p.CksumErr), p.Name,
+				"Pool recorded I/O errors", fmt.Sprintf("%s: read %d, write %d, checksum %d", p.Name, p.ReadErr, p.WriteErr, p.CksumErr)})
 		}
 
 		f = append(f, evalScrub(p)...)
@@ -156,11 +163,11 @@ func evalPools(pools []collector.Pool) []Finding {
 			pct := int(p.AllocBytes * 100 / p.SizeBytes)
 			switch {
 			case pct >= poolFullCritPct:
-				f = append(f, Finding{Crit, "pool.full." + p.Name, "Pool hampir penuh",
-					fmt.Sprintf("%s terpakai %d%%", p.Name, pct), p.Name})
+				f = append(f, Finding{Crit, "pool.full." + p.Name, "Pool hampir penuh", fmt.Sprintf("%s terpakai %d%%", p.Name, pct), p.Name,
+					"Pool almost full", fmt.Sprintf("%s is %d%% used", p.Name, pct)})
 			case pct >= poolFullWarnPct:
-				f = append(f, Finding{Warn, "pool.full." + p.Name, "Pool mulai penuh",
-					fmt.Sprintf("%s terpakai %d%%", p.Name, pct), p.Name})
+				f = append(f, Finding{Warn, "pool.full." + p.Name, "Pool mulai penuh", fmt.Sprintf("%s terpakai %d%%", p.Name, pct), p.Name,
+					"Pool filling up", fmt.Sprintf("%s is %d%% used", p.Name, pct)})
 			}
 		}
 	}
@@ -175,21 +182,22 @@ func evalScrub(p collector.Pool) []Finding {
 
 	if line == "" || strings.Contains(line, "none requested") {
 		return []Finding{{Warn, "pool.scrub." + p.Name, "Pool belum pernah di-scrub",
-			p.Name + ": redundansi tanpa scrub cuma ada di atas kertas — bit rot baru ketahuan saat resilver, di momen paling rawan", p.Name}}
+			p.Name + ": redundansi tanpa scrub cuma ada di atas kertas — bit rot baru ketahuan saat resilver, di momen paling rawan", p.Name,
+			"Pool never scrubbed", p.Name + ": redundancy without scrubs exists only on paper — bit rot only shows up during a resilver, at the worst moment"}}
 	}
 	if strings.Contains(line, "in progress") {
 		return nil // sedang jalan; bukan temuan
 	}
 	if strings.Contains(line, "canceled") {
-		return []Finding{{Warn, "pool.scrub." + p.Name, "Scrub terakhir dibatalkan",
-			p.Name + ": " + p.ScanLine, p.Name}}
+		return []Finding{{Warn, "pool.scrub." + p.Name, "Scrub terakhir dibatalkan", p.Name + ": " + p.ScanLine, p.Name, "Last scrub was cancelled", p.Name + ": " + p.ScanLine}}
 	}
 
 	// "scrub repaired 0B in ... on Sun Aug 10 03:14:22 2026"
 	if at, ok := scrubFinishedAt(p.ScanLine); ok && time.Since(at) > scrubStaleAfter {
 		return []Finding{{Warn, "pool.scrub." + p.Name, "Scrub sudah lama tidak jalan",
 			fmt.Sprintf("%s: terakhir %d hari lalu — apakah timer scrub-nya masih aktif?",
-				p.Name, int(time.Since(at).Hours()/24)), p.Name}}
+				p.Name, int(time.Since(at).Hours()/24)), p.Name,
+			"Scrub has not run for a long time", fmt.Sprintf("%s: last one %d days ago — is its scrub timer still active?", p.Name, int(time.Since(at).Hours()/24))}}
 	}
 	return nil
 }
@@ -216,12 +224,14 @@ func evalSmart(r collector.SmartReport) []Finding {
 	// Timer pengumpul yang mati adalah temuan tersendiri, bukan sekadar
 	// ketiadaan data: layar jadi terlihat sehat justru karena buta.
 	if r.Stale {
-		age := "belum pernah terisi"
+		age, ageEN := "belum pernah terisi", "never written"
 		if !r.WrittenAt.IsZero() {
 			age = fmt.Sprintf("terakhir %s lalu", time.Since(r.WrittenAt).Round(time.Hour))
+			ageEN = fmt.Sprintf("last written %s ago", time.Since(r.WrittenAt).Round(time.Hour))
 		}
 		f = append(f, Finding{Warn, "smart.stale", "Cache SMART basi",
-			"issboard hanya membaca cache; " + age + " — periksa issboard-smart.timer", ""})
+			"issboard hanya membaca cache; " + age + " — periksa issboard-smart.timer", "",
+			"SMART cache is stale", "issboard only reads the cache; " + ageEN + " — check issboard-smart.timer"})
 	}
 
 	for _, d := range r.Disks {
@@ -243,26 +253,29 @@ func evalSmart(r collector.SmartReport) []Finding {
 		}
 		if !d.Passed {
 			f = append(f, Finding{Crit, "smart.failed." + d.Device, "SMART gagal",
-				d.Device + " (" + d.Model + ") melaporkan tidak PASSED", d.Device})
+				d.Device + " (" + d.Model + ") melaporkan tidak PASSED", d.Device,
+				"SMART failed", d.Device + " (" + d.Model + ") does not report PASSED"})
 		}
 		if d.PendingSect > 0 {
 			f = append(f, Finding{Crit, "smart.pending." + d.Device, "Ada pending sector",
 				fmt.Sprintf("%s: %d sektor menunggu dipetakan ulang — sedang memburuk sekarang",
-					d.Device, d.PendingSect), d.Device})
+					d.Device, d.PendingSect), d.Device,
+				"Pending sectors", fmt.Sprintf("%s: %d sectors waiting to be remapped — it is getting worse right now", d.Device, d.PendingSect)})
 		}
 		if d.Reallocated > 0 {
 			f = append(f, Finding{Warn, "smart.realloc." + d.Device, "Ada reallocated sector",
 				fmt.Sprintf("%s: %d sektor — yang penting bukan angkanya, tapi apakah naik",
-					d.Device, d.Reallocated), d.Device})
+					d.Device, d.Reallocated), d.Device,
+				"Reallocated sectors", fmt.Sprintf("%s: %d sectors — what matters is not the number but whether it grows", d.Device, d.Reallocated)})
 		}
 		// Disk yang sedang tidur tidak melaporkan suhu; 0 berarti tak terbaca,
 		// bukan dingin.
 		if d.Temperature >= diskTempCritC {
-			f = append(f, Finding{Crit, "smart.temp." + d.Device, "Disk terlalu panas",
-				fmt.Sprintf("%s: %d°C", d.Device, d.Temperature), d.Device})
+			f = append(f, Finding{Crit, "smart.temp." + d.Device, "Disk terlalu panas", fmt.Sprintf("%s: %d°C", d.Device, d.Temperature), d.Device,
+				"Disk too hot", fmt.Sprintf("%s: %d°C", d.Device, d.Temperature)})
 		} else if d.Temperature >= diskTempWarnC {
-			f = append(f, Finding{Warn, "smart.temp." + d.Device, "Suhu disk tinggi",
-				fmt.Sprintf("%s: %d°C", d.Device, d.Temperature), d.Device})
+			f = append(f, Finding{Warn, "smart.temp." + d.Device, "Suhu disk tinggi", fmt.Sprintf("%s: %d°C", d.Device, d.Temperature), d.Device,
+				"Disk temperature high", fmt.Sprintf("%s: %d°C", d.Device, d.Temperature)})
 		}
 	}
 	return f
@@ -296,7 +309,9 @@ func evalSnapshots(s collector.Snapshot) []Finding {
 				f = append(f, Finding{Warn, "snap.uncovered." + d.Name,
 					"Dataset tidak tercakup kebijakan snapshot",
 					fmt.Sprintf("%s berisi %s dan tidak masuk bagian mana pun di %s — dataset baru tidak ikut sendiri, dan tidak ada yang memberi tahu",
-						d.Name, humanBytes(d.UsedByDataset), s.SnapPolicy.Source), d.Name})
+						d.Name, humanBytes(d.UsedByDataset), s.SnapPolicy.Source), d.Name,
+					"Dataset not covered by a snapshot policy",
+					fmt.Sprintf("%s holds %s and is not in any section of %s — new datasets are not added automatically, and nothing tells you", d.Name, humanBytes(d.UsedByDataset), s.SnapPolicy.Source)})
 			}
 			continue
 		}
@@ -321,7 +336,9 @@ func evalSnapshots(s collector.Snapshot) []Finding {
 			f = append(f, Finding{Crit, "snap.never." + d.Name,
 				"Tercakup kebijakan, tapi belum pernah ter-snapshot",
 				fmt.Sprintf("%s ada di bagian [%s] dengan autosnap menyala, dan tidak punya satu pun snapshot — yang tertulis tidak sama dengan yang terjadi",
-					d.Name, p.Section), d.Name})
+					d.Name, p.Section), d.Name,
+				"Covered by a policy, but never snapshotted",
+				fmt.Sprintf("%s is in section [%s] with autosnap on, and has not a single snapshot — what is written is not what happens", d.Name, p.Section)})
 			continue
 		}
 
@@ -329,12 +346,13 @@ func evalSnapshots(s collector.Snapshot) []Finding {
 		switch {
 		case age > want*snapDeadFactor:
 			f = append(f, Finding{Crit, "snap.stale." + d.Name, "Snapshot berhenti",
-				fmt.Sprintf("%s: terakhir %s lalu, seharusnya tiap %s — timernya bisa saja masih `active` tanpa menghasilkan apa pun",
-					d.Name, roundAge(age), roundAge(want)), d.Name})
+				fmt.Sprintf("%s: terakhir %s lalu, seharusnya tiap %s — timernya bisa saja masih `active` tanpa menghasilkan apa pun", d.Name, roundAge(age), roundAge(want)), d.Name,
+				"Snapshots stopped",
+				fmt.Sprintf("%s: last one %s ago, should be every %s — the timer may still be `active` while producing nothing", d.Name, roundAgeEN(age), roundAgeEN(want))})
 		case age > want*2+snapStaleGrace:
 			f = append(f, Finding{Warn, "snap.stale." + d.Name, "Snapshot terlambat",
-				fmt.Sprintf("%s: terakhir %s lalu, seharusnya tiap %s",
-					d.Name, roundAge(age), roundAge(want)), d.Name})
+				fmt.Sprintf("%s: terakhir %s lalu, seharusnya tiap %s", d.Name, roundAge(age), roundAge(want)), d.Name,
+				"Snapshots running late", fmt.Sprintf("%s: last one %s ago, should be every %s", d.Name, roundAgeEN(age), roundAgeEN(want))})
 		}
 	}
 	return f
@@ -378,6 +396,20 @@ func roundAge(d time.Duration) string {
 	}
 }
 
+// roundAgeEN: roundAge dalam bahasa Inggris, untuk DetailEN.
+func roundAgeEN(d time.Duration) string {
+	switch {
+	case d >= 48*time.Hour:
+		return fmt.Sprintf("%d days", int(d.Hours()/24))
+	case d >= 2*time.Hour:
+		return fmt.Sprintf("%d hours", int(d.Hours()))
+	case d >= time.Hour:
+		return "1 hour"
+	default:
+		return fmt.Sprintf("%d minutes", int(d.Minutes()))
+	}
+}
+
 func humanBytes(n int64) string {
 	const unit = 1024
 	if n < unit {
@@ -398,7 +430,7 @@ func evalContainers(cs []collector.Container) []Finding {
 
 		if !running {
 			f = append(f, Finding{Warn, "ctr.down." + c.Name, "Container tidak jalan",
-				fmt.Sprintf("%s: %s", c.Name, c.Status), c.Name})
+				fmt.Sprintf("%s: %s", c.Name, c.Status), c.Name, "Container not running", fmt.Sprintf("%s: %s", c.Name, c.Status)})
 			continue
 		}
 
@@ -406,12 +438,13 @@ func evalContainers(cs []collector.Container) []Finding {
 		// saja, tapi container tidak terjangkau siapa pun.
 		if len(c.Networks) == 0 {
 			f = append(f, Finding{Crit, "ctr.nonet." + c.Name, "Jalan tapi tanpa network",
-				c.Name + " berstatus Up tapi tidak terhubung ke network mana pun — terlihat sehat, sebenarnya tak terjangkau", c.Name})
+				c.Name + " berstatus Up tapi tidak terhubung ke network mana pun — terlihat sehat, sebenarnya tak terjangkau", c.Name,
+				"Running but without a network", c.Name + " is Up but attached to no network — it looks healthy but is unreachable"})
 		}
 
 		if strings.EqualFold(c.Health, "unhealthy") {
 			f = append(f, Finding{Crit, "ctr.unhealthy." + c.Name, "Healthcheck gagal",
-				c.Name + " melaporkan unhealthy", c.Name})
+				c.Name + " melaporkan unhealthy", c.Name, "Healthcheck failing", c.Name + " reports unhealthy"})
 		}
 
 		f = append(f, evalPorts(c)...)
@@ -473,7 +506,9 @@ func evalPorts(c collector.Container) []Finding {
 		f = append(f, Finding{svc.level, "ctr.exposed." + c.Name + "." + p,
 			svc.nama + " terjangkau dari seluruh jaringan",
 			fmt.Sprintf("%s mem-publish %s — layanan seperti ini biasanya mengandalkan "+
-				"jaringan sebagai pembatas, bukan autentikasinya sendiri", c.Name, p), c.Name})
+				"jaringan sebagai pembatas, bukan autentikasinya sendiri", c.Name, p), c.Name,
+			strings.Replace(svc.nama, "API Docker tanpa TLS", "Docker API without TLS", 1) + " reachable from the whole network",
+			fmt.Sprintf("%s publishes %s — services like this usually rely on the network as the barrier, not on their own authentication", c.Name, p)})
 	}
 	return f
 }
@@ -524,15 +559,16 @@ func evalFilesystems(list []collector.Filesystem) []Finding {
 		pct := x.UsedPct()
 		switch {
 		case pct >= fsFullCritPct:
-			f = append(f, Finding{Crit, "fs.full." + x.Mount, "Filesystem hampir penuh",
-				fmt.Sprintf("%s terpakai %d%%", x.Mount, pct), x.Mount})
+			f = append(f, Finding{Crit, "fs.full." + x.Mount, "Filesystem hampir penuh", fmt.Sprintf("%s terpakai %d%%", x.Mount, pct), x.Mount,
+				"Filesystem almost full", fmt.Sprintf("%s is %d%% used", x.Mount, pct)})
 		case pct >= fsFullWarnPct:
-			f = append(f, Finding{Warn, "fs.full." + x.Mount, "Filesystem mulai penuh",
-				fmt.Sprintf("%s terpakai %d%%", x.Mount, pct), x.Mount})
+			f = append(f, Finding{Warn, "fs.full." + x.Mount, "Filesystem mulai penuh", fmt.Sprintf("%s terpakai %d%%", x.Mount, pct), x.Mount,
+				"Filesystem filling up", fmt.Sprintf("%s is %d%% used", x.Mount, pct)})
 		}
 		if x.Inodes > 0 && x.InodesUsed*100/x.Inodes >= fsInodeWarnPct {
 			f = append(f, Finding{Warn, "fs.inode." + x.Mount, "Inode filesystem hampir habis",
-				fmt.Sprintf("%s: %d%% inode terpakai — berkas baru gagal dibuat walau ruang masih ada", x.Mount, x.InodesUsed*100/x.Inodes), x.Mount})
+				fmt.Sprintf("%s: %d%% inode terpakai — berkas baru gagal dibuat walau ruang masih ada", x.Mount, x.InodesUsed*100/x.Inodes), x.Mount,
+				"Filesystem almost out of inodes", fmt.Sprintf("%s: %d%% of inodes used — new files cannot be created even though space remains", x.Mount, x.InodesUsed*100/x.Inodes)})
 		}
 	}
 	return f

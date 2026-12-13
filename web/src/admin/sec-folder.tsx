@@ -11,6 +11,7 @@ import { fsPct } from '@/lib/types'
 import { Meter } from '@/dashboard/parts'
 import { useAdmin } from './ctx'
 import { ActBtn, Fold, FoldBody, InlineFold, Note, SectionHead } from './ui'
+import { tr } from '@/lib/i18n'
 
 interface DirChild {
   name: string
@@ -88,12 +89,12 @@ export function SecFolder() {
 
   return (
     <>
-      <SectionHead title="Disk & folder">Filesystem di luar ZFS, dan ukuran folder yang Anda pantau.</SectionHead>
+      <SectionHead title={tr('Disk & folder', 'Disks & folders')}>{tr('Filesystem di luar ZFS, dan ukuran folder yang Anda pantau.', 'Filesystems outside ZFS, and the size of folders you watch.')}</SectionHead>
       <div className="grid gap-4">
         <Card className="grid gap-3 p-4 md:p-5">
           <h2 className="text-base font-semibold tracking-tight">Filesystem</h2>
           {!fss.length ? (
-            <Note>Tidak ada filesystem disk terbaca (ZFS tampil di Pool & scrub).</Note>
+            <Note>{tr('Tidak ada filesystem disk terbaca (ZFS tampil di Pool & scrub).', 'No disk filesystems found (ZFS shows under Pools & scrub).')}</Note>
           ) : (
             <ul className="grid gap-3">
               {fss.map((f) => {
@@ -109,7 +110,7 @@ export function SecFolder() {
                     </div>
                     <Meter value={used} level={used >= 95 ? 'crit' : used >= 85 ? 'warn' : 'ok'} identity={f.mount} />
                     <p className="text-xs text-muted-foreground">
-                      {bytes(f.used)} / {bytes(f.size)} · sisa {bytes(f.avail)} · <span className="font-mono">{f.device}</span>
+                      {bytes(f.used)} / {bytes(f.size)} · {tr('sisa', 'free')} {bytes(f.avail)} · <span className="font-mono">{f.device}</span>
                       {ino >= 50 ? ` · inode ${ino}%` : ''}
                     </p>
                   </li>
@@ -121,14 +122,14 @@ export function SecFolder() {
 
         <Card className="grid gap-4 p-4 md:p-5">
           <div className="flex flex-wrap items-center gap-2">
-            <h2 className="text-base font-semibold tracking-tight">Folder yang dipantau</h2>
-            {d?.running ? <Badge variant="secondary">sedang menghitung…</Badge> : null}
+            <h2 className="text-base font-semibold tracking-tight">{tr('Folder yang dipantau', 'Watched folders')}</h2>
+            {d?.running ? <Badge variant="secondary">{tr('sedang menghitung…', 'measuring…')}</Badge> : null}
             <span className="ml-auto flex items-center gap-2 text-sm text-muted-foreground">
-              {d?.present ? `dihitung ${relTime(d.written_at)}` : null}
-              {watch.length ? <ActBtn root label="Hitung sekarang" k="dirs.refresh" onClick={() => void refresh()} /> : null}
+              {d?.present ? tr(`dihitung ${relTime(d.written_at)}`, `measured ${relTime(d.written_at)}`) : null}
+              {watch.length ? <ActBtn root label={tr('Hitung sekarang', 'Measure now')} k="dirs.refresh" onClick={() => void refresh()} /> : null}
             </span>
           </div>
-          {err ? <Alert tone="warn">Gagal memuat: {err}</Alert> : null}
+          {err ? <Alert tone="warn">{tr('Gagal memuat', 'Failed to load')}: {err}</Alert> : null}
           {d?.error ? <Alert tone="warn">{d.error}</Alert> : null}
           <form
             className="flex max-w-xl flex-wrap items-end gap-2"
@@ -138,7 +139,7 @@ export function SecFolder() {
             }}
           >
             <Input
-              aria-label="Jalur folder"
+              aria-label={tr('Jalur folder', 'Folder path')}
               className="min-w-48 flex-1 font-mono"
               placeholder="/srv/data"
               autoCapitalize="off"
@@ -147,12 +148,12 @@ export function SecFolder() {
               onChange={(e) => setPath(e.target.value)}
             />
             <Button type="submit" variant="outline">
-              Pantau
+              {tr('Pantau', 'Watch')}
             </Button>
           </form>
           {suggest.length ? (
             <div className="flex flex-wrap items-center gap-2 text-sm">
-              <span className="text-muted-foreground">Cepat:</span>
+              <span className="text-muted-foreground">{tr('Cepat:', 'Quick:')}</span>
               {suggest.map((s) => (
                 <Button key={s} type="button" size="sm" variant="ghost" className="font-mono" onClick={() => add(s)}>
                   + {s}
@@ -160,18 +161,19 @@ export function SecFolder() {
               ))}
             </div>
           ) : null}
-          {!watch.length ? <Note>Belum ada folder yang dipantau.</Note> : null}
+          {!watch.length ? <Note>{tr('Belum ada folder yang dipantau.', 'No folders watched yet.')}</Note> : null}
         </Card>
 
         {watch.map((p) => (
           <DirCard key={p} path={p} m={measured.get(p)} watch={watch} onAdd={add} onRemove={() => void remove(p)} />
         ))}
 
-        <InlineFold label="Cara kerjanya">
+        <InlineFold label={tr('Cara kerjanya', 'How it works')}>
           <Note>
-            Ukuran dihitung tiap malam (±04:40) dan saat Hitung sekarang ditekan, dengan prioritas terendah. Menghitung membaca data setiap berkas,
-            jadi HDD yang tidur akan bangun. Isi berkas tidak dibaca; yang disimpan hanya ukuran dan nama isi teratas. Overlay Docker dan tmpfs
-            dilewati supaya tidak terhitung dua kali.
+            {tr(
+              'Ukuran dihitung tiap malam (±04:40) dan saat Hitung sekarang ditekan, dengan prioritas terendah. Menghitung membaca data setiap berkas, jadi HDD yang tidur akan bangun. Isi berkas tidak dibaca; yang disimpan hanya ukuran dan nama isi teratas. Overlay Docker dan tmpfs dilewati supaya tidak terhitung dua kali.',
+              'Sizes are measured nightly (±04:40) and when Measure now is pressed, at the lowest priority. Measuring reads every file\'s metadata, so sleeping HDDs will wake. File contents are not read; only sizes and the names of the largest entries are kept. Docker overlays and tmpfs are skipped so nothing is counted twice.',
+            )}
           </Note>
         </InlineFold>
       </div>
@@ -191,10 +193,10 @@ function DirCard({ path, m, watch, onAdd, onRemove }: { path: string; m?: DirSiz
       sub={
         <span className="text-xs text-muted-foreground">
           {!m
-            ? 'belum dihitung'
+            ? tr('belum dihitung', 'not measured yet')
             : m.error
               ? m.error
-              : `${m.files.toLocaleString('id-ID')} berkas${m.partial ? ' · belum selesai (batas waktu habis)' : ''}`}
+              : `${m.files.toLocaleString(tr('id-ID', 'en-US'))} ${tr('berkas', 'files')}${m.partial ? tr(' · belum selesai (batas waktu habis)', ' · incomplete (time limit reached)') : ''}`}
         </span>
       }
     >
@@ -212,7 +214,7 @@ function DirCard({ path, m, watch, onAdd, onRemove }: { path: string; m?: DirSiz
                     </span>
                     {c.dir && !watch.includes(full) ? (
                       <Button size="sm" variant="ghost" className="h-6 px-2 text-xs" onClick={() => onAdd(full)}>
-                        pantau
+                        {tr('pantau', 'watch')}
                       </Button>
                     ) : null}
                     <span className="ml-auto tabular-nums text-muted-foreground">{bytes(c.size)}</span>
@@ -223,11 +225,11 @@ function DirCard({ path, m, watch, onAdd, onRemove }: { path: string; m?: DirSiz
             })}
           </ul>
         ) : m && !m.error ? (
-          <Note>Folder kosong.</Note>
+          <Note>{tr('Folder kosong.', 'Empty folder.')}</Note>
         ) : null}
-        {m?.others ? <Note>+ {m.others} isi lain yang lebih kecil.</Note> : null}
+        {m?.others ? <Note>+ {m.others} {tr('isi lain yang lebih kecil.', 'smaller entries.')}</Note> : null}
         {m?.skipped?.length ? (
-          <InlineFold label={`Mount yang dilewati (${m.skipped.length})`}>
+          <InlineFold label={tr(`Mount yang dilewati (${m.skipped.length})`, `Skipped mounts (${m.skipped.length})`)}>
             <ul className="grid gap-0.5 font-mono text-xs text-muted-foreground">
               {m.skipped.map((s) => (
                 <li key={s}>{s}</li>
@@ -235,9 +237,9 @@ function DirCard({ path, m, watch, onAdd, onRemove }: { path: string; m?: DirSiz
             </ul>
           </InlineFold>
         ) : null}
-        {m?.unreadable ? <Note>{m.unreadable} entri tidak terbaca.</Note> : null}
+        {m?.unreadable ? <Note>{m.unreadable} {tr('entri tidak terbaca.', 'entries unreadable.')}</Note> : null}
         <div>
-          <ActBtn danger label="Berhenti memantau" k="folder.del" onClick={onRemove} />
+          <ActBtn danger label={tr('Berhenti memantau', 'Stop watching')} k="folder.del" onClick={onRemove} />
         </div>
       </FoldBody>
     </Fold>

@@ -10,6 +10,7 @@ import { bytes, cn } from '@/lib/format'
 import { useAdmin } from './ctx'
 import { JobLog, StepCard, useJob } from './steps'
 import { ActBtn, InlineFold, KV, Note, SectionHead, SubmitBtn } from './ui'
+import { tr } from '@/lib/i18n'
 
 export interface Disk {
   name: string
@@ -50,10 +51,10 @@ const KERNEL_NAME = /^(\/dev\/)?(sd[a-z]+|vd[a-z]+|hd[a-z]+|xvd[a-z]+|nvme\d+n\d
 /* Bentuk pool: minimal disk, berapa yang boleh mati, kapasitas dari n disk
    berukuran (terkecil) s. Sama dengan ops.MinDisks di helper. */
 const LAYOUTS = [
-  { id: 'mirror', label: 'Mirror', min: 2, lose: (n: number) => n - 1, cap: (_n: number, s: number) => s, hint: 'isi sama di tiap disk' },
-  { id: 'raidz1', label: 'RAIDZ1', min: 3, lose: (_n: number) => 1, cap: (n: number, s: number) => s * (n - 1), hint: 'seperti RAID5' },
-  { id: 'raidz2', label: 'RAIDZ2', min: 4, lose: (_n: number) => 2, cap: (n: number, s: number) => s * (n - 2), hint: 'seperti RAID6' },
-  { id: 'stripe', label: 'Stripe', min: 1, lose: (_n: number) => 0, cap: (n: number, s: number) => s * n, hint: 'tanpa cadangan' },
+  { id: 'mirror', label: 'Mirror', min: 2, lose: (n: number) => n - 1, cap: (_n: number, s: number) => s, hint: tr('isi sama di tiap disk', 'same data on every disk') },
+  { id: 'raidz1', label: 'RAIDZ1', min: 3, lose: (_n: number) => 1, cap: (n: number, s: number) => s * (n - 1), hint: tr('seperti RAID5', 'like RAID5') },
+  { id: 'raidz2', label: 'RAIDZ2', min: 4, lose: (_n: number) => 2, cap: (n: number, s: number) => s * (n - 2), hint: tr('seperti RAID6', 'like RAID6') },
+  { id: 'stripe', label: 'Stripe', min: 1, lose: (_n: number) => 0, cap: (n: number, s: number) => s * n, hint: tr('tanpa cadangan', 'no redundancy') },
 ] as const
 type LayoutId = (typeof LAYOUTS)[number]['id']
 
@@ -66,14 +67,14 @@ function suggest(n: number): LayoutId {
 /* Empat istilah yang sering tertukar — satu baris masing-masing. */
 export function ZfsTerms() {
   return (
-    <InlineFold label="ZFS, pool, dataset, zvol — bedanya?">
+    <InlineFold label={tr('ZFS, pool, dataset, zvol — bedanya?', "ZFS, pool, dataset, zvol — what's the difference?")}>
       <Card className="p-4">
         <KV
           rows={[
-            ['ZFS', 'Sistem berkas sekaligus pengelola disk. Menjaga data dengan checksum, snapshot, dan salinan di disk lain.'],
-            ['Pool', 'Beberapa disk yang digabung jadi satu wadah. Bentuknya (mirror, raidz) menentukan berapa disk boleh mati.'],
-            ['Dataset', 'Folder di dalam pool dengan aturannya sendiri: snapshot, kuota, kompresi. Tempat berkas app dan database.'],
-            ['Zvol', 'Disk virtual di dalam pool (/dev/zvol/…). Untuk disk VM atau sistem berkas lain, bukan untuk berkas biasa.'],
+            ['ZFS', tr('Sistem berkas sekaligus pengelola disk. Menjaga data dengan checksum, snapshot, dan salinan di disk lain.', 'A filesystem and disk manager in one. Protects data with checksums, snapshots and copies on other disks.')],
+            ['Pool', tr('Beberapa disk yang digabung jadi satu wadah. Bentuknya (mirror, raidz) menentukan berapa disk boleh mati.', 'Several disks combined into one container. Its layout (mirror, raidz) decides how many disks may fail.')],
+            ['Dataset', tr('Folder di dalam pool dengan aturannya sendiri: snapshot, kuota, kompresi. Tempat berkas app dan database.', 'A folder inside a pool with its own rules: snapshots, quota, compression. Where app files and databases live.')],
+            ['Zvol', tr('Disk virtual di dalam pool (/dev/zvol/…). Untuk disk VM atau sistem berkas lain, bukan untuk berkas biasa.', 'A virtual disk inside a pool (/dev/zvol/…). For VM disks or other filesystems, not for plain files.')],
           ]}
         />
       </Card>
@@ -84,18 +85,18 @@ export function ZfsTerms() {
 function DiskRow({ d, onWipe }: { d: Disk; onWipe: () => void }) {
   const kern = d.pool_name ? KERNEL_NAME.test(d.pool_name) : false
   const state = d.pool ? (
-    <Badge variant={kern ? 'warn' : 'outline'} title={`di zpool status: ${d.pool_name}`}>
+    <Badge variant={kern ? 'warn' : 'outline'} title={tr(`di zpool status: ${d.pool_name}`, `in zpool status: ${d.pool_name}`)}>
       pool {d.pool}
-      {kern ? ' · nama sdX' : ''}
+      {kern ? tr(' · nama sdX', ' · sdX name') : ''}
     </Badge>
   ) : d.in_use ? (
     <Badge variant="secondary" title={d.in_use}>
-      dipakai sistem
+      {tr('dipakai sistem', 'used by the system')}
     </Badge>
   ) : d.parts ? (
-    <Badge variant="warn">ada {d.parts} partisi</Badge>
+    <Badge variant="warn">{tr(`ada ${d.parts} partisi`, `${d.parts} partitions`)}</Badge>
   ) : (
-    <Badge variant="outline">kosong</Badge>
+    <Badge variant="outline">{tr('kosong', 'empty')}</Badge>
   )
   return (
     <div className="grid gap-1.5 rounded-md border bg-card px-3 py-2.5 text-sm">
@@ -107,11 +108,11 @@ function DiskRow({ d, onWipe }: { d: Disk; onWipe: () => void }) {
         </span>
         <span className="ml-auto">{state}</span>
       </div>
-      <code className="break-all font-mono text-xs text-muted-foreground">{d.ids[0] ? d.ids[0] : 'tanpa nomor seri (disk virtual) — tidak bisa dipakai untuk pool'}</code>
+      <code className="break-all font-mono text-xs text-muted-foreground">{d.ids[0] ? d.ids[0] : tr('tanpa nomor seri (disk virtual) — tidak bisa dipakai untuk pool', 'no serial number (virtual disk) — cannot be used for a pool')}</code>
       {d.in_use && !d.pool ? <p className="text-xs text-muted-foreground">{d.in_use}</p> : null}
       {!d.pool && !d.in_use && d.parts ? (
         <div>
-          <ActBtn root danger label="Kosongkan disk" k={`disk.wipe ${d.name}`} onClick={onWipe} />
+          <ActBtn root danger label={tr('Kosongkan disk', 'Wipe disk')} k={`disk.wipe ${d.name}`} onClick={onWipe} />
         </div>
       ) : null}
     </div>
@@ -145,21 +146,21 @@ export function SecZfsSetup() {
   const sbBlock = d?.secure_boot === 'on' && !d.signed_zfs
   const install = async () => {
     await act('zfs.install', 'api/v1/zfs/install', null, {
-      title: 'Pasang ZFS?',
+      title: tr('Pasang ZFS?', 'Install ZFS?'),
       text:
-        'Paket ZFS dipasang dari repositori distro (Debian: komponen contrib diaktifkan, modul dibangun ±5–15 menit). Server tidak di-reboot.' +
-        (sbBlock ? ' Secure Boot menyala: modulnya belum bisa dimuat sampai kuncinya didaftarkan lewat layar fisik.' : ''),
-      okLabel: 'Pasang',
+        tr('Paket ZFS dipasang dari repositori distro (Debian: komponen contrib diaktifkan, modul dibangun ±5–15 menit). Server tidak di-reboot.', 'ZFS packages are installed from the distro repositories (Debian: the contrib component is enabled, the module builds in ±5–15 minutes). The server is not rebooted.') +
+        (sbBlock ? tr(' Secure Boot menyala: modulnya belum bisa dimuat sampai kuncinya didaftarkan lewat layar fisik.', ' Secure Boot is on: the module cannot load until its key is enrolled at the physical console.') : ''),
+      okLabel: tr('Pasang', 'Install'),
       danger: sbBlock,
     })
     await reloadJob()
   }
   const wipe = async (x: Disk) => {
     await act(`disk.wipe ${x.name}`, 'api/v1/disks/wipe', { device: x.name }, {
-      title: `Kosongkan ${x.name}?`,
-      text: `Semua partisi dan isi ${x.name} (${bytes(x.size_bytes)}${x.model ? ', ' + x.model : ''}) dihapus permanen. Ketik nomor serinya — tercetak juga di label fisik disk.`,
+      title: tr(`Kosongkan ${x.name}?`, `Wipe ${x.name}?`),
+      text: tr(`Semua partisi dan isi ${x.name} (${bytes(x.size_bytes)}${x.model ? ', ' + x.model : ''}) dihapus permanen. Ketik nomor serinya — tercetak juga di label fisik disk.`, `All partitions and contents of ${x.name} (${bytes(x.size_bytes)}${x.model ? ', ' + x.model : ''}) are permanently erased. Type its serial number — also printed on the disk's physical label.`),
       typeName: serial(x),
-      okLabel: 'Kosongkan',
+      okLabel: tr('Kosongkan', 'Wipe'),
       danger: true,
     })
     await loadDisks()
@@ -167,35 +168,44 @@ export function SecZfsSetup() {
 
   return (
     <>
-      <SectionHead title="Siapkan ZFS">Pasang ZFS, gabungkan disk jadi pool, atau pasang lagi pool lama. Semua langkah lewat tombol.</SectionHead>
+      <SectionHead title={tr('Siapkan ZFS', 'Set up ZFS')}>{tr('Pasang ZFS, gabungkan disk jadi pool, atau pasang lagi pool lama. Semua langkah lewat tombol.', 'Install ZFS, combine disks into a pool, or bring back an old pool. Every step is a button.')}</SectionHead>
       <div className="grid gap-4">
         <ZfsTerms />
 
-        <StepCard n={1} title="Pasang ZFS" done={zfsOK} hint={zfsOK ? 'ZFS sudah terpasang di host ini.' : 'Sekali saja. Paket diambil dari repositori distro.'}>
+        <StepCard n={1} title={tr('Pasang ZFS', 'Install ZFS')} done={zfsOK} hint={zfsOK ? tr('ZFS sudah terpasang di host ini.', 'ZFS is installed on this host.') : tr('Sekali saja. Paket diambil dari repositori distro.', 'Once only. Packages come from the distro repositories.')}>
           {!zfsOK || (job && job.state !== 'none') ? (
             <>
               {!zfsOK && sbBlock ? (
                 <Alert tone="warn" className="grid gap-1.5">
                   <p>
-                    <b>Secure Boot menyala.</b> Di Debian modul ZFS dibangun sendiri dan belum ditandatangani, jadi kernel menolaknya sampai kuncinya didaftarkan.
+                    {tr(
+                      <>
+                        <b>Secure Boot menyala.</b> Di Debian modul ZFS dibangun sendiri dan belum ditandatangani, jadi kernel menolaknya sampai kuncinya didaftarkan.
+                      </>,
+                      <>
+                        <b>Secure Boot is on.</b> On Debian the ZFS module is built locally and unsigned, so the kernel refuses it until its key is enrolled.
+                      </>,
+                    )}
                   </p>
                   <p>
-                    Paling mudah: matikan Secure Boot di BIOS. Atau setelah dipasang jalankan <code className="font-mono">sudo mokutil --import /var/lib/dkms/mok.pub</code>, reboot, lalu pilih
-                    <i> Enroll MOK</i> di layar fisik.
+                    {tr('Paling mudah: matikan Secure Boot di BIOS. Atau setelah dipasang jalankan', 'Easiest: turn Secure Boot off in the BIOS. Or after installing run')}{' '}
+                    <code className="font-mono">sudo mokutil --import /var/lib/dkms/mok.pub</code>, reboot, {tr('lalu pilih', 'then choose')}
+                    <i> Enroll MOK</i> {tr('di layar fisik.', 'at the physical console.')}
                   </p>
                 </Alert>
               ) : null}
               {!zfsOK && job?.state !== 'running' ? (
                 <div>
-                  <ActBtn root variant="default" label="Pasang ZFS" k="zfs.install" onClick={install} />
+                  <ActBtn root variant="default" label={tr('Pasang ZFS', 'Install ZFS')} k="zfs.install" onClick={install} />
                 </div>
               ) : null}
-              {job && job.state !== 'none' ? <JobLog job={job} title="Pemasangan" /> : null}
+              {job && job.state !== 'none' ? <JobLog job={job} title={tr('Pemasangan', 'Installation')} /> : null}
               {!zfsOK && !sbBlock && d?.secure_boot !== 'off' ? (
-                <InlineFold label="Secure Boot menyala?">
+                <InlineFold label={tr('Secure Boot menyala?', 'Secure Boot on?')}>
                   <Note>
-                    Di Debian, modul ZFS harus didaftarkan dulu: <code className="font-mono">sudo mokutil --import /var/lib/dkms/mok.pub</code>, reboot, lalu pilih{' '}
-                    <i>Enroll MOK</i> di layar fisik. Tanpa layar fisik, matikan Secure Boot dulu.
+                    {tr('Di Debian, modul ZFS harus didaftarkan dulu:', 'On Debian the ZFS module must be enrolled first:')}{' '}
+                    <code className="font-mono">sudo mokutil --import /var/lib/dkms/mok.pub</code>, reboot, {tr('lalu pilih', 'then choose')}{' '}
+                    <i>Enroll MOK</i> {tr('di layar fisik. Tanpa layar fisik, matikan Secure Boot dulu.', 'at the physical console. Without a physical console, turn Secure Boot off first.')}
                   </Note>
                 </InlineFold>
               ) : null}
@@ -205,32 +215,33 @@ export function SecZfsSetup() {
 
         <StepCard
           n={2}
-          title="Periksa disk"
+          title={tr('Periksa disk', 'Check disks')}
           done={usable.length > 0 || pools.length > 0}
-          hint="Disk dikenali dari nomor serinya, jadi urutan sda/sdb yang berubah setelah reboot tidak masalah. Disk bekas berpartisi harus dikosongkan dulu."
+          hint={tr('Disk dikenali dari nomor serinya, jadi urutan sda/sdb yang berubah setelah reboot tidak masalah. Disk bekas berpartisi harus dikosongkan dulu.', 'Disks are identified by serial number, so sda/sdb order changing after a reboot does not matter. Used disks with partitions must be wiped first.')}
         >
           {kernPools.map((f) => (
             <Alert key={f.key} tone="warn" className="grid gap-2">
               <p>
-                Pool <b className="font-mono">{f.subject}</b> masih memakai nama sdX. Pindahkan ke nomor seri supaya disk yang rusak tidak tertukar.
+                Pool <b className="font-mono">{f.subject}</b>{' '}
+                {tr('masih memakai nama sdX. Pindahkan ke nomor seri supaya disk yang rusak tidak tertukar.', 'still uses sdX names. Switch to serial numbers so a failed disk is never mixed up.')}
               </p>
               <div>
                 <ActBtn
                   root
-                  label="Pindah ke nomor seri"
+                  label={tr('Pindah ke nomor seri', 'Switch to serial numbers')}
                   k={`pool.byid ${f.subject}`}
                   onClick={() =>
                     act(`pool.byid ${f.subject}`, `api/v1/pools/${encodeURIComponent(f.subject || '')}/byid`, null, {
-                      title: `Pindahkan ${f.subject} ke nomor seri?`,
-                      text: 'Pool dilepas lalu dipasang lagi — beberapa detik tidak bisa dipakai. Hentikan dulu container yang menulis ke pool ini.',
-                      okLabel: 'Pindahkan',
+                      title: tr(`Pindahkan ${f.subject} ke nomor seri?`, `Switch ${f.subject} to serial numbers?`),
+                      text: tr('Pool dilepas lalu dipasang lagi — beberapa detik tidak bisa dipakai. Hentikan dulu container yang menulis ke pool ini.', 'The pool is exported and imported again — unusable for a few seconds. Stop containers that write to this pool first.'),
+                      okLabel: tr('Pindahkan', 'Switch'),
                     })
                   }
                 />
               </div>
             </Alert>
           ))}
-          {err ? <p className="text-sm text-warn">Daftar disk gagal dimuat: {err}</p> : !d ? <Note>Memuat…</Note> : null}
+          {err ? <p className="text-sm text-warn">{tr('Daftar disk gagal dimuat', 'Failed to load disks')}: {err}</p> : !d ? <Note>{tr('Memuat…', 'Loading…')}</Note> : null}
           {disks.length ? (
             <div className="grid gap-2 lg:grid-cols-2">
               {disks.map((x) => (
@@ -238,45 +249,45 @@ export function SecZfsSetup() {
               ))}
             </div>
           ) : d ? (
-            <Note>Tidak ada disk terbaca dari /sys/block.</Note>
+            <Note>{tr('Tidak ada disk terbaca dari /sys/block.', 'No disks found in /sys/block.')}</Note>
           ) : null}
         </StepCard>
 
         <StepCard
           n={3}
-          title="Buat pool"
+          title={tr('Buat pool', 'Create pool')}
           done={pools.length > 0}
-          hint={pools.length ? `Pool di host ini: ${pools.map((p) => p.name).join(', ')}. Buat lagi bila ada disk kosong.` : 'Pilih disk kosong dan bentuknya. Pengaturan yang dianjurkan dipasang otomatis.'}
+          hint={pools.length ? tr(`Pool di host ini: ${pools.map((p) => p.name).join(', ')}. Buat lagi bila ada disk kosong.`, `Pools on this host: ${pools.map((p) => p.name).join(', ')}. Create another when there are empty disks.`) : tr('Pilih disk kosong dan bentuknya. Pengaturan yang dianjurkan dipasang otomatis.', 'Pick empty disks and a layout. Recommended settings are applied automatically.')}
         >
           {zfsOK ? (
             <PoolForm usable={usable} taken={pools.map((p) => p.name)} onDone={loadDisks} />
           ) : (
-            <Note>Pasang ZFS dulu (langkah 1).</Note>
+            <Note>{tr('Pasang ZFS dulu (langkah 1).', 'Install ZFS first (step 1).')}</Note>
           )}
         </StepCard>
 
-        <StepCard n={4} title="Pasang lagi pool lama" hint="Disk dari server lain atau setelah instal ulang: datanya masih ada, tinggal diimpor.">
-          {zfsOK ? <ImportList onDone={loadDisks} /> : <Note>Pasang ZFS dulu (langkah 1).</Note>}
+        <StepCard n={4} title={tr('Pasang lagi pool lama', 'Bring back an old pool')} hint={tr('Disk dari server lain atau setelah instal ulang: datanya masih ada, tinggal diimpor.', 'Disks from another server or after a reinstall: the data is still there, just import it.')}>
+          {zfsOK ? <ImportList onDone={loadDisks} /> : <Note>{tr('Pasang ZFS dulu (langkah 1).', 'Install ZFS first (step 1).')}</Note>}
         </StepCard>
 
         {pools.length ? (
           <Note>
-            Lanjut: buat folder app di{' '}
+            {tr('Lanjut: buat folder app di', 'Next: create app folders in')}{' '}
             <a href="#dataset" className="underline">
               Dataset & snapshot
             </a>
-            , disk VM di{' '}
+            , {tr('disk VM di', 'VM disks in')}{' '}
             <a href="#zvol" className="underline">
               Zvol
             </a>
-            , lalu snapshot otomatis di{' '}
+            , {tr('lalu snapshot otomatis di', 'then automatic snapshots in')}{' '}
             <a href="#sanoid" className="underline">
               Sanoid
             </a>
             .
           </Note>
         ) : null}
-        {d?.demo ? <Note>Mode demo: disk di atas palsu dan tombol tidak mengubah apa pun.</Note> : null}
+        {d?.demo ? <Note>{tr('Mode demo: disk di atas palsu dan tombol tidak mengubah apa pun.', 'Demo mode: the disks above are fake and buttons change nothing.')}</Note> : null}
       </div>
     </>
   )
@@ -305,15 +316,15 @@ function PoolForm({ usable, taken, onDone }: { usable: Disk[]; taken: string[]; 
     e.preventDefault()
     const k = 'pool.create'
     if (!guard(k, true)) return
-    if (!/^[A-Za-z][A-Za-z0-9_.-]{0,62}$/.test(name) || /^c[0-9]/.test(name)) return setMiss('Nama diawali huruf; lalu hanya huruf, angka, - _ .')
-    if (/^(mirror|raidz[123]?|draid|spare|log|cache|special|dedup)$/i.test(name)) return setMiss('Nama itu dipakai ZFS sebagai kata kunci.')
-    if (taken.includes(name)) return setMiss('Sudah ada pool dengan nama itu.')
-    if (n < L.min) return setMiss(`${L.label} butuh minimal ${L.min} disk.`)
+    if (!/^[A-Za-z][A-Za-z0-9_.-]{0,62}$/.test(name) || /^c[0-9]/.test(name)) return setMiss(tr('Nama diawali huruf; lalu hanya huruf, angka, - _ .', 'Name starts with a letter; then only letters, digits, - _ .'))
+    if (/^(mirror|raidz[123]?|draid|spare|log|cache|special|dedup)$/i.test(name)) return setMiss(tr('Nama itu dipakai ZFS sebagai kata kunci.', 'ZFS uses that name as a keyword.'))
+    if (taken.includes(name)) return setMiss(tr('Sudah ada pool dengan nama itu.', 'A pool with that name already exists.'))
+    if (n < L.min) return setMiss(tr(`${L.label} butuh minimal ${L.min} disk.`, `${L.label} needs at least ${L.min} disks.`))
     const ok = await act(k, 'api/v1/pools/create', { name, layout, devices: sel }, {
-      title: `Buat pool ${name}?`,
-      text: `${chosen.map((x) => x.name).join(', ')} dikosongkan dan digabung jadi ${L.label} (±${bytes(L.cap(n, min))}). Isi disk itu hilang permanen.`,
+      title: tr(`Buat pool ${name}?`, `Create pool ${name}?`),
+      text: tr(`${chosen.map((x) => x.name).join(', ')} dikosongkan dan digabung jadi ${L.label} (±${bytes(L.cap(n, min))}). Isi disk itu hilang permanen.`, `${chosen.map((x) => x.name).join(', ')} are wiped and combined into ${L.label} (±${bytes(L.cap(n, min))}). Their contents are lost for good.`),
       typeName: name,
-      okLabel: 'Buat pool',
+      okLabel: tr('Buat pool', 'Create pool'),
       danger: true,
     })
     if (ok) {
@@ -323,7 +334,7 @@ function PoolForm({ usable, taken, onDone }: { usable: Disk[]; taken: string[]; 
     }
   }
   if (!usable.length)
-    return <Note>Tidak ada disk kosong. Disk yang dipakai sistem atau pool lain tidak bisa dipilih; disk berpartisi kosongkan dulu di langkah 2.</Note>
+    return <Note>{tr('Tidak ada disk kosong. Disk yang dipakai sistem atau pool lain tidak bisa dipilih; disk berpartisi kosongkan dulu di langkah 2.', 'No empty disks. Disks used by the system or another pool cannot be chosen; wipe partitioned disks first in step 2.')}</Note>
   return (
     <form className="grid max-w-2xl gap-4" onSubmit={submit} noValidate>
       <fieldset className="grid gap-1">
@@ -346,7 +357,7 @@ function PoolForm({ usable, taken, onDone }: { usable: Disk[]; taken: string[]; 
         ))}
       </fieldset>
       <fieldset className="grid gap-2">
-        <legend className="mb-1 text-sm font-medium">Bentuk</legend>
+        <legend className="mb-1 text-sm font-medium">{tr('Bentuk', 'Layout')}</legend>
         <div className="grid gap-2 sm:grid-cols-2">
           {LAYOUTS.map((l) => {
             const off = n < l.min || (l.id === 'stripe' && n > 1)
@@ -365,7 +376,7 @@ function PoolForm({ usable, taken, onDone }: { usable: Disk[]; taken: string[]; 
                     {l.label} <span className="font-normal text-muted-foreground">· {l.hint}</span>
                   </span>
                   <span className="text-muted-foreground">
-                    {l.id === 'stripe' && n > 1 ? 'hanya untuk 1 disk di sini' : l.id === 'stripe' ? 'disk mati = data hilang' : `min ${l.min} disk · ${l.id === 'mirror' ? 'semua kecuali satu' : l.lose(l.min)} boleh mati`}
+                    {l.id === 'stripe' && n > 1 ? tr('hanya untuk 1 disk di sini', 'only for 1 disk here') : l.id === 'stripe' ? tr('disk mati = data hilang', 'disk failure = data lost') : `min ${l.min} disk · ${l.id === 'mirror' ? tr('semua kecuali satu', 'all but one') : l.lose(l.min)} ${tr('boleh mati', 'may fail')}`}
                   </span>
                 </span>
               </label>
@@ -376,13 +387,13 @@ function PoolForm({ usable, taken, onDone }: { usable: Disk[]; taken: string[]; 
       {n ? (
         <div className="grid gap-1 rounded-md bg-muted/50 px-3 py-2.5 text-sm">
           <p>
-            Kapasitas ±<b>{bytes(L.cap(n, min))}</b> · {L.lose(n) ? `${L.lose(n)} disk boleh mati` : <b className="text-crit">satu disk mati = seluruh pool hilang</b>}
+            {tr('Kapasitas', 'Capacity')} ±<b>{bytes(L.cap(n, min))}</b> · {L.lose(n) ? tr(`${L.lose(n)} disk boleh mati`, `${L.lose(n)} disks may fail`) : <b className="text-crit">{tr('satu disk mati = seluruh pool hilang', 'one disk failure = the whole pool is lost')}</b>}
           </p>
-          {max > min * 1.1 ? <p className="text-warn">Ukuran disk berbeda: tiap disk hanya dipakai {bytes(min)}.</p> : null}
-          {mixed ? <p className="text-warn">SSD dicampur HDD: pool berjalan secepat HDD.</p> : null}
+          {max > min * 1.1 ? <p className="text-warn">{tr('Ukuran disk berbeda: tiap disk hanya dipakai', 'Disk sizes differ: each disk only uses')} {bytes(min)}.</p> : null}
+          {mixed ? <p className="text-warn">{tr('SSD dicampur HDD: pool berjalan secepat HDD.', 'SSD mixed with HDD: the pool runs at HDD speed.')}</p> : null}
         </div>
       ) : null}
-      <Field label="Nama pool" htmlFor="pool-name" help={name ? `Terpasang di /${name}.` : 'Contoh: tank, data, arsip.'}>
+      <Field label={tr('Nama pool', 'Pool name')} htmlFor="pool-name" help={name ? tr(`Terpasang di /${name}.`, `Mounted at /${name}.`) : tr('Contoh: tank, data, arsip.', 'Example: tank, data, archive.')}>
         <Input
           id="pool-name"
           value={name}
@@ -397,7 +408,7 @@ function PoolForm({ usable, taken, onDone }: { usable: Disk[]; taken: string[]; 
         />
       </Field>
       {miss ? <p className="text-sm text-crit">{miss}</p> : null}
-      <SubmitBtn label="Buat pool" k="pool.create" />
+      <SubmitBtn label={tr('Buat pool', 'Create pool')} k="pool.create" />
     </form>
   )
 }
@@ -421,11 +432,11 @@ function ImportList({ onDone }: { onDone: () => void }) {
       <div>
         <Button size="sm" variant="outline" onClick={scan} aria-busy={loading || undefined}>
           {loading ? <Loader2 className="animate-spin" aria-hidden /> : null}
-          Cari pool di disk
+          {tr('Cari pool di disk', 'Search disks for pools')}
         </Button>
       </div>
-      {list?.error ? <p className="text-sm text-warn">Pencarian gagal: {list.error}</p> : null}
-      {list && !list.error && !list.pools.length ? <Note>Tidak ada pool yang menunggu diimpor.</Note> : null}
+      {list?.error ? <p className="text-sm text-warn">{tr('Pencarian gagal', 'Search failed')}: {list.error}</p> : null}
+      {list && !list.error && !list.pools.length ? <Note>{tr('Tidak ada pool yang menunggu diimpor.', 'No pools waiting to be imported.')}</Note> : null}
       {list?.pools.map((p) => (
         <div key={p.id} className="flex flex-wrap items-center gap-2 rounded-md border px-3 py-2.5 text-sm">
           <span className="font-mono font-semibold">{p.name}</span>
@@ -433,13 +444,13 @@ function ImportList({ onDone }: { onDone: () => void }) {
           <span className="ml-auto">
             <ActBtn
               root
-              label="Impor"
+              label={tr('Impor', 'Import')}
               k={`pool.import ${p.name}`}
               onClick={async () => {
                 const ok = await act(`pool.import ${p.name}`, `api/v1/pools/${encodeURIComponent(p.name)}/import`, null, {
-                  title: `Impor ${p.name}?`,
-                  text: 'Pool dipasang di host ini lewat nomor seri disk. Kalau pool masih dipakai server lain, lepaskan dulu di sana.',
-                  okLabel: 'Impor',
+                  title: tr(`Impor ${p.name}?`, `Import ${p.name}?`),
+                  text: tr('Pool dipasang di host ini lewat nomor seri disk. Kalau pool masih dipakai server lain, lepaskan dulu di sana.', 'The pool is imported on this host by disk serial numbers. If another server still uses it, export it there first.'),
+                  okLabel: tr('Impor', 'Import'),
                 })
                 if (ok) {
                   await scan()

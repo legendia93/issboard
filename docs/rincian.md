@@ -92,6 +92,12 @@ Angka telemetri tidak pernah memakai font dot-matrix: pada font dot yang
 dipakai, `52` terbaca `92` dan `35` terbaca `39`. Angka memakai sans berangka
 tabular; font dot-matrix hanya untuk kata.
 
+**Dua bahasa: Indonesia dan Inggris.** Tombol `EN`/`ID` di kepala halaman
+menyimpan pilihan di browser (`localStorage`); tanpa pilihan, bahasa mengikuti
+browser (`id*` → Indonesia, lainnya Inggris). Temuan membawa `title_en` dan
+`detail_en` di samping `title`/`detail`. Yang masih berbahasa Indonesia saja:
+pesan galat dari server, log pekerjaan, dan notifikasi Telegram/ntfy.
+
 Dirancang untuk layar HP lebih dulu — itu cara host ini paling sering dilihat.
 Tidak ada aset dari luar: font ikut ter-*embed*, dan halaman disajikan dengan
 `Content-Security-Policy: default-src 'self'`.
@@ -226,7 +232,9 @@ properti dataset, jalankan sanoid (plus potongan `sanoid.conf` untuk dataset
 yang belum tercakup — issboard tidak menulis berkas itu), dan daftar jadwal
 otomatis (timer systemd, cron, smartd), serta **pengaturan**: token & chat id
 Telegram, ntfy, tombol kirim tes, level notifikasi, jeda pengingat,
-`snapshot_exempt`, dan saringan pool. Semua aksi **mati** sampai kata sandi operator diatur:
+`snapshot_exempt`, dan saringan pool. Menu **Docker → Image** mendaftar semua
+image beserta ukurannya, container yang memakainya, dan yang menganggur —
+hanya baca; menghapus tetap lewat **Pembersih**. Semua aksi **mati** sampai kata sandi operator diatur:
 
 ```bash
 sudo issboard -set-password              # user bawaan "admin"; -user untuk nama lain
@@ -458,6 +466,7 @@ adalah satu-satunya tempat hal itu bisa ketahuan.
 | `POST /api/v1/system/net` | `{"iface", "mode": "dhcp\|static", "address", "gateway", "dns", "mode6": "\|auto\|static", "address6", "gateway6"}` — ifupdown, NetworkManager, atau netplan; pulih sendiri 2 menit (kelas S) |
 | `POST /api/v1/stacks/adopt` | `{"dir", "on"}` kelola/lepas proyek compose di folder lain (kelas S) |
 | `POST /api/v1/docker/logs` | batasi log container di daemon.json + restart Docker (job, kelas S) |
+| `GET /api/v1/docker/images` | semua image beserta ukuran, ukuran bersama (`shared`), umur, container pemakainya, dan kelasnya (dipakai/terkunci/rollback/dangling) — hanya baca; menghapus tetap lewat Pembersih |
 
 Semua `POST` aksi butuh cookie sesi **dan** header `X-CSRF-Token`; tanpa sesi
 jawabannya 401.

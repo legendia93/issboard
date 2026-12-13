@@ -20,10 +20,11 @@ Telegram atau ntfy.
 | Pool, umur scrub, redundan atau tidak | Scrub, snapshot, dataset, zvol, batas ARC |
 | Dataset tanpa kebijakan snapshot / snapshot yang berhenti | Jalankan sanoid, buat & impor pool |
 | SMART tiap disk | Tes SMART singkat/panjang |
-| Container dan port yang terbuka | Start/stop container, stack compose, pasang Docker |
+| Container, port yang terbuka, dan image Docker beserta ukurannya | Start/stop container, stack compose, pasang Docker |
 | Backup Postgres + folder (restic → R2/B2) | Atur backup, uji pulih |
 | Pemakaian disk & folder | Jaringan, kunci SSH, firewall, swap, locale, update APT |
 | | Pengguna Linux + sudo, 2FA (TOTP) opsional |
+| | Tampilan dalam bahasa Indonesia atau Inggris |
 
 ## Pasang
 

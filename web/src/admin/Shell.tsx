@@ -4,7 +4,9 @@ import { Badge } from '@/components/ui/badge'
 import { IconButton } from '@/components/IconButton'
 import { cn } from '@/lib/format'
 import { isDark, toggleTheme } from '@/lib/theme'
+import { LangButton } from '@/components/LangButton'
 import type { Level } from '@/lib/types'
+import { tr } from '@/lib/i18n'
 
 /* Shell halaman kelola:
      <768px     top bar menempel (☰ + judul bagian) + laci dari kiri berisi
@@ -45,7 +47,7 @@ function NavBadge({ b, collapsed }: { b?: { n: number; level: Level }; collapsed
       <span aria-hidden className={cn('absolute right-1 top-1 size-2 rounded-full ring-2 ring-card', b.level === 'crit' ? 'bg-crit' : 'bg-warn')} />
     )
   return (
-    <span className={cn('ml-auto rounded-md px-1.5 text-xs font-semibold tabular-nums leading-5', tone)} aria-label={`${b.n} temuan`}>
+    <span className={cn('ml-auto rounded-md px-1.5 text-xs font-semibold tabular-nums leading-5', tone)} aria-label={tr(`${b.n} temuan`, `${b.n} findings`)}>
       {b.n}
     </span>
   )
@@ -84,7 +86,7 @@ export function AdminShell({
     setOpen(wide)
   }
   const [dark, setDark] = useState(isDark)
-  const themeLabel = dark ? 'Pakai tema terang' : 'Pakai tema gelap'
+  const themeLabel = dark ? tr('Pakai tema terang', 'Use light theme') : tr('Pakai tema gelap', 'Use dark theme')
   const curItem = items.find((i) => i.id === cur)
   const drawer = useRef<HTMLDialogElement>(null)
   // Titik di ☰: ada temuan di bagian mana pun (tingkat terburuk).
@@ -113,13 +115,13 @@ export function AdminShell({
             {open ? (
               <span className="grid min-w-0 flex-1 leading-tight">
                 <span className="truncate text-sm font-semibold">issboard</span>
-                <span className="truncate font-mono text-xs text-muted-foreground">{host || 'Kelola host'}</span>
+                <span className="truncate font-mono text-xs text-muted-foreground">{host || tr('Kelola host', 'Manage host')}</span>
               </span>
             ) : null}
           </a>
         </div>
 
-        <nav aria-label="Bagian kelola" className="min-h-0 flex-1 overflow-y-auto overflow-x-hidden">
+        <nav aria-label={tr('Bagian kelola', 'Admin sections')} className="min-h-0 flex-1 overflow-y-auto overflow-x-hidden">
           <NavGroups items={items} cur={cur} badges={badges} open={open} />
         </nav>
 
@@ -127,15 +129,15 @@ export function AdminShell({
           <button
             type="button"
             onClick={onLogout}
-            title={open ? undefined : 'Keluar'}
+            title={open ? undefined : tr('Keluar', 'Log out')}
             className="flex h-8 items-center gap-2 rounded-md px-2 text-left text-sm text-foreground/80 hover:bg-accent hover:text-foreground [&>svg]:size-4 [&>svg]:shrink-0"
           >
             <LogOut aria-hidden />
-            {open ? <span>Keluar</span> : <span className="sr-only">Keluar</span>}
+            {open ? <span>{tr('Keluar', 'Log out')}</span> : <span className="sr-only">{tr('Keluar', 'Log out')}</span>}
           </button>
           {open && user ? (
             <p className="truncate px-2 pt-1 text-xs text-muted-foreground">
-              Masuk sebagai <span className="font-medium text-foreground">{user}</span>
+              {tr('Masuk sebagai', 'Signed in as')} <span className="font-medium text-foreground">{user}</span>
             </p>
           ) : null}
         </div>
@@ -147,7 +149,7 @@ export function AdminShell({
           {/* HP: ☰ membuka laci semua bagian; judul = bagian yang sedang dibuka */}
           <span className="relative -ml-2 md:hidden">
             <IconButton
-              label="Buka menu kelola"
+              label={tr('Buka menu kelola', 'Open admin menu')}
               onClick={() => {
                 drawer.current?.showModal()
                 // Fokus ke bagian yang sedang dibuka, bukan tombol tutup (yang tooltip-nya langsung muncul).
@@ -166,21 +168,21 @@ export function AdminShell({
               />
             ) : null}
           </span>
-          <span className="min-w-0 truncate text-base font-semibold md:hidden">{curItem?.title ?? 'Kelola'}</span>
+          <span className="min-w-0 truncate text-base font-semibold md:hidden">{curItem?.title ?? tr('Kelola', 'Manage')}</span>
           {/* tablet/desktop */}
           <span className="-ml-2 hidden md:inline-flex">
-            <IconButton label={open ? 'Ciutkan sidebar' : 'Buka sidebar'} onClick={() => setOpen(!open)}>
+            <IconButton label={open ? tr('Ciutkan sidebar', 'Collapse sidebar') : tr('Buka sidebar', 'Expand sidebar')} onClick={() => setOpen(!open)}>
               <PanelLeft />
             </IconButton>
           </span>
           <span className="mx-1 hidden h-4 w-px bg-border md:block" aria-hidden />
           <span className="hidden min-w-0 truncate text-sm text-muted-foreground md:block">
-            Kelola
+            {tr('Kelola', 'Manage')}
             {curItem ? <span className="text-foreground"> / {curItem.title}</span> : null}
           </span>
           {demo ? (
             <Badge variant="warn" className="shrink-0">
-              data palsu
+              {tr('data palsu', 'fake data')}
             </Badge>
           ) : null}
           <div className="ml-auto flex items-center gap-1">
@@ -189,11 +191,12 @@ export function AdminShell({
                 {updated}
               </span>
             ) : null}
+            <LangButton />
             <IconButton label={themeLabel} onClick={() => setDark(toggleTheme())}>
               {dark ? <Sun /> : <Moon />}
             </IconButton>
             <span className="md:hidden">
-              <IconButton label="Keluar" onClick={onLogout}>
+              <IconButton label={tr('Keluar', 'Log out')} onClick={onLogout}>
                 <LogOut />
               </IconButton>
             </span>
@@ -279,7 +282,7 @@ function Drawer({
   return (
     <dialog
       ref={refEl}
-      aria-label="Menu kelola"
+      aria-label={tr('Menu kelola', 'Admin menu')}
       className="fixed inset-y-0 left-0 m-0 h-dvh max-h-none w-72 max-w-[85vw] border-r bg-card p-0 text-card-foreground backdrop:bg-black/40 md:hidden"
       onClick={(e) => {
         if (e.target === e.currentTarget) close()
@@ -288,20 +291,20 @@ function Drawer({
       <div className="flex h-full flex-col pb-[env(safe-area-inset-bottom)] pt-[env(safe-area-inset-top)]">
         <div className="flex items-center gap-2 border-b py-1.5 pl-4 pr-2">
           <span className="grid min-w-0 flex-1 leading-tight">
-            <span className="truncate text-sm font-semibold">issboard · kelola</span>
+            <span className="truncate text-sm font-semibold">issboard · {tr('kelola', 'manage')}</span>
             <span className="truncate font-mono text-xs text-muted-foreground">{host || 'host'}</span>
           </span>
-          <IconButton label="Tutup menu" onClick={close}>
+          <IconButton label={tr('Tutup menu', 'Close menu')} onClick={close}>
             <X />
           </IconButton>
         </div>
-        <nav aria-label="Bagian kelola" className="min-h-0 flex-1 overflow-y-auto">
+        <nav aria-label={tr('Bagian kelola', 'Admin sections')} className="min-h-0 flex-1 overflow-y-auto">
           <NavGroups items={items} cur={cur} badges={badges} open big />
         </nav>
         {/* Dashboard ada di daftar bagian; Keluar di bar atas. */}
         {user ? (
           <p className="truncate border-t px-4 py-3 text-xs text-muted-foreground">
-            Masuk sebagai <span className="font-medium text-foreground">{user}</span>
+            {tr('Masuk sebagai', 'Signed in as')} <span className="font-medium text-foreground">{user}</span>
           </p>
         ) : null}
       </div>

@@ -8,6 +8,7 @@ import { getJSON, useNow, usePoll } from '@/lib/api'
 import { useAdmin } from './ctx'
 import { JobLog, useJob } from './steps'
 import { ActBtn, BtnRow, KV, Note, SectionHead, SubmitBtn } from './ui'
+import { tr } from '@/lib/i18n'
 
 interface Iface {
   name: string
@@ -81,8 +82,8 @@ function useSys() {
 }
 
 function Loading({ err, st }: { err: string; st: SysState | null }) {
-  if (err) return <Alert tone="warn">Keadaan sistem gagal dimuat: {err}</Alert>
-  if (!st) return <Note>Memuat…</Note>
+  if (err) return <Alert tone="warn">{tr('Keadaan sistem gagal dimuat', 'Failed to load system state')}: {err}</Alert>
+  if (!st) return <Note>{tr('Memuat…', 'Loading…')}</Note>
   return (
     <>
       {st.errors?.map((e) => (
@@ -120,20 +121,20 @@ export function CheckpointBanner() {
   return (
     <Alert tone="warn" className="mb-5 grid gap-2">
       <p>
-        <b>{ck.what}</b> — {left > 0 ? <>pulih sendiri dalam <b className="tabular-nums">{mmss}</b> kecuali dipertahankan.</> : 'sedang dipulihkan…'}
+        <b>{ck.what}</b> — {left > 0 ? <>{tr('pulih sendiri dalam', 'reverts on its own in')} <b className="tabular-nums">{mmss}</b> {tr('kecuali dipertahankan.', 'unless kept.')}</> : tr('sedang dipulihkan…', 'reverting…')}
       </p>
       {ck.new_addr && location.hostname !== ck.new_addr ? (
         <p className="text-sm">
-          Alamat baru:{' '}
+          {tr('Alamat baru:', 'New address:')}{' '}
           <a className="underline" href={`${location.protocol}//${ck.new_addr}${location.port ? ':' + location.port : ''}${location.pathname}${location.hash}`}>
             {ck.new_addr}
           </a>{' '}
-          — kalau halaman ini dibuka lewat alamat lama di LAN, buka yang baru dan tekan Pertahankan di sana.
+          {tr('— kalau halaman ini dibuka lewat alamat lama di LAN, buka yang baru dan tekan Pertahankan di sana.', '— if this page was opened via the old LAN address, open the new one and press Keep there.')}
         </p>
       ) : null}
       <BtnRow>
-        <ActBtn root variant="default" label="Pertahankan" k="sys.keep" onClick={async () => { await act('sys.keep', 'api/v1/system/keep', null); setCk(null) }} />
-        <ActBtn root label="Pulihkan sekarang" k="sys.revert" onClick={() => act('sys.revert', 'api/v1/system/revert', null)} />
+        <ActBtn root variant="default" label={tr('Pertahankan', 'Keep')} k="sys.keep" onClick={async () => { await act('sys.keep', 'api/v1/system/keep', null); setCk(null) }} />
+        <ActBtn root label={tr('Pulihkan sekarang', 'Revert now')} k="sys.revert" onClick={() => act('sys.revert', 'api/v1/system/revert', null)} />
       </BtnRow>
     </Alert>
   )
@@ -142,7 +143,7 @@ export function CheckpointBanner() {
 function NetJob({ job }: { job: ReturnType<typeof useJob>['job'] }) {
   return job && job.state !== 'none' ? (
     <Card className="p-4 md:p-5">
-      <JobLog job={job} title="Perubahan terakhir" />
+      <JobLog job={job} title={tr('Perubahan terakhir', 'Last change')} />
     </Card>
   ) : null
 }
@@ -160,13 +161,13 @@ export function SecIdentity() {
   }
   return (
     <>
-      <SectionHead title="Nama & waktu">Nama server, zona waktu, dan sinkron jam.</SectionHead>
+      <SectionHead title={tr('Nama & waktu', 'Name & time')}>{tr('Nama server, zona waktu, dan sinkron jam.', 'Server name, time zone and clock sync.')}</SectionHead>
       <div className="grid gap-4">
         <Loading err={err} st={st} />
         {st ? (
           <>
             <Card className="grid gap-4 p-4 md:p-5">
-              <h2 className="text-base font-semibold tracking-tight">Nama host</h2>
+              <h2 className="text-base font-semibold tracking-tight">{tr('Nama host', 'Hostname')}</h2>
               <form
                 className="flex max-w-xl flex-wrap items-end gap-2"
                 onSubmit={(e) => {
@@ -174,17 +175,17 @@ export function SecIdentity() {
                   if (name) void set('hostname', name)
                 }}
               >
-                <Field label={`Sekarang: ${st.hostname}`} htmlFor="hostname" className="min-w-48 flex-1">
+                <Field label={tr(`Sekarang: ${st.hostname}`, `Current: ${st.hostname}`)} htmlFor="hostname" className="min-w-48 flex-1">
                   <Input id="hostname" placeholder={st.hostname} autoCapitalize="off" spellCheck={false} value={name} onChange={(e) => setName(e.target.value.toLowerCase())} />
                 </Field>
                 <Button type="submit" variant="outline">
-                  Ganti
+                  {tr('Ganti', 'Change')}
                 </Button>
               </form>
-              <Note>Huruf kecil, angka, dan '-'. Baris 127.0.1.1 di /etc/hosts ikut diperbarui.</Note>
+              <Note>{tr("Huruf kecil, angka, dan '-'. Baris 127.0.1.1 di /etc/hosts ikut diperbarui.", "Lowercase letters, digits and '-'. The 127.0.1.1 line in /etc/hosts is updated too.")}</Note>
             </Card>
             <Card className="grid gap-4 p-4 md:p-5">
-              <h2 className="text-base font-semibold tracking-tight">Waktu</h2>
+              <h2 className="text-base font-semibold tracking-tight">{tr('Waktu', 'Time')}</h2>
               <form
                 className="flex max-w-xl flex-wrap items-end gap-2"
                 onSubmit={(e) => {
@@ -192,7 +193,7 @@ export function SecIdentity() {
                   if (tz && tz !== st.timezone) void set('timezone', tz)
                 }}
               >
-                <Field label="Zona waktu" htmlFor="tz" className="min-w-48 flex-1">
+                <Field label={tr('Zona waktu', 'Time zone')} htmlFor="tz" className="min-w-48 flex-1">
                   <Select id="tz" value={tz || st.timezone} onChange={(e) => setTz(e.target.value)}>
                     {(st.timezones?.length ? st.timezones : [st.timezone]).map((z) => (
                       <option key={z} value={z}>
@@ -202,20 +203,20 @@ export function SecIdentity() {
                   </Select>
                 </Field>
                 <Button type="submit" variant="outline">
-                  Simpan
+                  {tr('Simpan', 'Save')}
                 </Button>
               </form>
               <div className="flex flex-wrap items-center gap-3 text-sm">
                 <span>
-                  Sinkron jam (NTP): {st.ntp ? (st.ntp_synced ? 'nyala, tersinkron' : 'nyala, belum tersinkron') : 'mati'}
+                  {tr('Sinkron jam (NTP)', 'Clock sync (NTP)')}: {st.ntp ? (st.ntp_synced ? tr('nyala, tersinkron', 'on, synced') : tr('nyala, belum tersinkron', 'on, not synced yet')) : tr('mati', 'off')}
                 </span>
-                <ActBtn root label={st.ntp ? 'Matikan' : 'Nyalakan'} k="sys.ntp" onClick={() => set('ntp', st.ntp ? 'off' : 'on')} />
+                <ActBtn root label={st.ntp ? tr('Matikan', 'Turn off') : tr('Nyalakan', 'Turn on')} k="sys.ntp" onClick={() => set('ntp', st.ntp ? 'off' : 'on')} />
               </div>
               {!st.can_ntp ? (
                 <Note>
-                  Butuh paket systemd-timesyncd —{' '}
+                  {tr('Butuh paket systemd-timesyncd —', 'Needs the systemd-timesyncd package —')}{' '}
                   <a href="#apt" className="underline">
-                    pasang lewat Paket
+                    {tr('pasang lewat Paket', 'install via Packages')}
                   </a>
                   .
                 </Note>
@@ -234,7 +235,7 @@ export function SecNetwork() {
   const running = job?.state === 'running'
   return (
     <>
-      <SectionHead title="Jaringan">IP per antarmuka. Perubahan pulih sendiri dalam 2 menit kecuali Anda menekan Pertahankan.</SectionHead>
+      <SectionHead title={tr('Jaringan', 'Network')}>{tr('IP per antarmuka. Perubahan pulih sendiri dalam 2 menit kecuali Anda menekan Pertahankan.', 'IP per interface. Changes revert on their own after 2 minutes unless you press Keep.')}</SectionHead>
       <div className="grid gap-4">
         <Loading err={err} st={st} />
         <NetJob job={job} />
@@ -275,12 +276,12 @@ function IfaceCard({ i, gateway, busy, onStart }: { i: Iface; gateway?: string; 
     const k = `sys.net ${i.name}`
     if (!guard(k, true)) return
     await act(k, 'api/v1/system/net', { iface: i.name, mode, address, gateway: gw, dns, mode6, address6, gateway6: gw6 }, {
-      title: `Ubah ${i.name}?`,
+      title: tr(`Ubah ${i.name}?`, `Change ${i.name}?`),
       text:
         mode === 'static'
-          ? `${i.name} memakai ${address} lewat ${gw}. Kalau halaman ini tidak bisa menekan Pertahankan dalam 2 menit, config lama kembali sendiri.`
-          : `${i.name} meminta alamat lewat DHCP — alamatnya bisa berubah. Config lama kembali sendiri bila tidak dipertahankan dalam 2 menit.`,
-      okLabel: 'Terapkan',
+          ? tr(`${i.name} memakai ${address} lewat ${gw}. Kalau halaman ini tidak bisa menekan Pertahankan dalam 2 menit, config lama kembali sendiri.`, `${i.name} uses ${address} via ${gw}. If this page cannot press Keep within 2 minutes, the old config comes back on its own.`)
+          : tr(`${i.name} meminta alamat lewat DHCP — alamatnya bisa berubah. Config lama kembali sendiri bila tidak dipertahankan dalam 2 menit.`, `${i.name} gets its address via DHCP — the address may change. The old config comes back on its own unless kept within 2 minutes.`),
+      okLabel: tr('Terapkan', 'Apply'),
     })
     await onStart()
   }
@@ -289,33 +290,33 @@ function IfaceCard({ i, gateway, busy, onStart }: { i: Iface; gateway?: string; 
       <div className="flex flex-wrap items-center gap-2">
         <h2 className="font-mono text-base font-semibold">{i.name}</h2>
         <Badge variant={i.state === 'up' ? 'secondary' : 'outline'}>{i.state}</Badge>
-        <Badge variant="outline">{i.backend || 'tidak diketahui'}{i.method ? ` · ${i.method}` : ''}</Badge>
+        <Badge variant="outline">{i.backend || tr('tidak diketahui', 'unknown')}{i.method ? ` · ${i.method}` : ''}</Badge>
       </div>
       <KV
         rows={[
-          ['Alamat', i.addrs.length ? <span className="break-all font-mono text-xs">{i.addrs.join('  ')}</span> : '—'],
+          [tr('Alamat', 'Address'), i.addrs.length ? <span className="break-all font-mono text-xs">{i.addrs.join('  ')}</span> : '—'],
           ['MAC', <span className="font-mono text-xs">{i.mac || '—'}</span>],
         ]}
       />
       {i.note ? <Note>{i.note}</Note> : null}
       {i.writable && !busy ? (
         <form className="grid max-w-2xl gap-4" onSubmit={submit} noValidate>
-          <div className="flex flex-wrap gap-2" role="radiogroup" aria-label="Cara mendapat alamat">
+          <div className="flex flex-wrap gap-2" role="radiogroup" aria-label={tr('Cara mendapat alamat', 'How to get an address')}>
             {(['dhcp', 'static'] as const).map((m) => (
               <Button key={m} type="button" size="sm" variant={mode === m ? 'default' : 'outline'} aria-pressed={mode === m} onClick={() => setMode(m)}>
-                {m === 'dhcp' ? 'DHCP (otomatis)' : 'IP statis'}
+                {m === 'dhcp' ? tr('DHCP (otomatis)', 'DHCP (automatic)') : tr('IP statis', 'Static IP')}
               </Button>
             ))}
           </div>
           {mode === 'static' ? (
             <div className="grid gap-4 sm:grid-cols-3">
-              <Field label="Alamat/prefix" htmlFor={`addr-${i.name}`} help="mis. 192.168.1.10/24">
+              <Field label={tr('Alamat/prefix', 'Address/prefix')} htmlFor={`addr-${i.name}`} help={tr('mis. 192.168.1.10/24', 'e.g. 192.168.1.10/24')}>
                 <Input id={`addr-${i.name}`} inputMode="decimal" spellCheck={false} value={address} onChange={(e) => setAddress(e.target.value)} />
               </Field>
               <Field label="Gateway" htmlFor={`gw-${i.name}`}>
                 <Input id={`gw-${i.name}`} inputMode="decimal" spellCheck={false} value={gw} onChange={(e) => setGw(e.target.value)} />
               </Field>
-              <Field label="DNS" htmlFor={`dns-${i.name}`} help="pisahkan dengan koma">
+              <Field label="DNS" htmlFor={`dns-${i.name}`} help={tr('pisahkan dengan koma', 'comma separated')}>
                 <Input id={`dns-${i.name}`} inputMode="decimal" spellCheck={false} placeholder="1.1.1.1, 9.9.9.9" value={dns} onChange={(e) => setDns(e.target.value)} />
               </Field>
             </div>
@@ -323,23 +324,23 @@ function IfaceCard({ i, gateway, busy, onStart }: { i: Iface; gateway?: string; 
           <div className="grid gap-4 sm:grid-cols-3 sm:items-start">
             <Field label="IPv6" htmlFor={`v6-${i.name}`}>
               <Select id={`v6-${i.name}`} value={mode6} onChange={(e) => setMode6(e.target.value as '' | 'auto' | 'static')}>
-                <option value="">Biarkan</option>
-                <option value="auto">Otomatis (router)</option>
-                <option value="static">Statis</option>
+                <option value="">{tr('Biarkan', 'Leave as is')}</option>
+                <option value="auto">{tr('Otomatis (router)', 'Automatic (router)')}</option>
+                <option value="static">{tr('Statis', 'Static')}</option>
               </Select>
             </Field>
             {mode6 === 'static' ? (
               <>
-                <Field label="Alamat IPv6/prefix" htmlFor={`addr6-${i.name}`} help="mis. 2001:db8::10/64">
+                <Field label={tr('Alamat IPv6/prefix', 'IPv6 address/prefix')} htmlFor={`addr6-${i.name}`} help={tr('mis. 2001:db8::10/64', 'e.g. 2001:db8::10/64')}>
                   <Input id={`addr6-${i.name}`} spellCheck={false} autoCapitalize="off" value={address6} onChange={(e) => setAddress6(e.target.value)} />
                 </Field>
-                <Field label="Gateway IPv6" htmlFor={`gw6-${i.name}`} help="opsional, sering fe80::1">
+                <Field label="Gateway IPv6" htmlFor={`gw6-${i.name}`} help={tr('opsional, sering fe80::1', 'optional, often fe80::1')}>
                   <Input id={`gw6-${i.name}`} spellCheck={false} autoCapitalize="off" value={gw6} onChange={(e) => setGw6(e.target.value)} />
                 </Field>
               </>
             ) : null}
           </div>
-          <SubmitBtn label="Terapkan" k={`sys.net ${i.name}`} />
+          <SubmitBtn label={tr('Terapkan', 'Apply')} k={`sys.net ${i.name}`} />
         </form>
       ) : null}
     </Card>
@@ -371,9 +372,9 @@ export function SecSSH() {
     const password = pw ?? ssh.password
     const root_login = root || ssh.root_login
     await act('sys.ssh', 'api/v1/system/ssh', { password, root_login }, {
-      title: 'Terapkan pengaturan SSH?',
-      text: 'Sesi SSH yang sedang terbuka tidak terputus. Coba masuk dari terminal BARU; kalau tidak dipertahankan dalam 2 menit, pengaturan lama kembali sendiri.',
-      okLabel: 'Terapkan',
+      title: tr('Terapkan pengaturan SSH?', 'Apply SSH settings?'),
+      text: tr('Sesi SSH yang sedang terbuka tidak terputus. Coba masuk dari terminal BARU; kalau tidak dipertahankan dalam 2 menit, pengaturan lama kembali sendiri.', 'Open SSH sessions are not dropped. Try logging in from a NEW terminal; if not kept within 2 minutes, the old settings come back on their own.'),
+      okLabel: tr('Terapkan', 'Apply'),
     })
     await reloadJob()
     await load()
@@ -381,21 +382,21 @@ export function SecSSH() {
 
   return (
     <>
-      <SectionHead title="SSH">Kunci untuk masuk, lalu matikan login dengan kata sandi.</SectionHead>
+      <SectionHead title="SSH">{tr('Kunci untuk masuk, lalu matikan login dengan kata sandi.', 'Keys to log in, then turn off password login.')}</SectionHead>
       <div className="grid gap-4">
         <Loading err={err} st={st} />
         <NetJob job={job} />
-        {ssh && !ssh.installed ? <Alert tone="warn">openssh-server tidak terpasang.</Alert> : null}
+        {ssh && !ssh.installed ? <Alert tone="warn">{tr('openssh-server tidak terpasang.', 'openssh-server is not installed.')}</Alert> : null}
         {ssh?.installed ? (
           <>
             <Card className="grid gap-4 p-4 md:p-5">
-              <h2 className="text-base font-semibold tracking-tight">Kunci yang boleh masuk</h2>
+              <h2 className="text-base font-semibold tracking-tight">{tr('Kunci yang boleh masuk', 'Authorized keys')}</h2>
               {ssh.users.map((u) => (
                 <div key={u.name} className="grid gap-1.5">
                   <p className="flex items-center gap-2 text-sm font-medium">
                     <span className="font-mono">{u.name}</span>
                     {u.sudo && u.name !== 'root' ? <Badge variant="outline">sudo</Badge> : null}
-                    <span className="text-muted-foreground">· {u.keys.length} kunci</span>
+                    <span className="text-muted-foreground">· {u.keys.length} {tr('kunci', 'keys')}</span>
                   </p>
                   {u.keys.map((k) => (
                     <div key={k.fingerprint} className="flex flex-wrap items-center gap-x-3 gap-y-1 rounded-md border px-3 py-2 text-sm">
@@ -403,17 +404,17 @@ export function SecSSH() {
                         <span className="block font-medium">{k.comment || k.type}</span>
                         <span className="block break-all font-mono text-xs text-muted-foreground">{k.fingerprint}</span>
                       </span>
-                      {k.options ? <Badge variant="outline">ada opsi</Badge> : null}
+                      {k.options ? <Badge variant="outline">{tr('ada opsi', 'has options')}</Badge> : null}
                       <ActBtn
                         root
                         danger
-                        label="Hapus"
+                        label={tr('Hapus', 'Delete')}
                         k={`sys.key.del ${k.fingerprint}`}
                         onClick={async () => {
                           await act(`sys.key.del ${k.fingerprint}`, 'api/v1/system/ssh/keys/remove', { user: u.name, fingerprint: k.fingerprint }, {
-                            title: `Hapus kunci ${k.comment || ''}?`,
-                            text: `Pemilik kunci ini tidak bisa masuk lagi sebagai ${u.name}.`,
-                            okLabel: 'Hapus',
+                            title: tr(`Hapus kunci ${k.comment || ''}?`, `Delete key ${k.comment || ''}?`),
+                            text: tr(`Pemilik kunci ini tidak bisa masuk lagi sebagai ${u.name}.`, `The owner of this key can no longer log in as ${u.name}.`),
+                            okLabel: tr('Hapus', 'Delete'),
                             danger: true,
                           })
                           await load()
@@ -425,7 +426,7 @@ export function SecSSH() {
               ))}
               <form className="grid max-w-2xl gap-3 border-t pt-4" onSubmit={addKey}>
                 <div className="grid gap-3 sm:grid-cols-[12rem_1fr] sm:items-start">
-                  <Field label="Untuk pengguna" htmlFor="key-user">
+                  <Field label={tr('Untuk pengguna', 'For user')} htmlFor="key-user">
                     <Select id="key-user" value={user || ssh.users[0]?.name} onChange={(e) => setUser(e.target.value)}>
                       {ssh.users.map((u) => (
                         <option key={u.name} value={u.name}>
@@ -434,40 +435,40 @@ export function SecSSH() {
                       ))}
                     </Select>
                   </Field>
-                  <Field label="Kunci publik" htmlFor="key-pub" help="Isi berkas ~/.ssh/id_ed25519.pub di perangkat Anda.">
-                    <Textarea id="key-pub" rows={3} spellCheck={false} autoComplete="off" placeholder="ssh-ed25519 AAAA… nama@perangkat" value={key} onChange={(e) => setKey(e.target.value)} />
+                  <Field label={tr('Kunci publik', 'Public key')} htmlFor="key-pub" help={tr('Isi berkas ~/.ssh/id_ed25519.pub di perangkat Anda.', 'The contents of ~/.ssh/id_ed25519.pub on your device.')}>
+                    <Textarea id="key-pub" rows={3} spellCheck={false} autoComplete="off" placeholder={tr('ssh-ed25519 AAAA… nama@perangkat', 'ssh-ed25519 AAAA… name@device')} value={key} onChange={(e) => setKey(e.target.value)} />
                   </Field>
                 </div>
-                <SubmitBtn label="Tambah kunci" k="sys.key.add" />
+                <SubmitBtn label={tr('Tambah kunci', 'Add key')} k="sys.key.add" />
               </form>
             </Card>
 
             <Card className="grid gap-4 p-4 md:p-5">
-              <h2 className="text-base font-semibold tracking-tight">Cara masuk</h2>
+              <h2 className="text-base font-semibold tracking-tight">{tr('Cara masuk', 'Login methods')}</h2>
               <Note>
-                Sekarang: login sandi {ssh.password ? 'nyala' : 'mati'} · root {ssh.root_login} · port {ssh.ports.join(', ')}
+                {tr('Sekarang: login sandi', 'Now: password login')} {ssh.password ? tr('nyala', 'on') : tr('mati', 'off')} · root {ssh.root_login} · port {ssh.ports.join(', ')}
               </Note>
               {!ssh.dropin ? (
-                <Alert tone="warn">sshd_config tidak meng-include sshd_config.d — atur di berkas itu langsung.</Alert>
+                <Alert tone="warn">{tr('sshd_config tidak meng-include sshd_config.d — atur di berkas itu langsung.', 'sshd_config does not include sshd_config.d — edit that file directly.')}</Alert>
               ) : busy ? (
-                <Note>Menunggu perubahan sebelumnya dipertahankan atau dipulihkan.</Note>
+                <Note>{tr('Menunggu perubahan sebelumnya dipertahankan atau dipulihkan.', 'Waiting for the previous change to be kept or reverted.')}</Note>
               ) : (
                 <form className="grid max-w-xl gap-3" onSubmit={harden}>
                   <Check
                     checked={!(pw ?? ssh.password)}
                     onChange={(e) => setPw(!e.target.checked)}
-                    label="Matikan login dengan kata sandi (hanya kunci)"
+                    label={tr('Matikan login dengan kata sandi (hanya kunci)', 'Turn off password login (keys only)')}
                     disabled={!anyKey && ssh.password}
                   />
-                  {!anyKey ? <Note>Tambahkan kunci dulu — tanpa kunci, mematikan kata sandi berarti tidak ada yang bisa masuk.</Note> : null}
-                  <Field label="Login sebagai root" htmlFor="root-login">
+                  {!anyKey ? <Note>{tr('Tambahkan kunci dulu — tanpa kunci, mematikan kata sandi berarti tidak ada yang bisa masuk.', 'Add a key first — without one, turning off passwords means nobody can log in.')}</Note> : null}
+                  <Field label={tr('Login sebagai root', 'Root login')} htmlFor="root-login">
                     <Select id="root-login" value={root || ssh.root_login} onChange={(e) => setRoot(e.target.value)}>
-                      <option value="no">tidak boleh</option>
-                      <option value="prohibit-password">hanya dengan kunci</option>
-                      <option value="yes">boleh (kunci atau sandi)</option>
+                      <option value="no">{tr('tidak boleh', 'not allowed')}</option>
+                      <option value="prohibit-password">{tr('hanya dengan kunci', 'key only')}</option>
+                      <option value="yes">{tr('boleh (kunci atau sandi)', 'allowed (key or password)')}</option>
                     </Select>
                   </Field>
-                  <SubmitBtn label="Terapkan" k="sys.ssh" />
+                  <SubmitBtn label={tr('Terapkan', 'Apply')} k="sys.ssh" />
                 </form>
               )}
             </Card>
@@ -493,40 +494,40 @@ export function SecFirewall() {
     if (!guard(k, true) || !fw) return
     const list = portText.split(/[\s,]+/).filter(Boolean).map((p) => (/^\d+$/.test(p) ? `tcp:${p}` : p))
     const badP = list.find((p) => !/^(tcp|udp):\d{1,5}$/.test(p))
-    if (badP) return setMiss(`"${badP}" bukan port: tulis 443, tcp:443, atau udp:51820`)
+    if (badP) return setMiss(tr(`"${badP}" bukan port: tulis 443, tcp:443, atau udp:51820`, `"${badP}" is not a port: write 443, tcp:443 or udp:51820`))
     await act(k, 'api/v1/system/firewall', { enabled, tailnet: tailnet ?? fw.config.tailnet, ports: list }, enabled ? {
-      title: 'Nyalakan firewall?',
-      text: `Semua koneksi masuk ditolak kecuali port SSH & issboard (${fw.must.map((p) => p.port).join(', ')})${list.length ? ' dan ' + list.join(', ') : ''}. Kalau tidak dipertahankan dalam 2 menit, aturan lama kembali sendiri.`,
-      okLabel: 'Nyalakan',
-    } : { title: 'Matikan firewall issboard?', text: 'Tabel inet issboard dilepas; aturan firewall lain (Docker, milik Anda) tidak disentuh.', okLabel: 'Matikan' })
+      title: tr('Nyalakan firewall?', 'Turn on the firewall?'),
+      text: tr(`Semua koneksi masuk ditolak kecuali port SSH & issboard (${fw.must.map((p) => p.port).join(', ')})${list.length ? ' dan ' + list.join(', ') : ''}. Kalau tidak dipertahankan dalam 2 menit, aturan lama kembali sendiri.`, `All incoming connections are refused except the SSH & issboard ports (${fw.must.map((p) => p.port).join(', ')})${list.length ? ' and ' + list.join(', ') : ''}. If not kept within 2 minutes, the old rules come back on their own.`),
+      okLabel: tr('Nyalakan', 'Turn on'),
+    } : { title: tr('Matikan firewall issboard?', 'Turn off the issboard firewall?'), text: tr('Tabel inet issboard dilepas; aturan firewall lain (Docker, milik Anda) tidak disentuh.', 'The issboard inet table is removed; other firewall rules (Docker, your own) are not touched.'), okLabel: tr('Matikan', 'Turn off') })
     await reloadJob()
     await load()
   }
   return (
     <>
-      <SectionHead title="Firewall">Tolak koneksi masuk kecuali port yang Anda buka. SSH dan issboard selalu terbuka.</SectionHead>
+      <SectionHead title="Firewall">{tr('Tolak koneksi masuk kecuali port yang Anda buka. SSH dan issboard selalu terbuka.', 'Refuse incoming connections except the ports you open. SSH and issboard are always open.')}</SectionHead>
       <div className="grid gap-4">
         <Loading err={err} st={st} />
         <NetJob job={job} />
         {fw && !fw.installed ? (
           <Alert tone="warn">
-            nftables belum terpasang —{' '}
+            {tr('nftables belum terpasang —', 'nftables is not installed —')}{' '}
             <a href="#apt" className="underline">
-              pasang lewat Paket
+              {tr('pasang lewat Paket', 'install via Packages')}
             </a>
             .
           </Alert>
         ) : null}
-        {fw?.other ? <Alert tone="warn">{fw.other} aktif — firewall diatur di sana; issboard tidak menimpanya.</Alert> : null}
+        {fw?.other ? <Alert tone="warn">{fw.other} {tr('aktif — firewall diatur di sana; issboard tidak menimpanya.', 'is active — the firewall is managed there; issboard does not override it.')}</Alert> : null}
         {fw?.installed && !fw.other ? (
           <Card className="grid gap-4 p-4 md:p-5">
             <div className="flex flex-wrap items-center gap-2">
               <h2 className="text-base font-semibold tracking-tight">Firewall issboard</h2>
-              <Badge variant={fw.active ? 'secondary' : 'outline'}>{fw.active ? 'nyala' : 'mati'}</Badge>
+              <Badge variant={fw.active ? 'secondary' : 'outline'}>{fw.active ? tr('nyala', 'on') : tr('mati', 'off')}</Badge>
             </div>
-            <Note>Selalu terbuka: {fw.must.map((p) => `${p.proto}:${p.port}`).join(', ')} (SSH dan issboard).</Note>
+            <Note>{tr('Selalu terbuka', 'Always open')}: {fw.must.map((p) => `${p.proto}:${p.port}`).join(', ')} ({tr('SSH dan issboard', 'SSH and issboard')}).</Note>
             {busy ? (
-              <Note>Menunggu perubahan sebelumnya dipertahankan atau dipulihkan.</Note>
+              <Note>{tr('Menunggu perubahan sebelumnya dipertahankan atau dipulihkan.', 'Waiting for the previous change to be kept or reverted.')}</Note>
             ) : (
               <form
                 className="grid max-w-xl gap-3"
@@ -536,7 +537,7 @@ export function SecFirewall() {
                 }}
                 noValidate
               >
-                <Field label="Port lain yang dibuka" htmlFor="fw-ports" help="Satu per baris: 443, tcp:8443, udp:51820.">
+                <Field label={tr('Port lain yang dibuka', 'Other open ports')} htmlFor="fw-ports" help={tr('Satu per baris: 443, tcp:8443, udp:51820.', 'One per line: 443, tcp:8443, udp:51820.')}>
                   <Textarea
                     id="fw-ports"
                     rows={4}
@@ -550,20 +551,20 @@ export function SecFirewall() {
                   />
                 </Field>
                 {miss ? <p className="text-sm text-crit">{miss}</p> : null}
-                <Check checked={tailnet ?? fw.config.tailnet} onChange={(e) => setTailnet(e.target.checked)} label="Izinkan semua dari tailnet (tailscale0)" />
+                <Check checked={tailnet ?? fw.config.tailnet} onChange={(e) => setTailnet(e.target.checked)} label={tr('Izinkan semua dari tailnet (tailscale0)', 'Allow everything from the tailnet (tailscale0)')} />
                 <BtnRow>
-                  <SubmitBtn label={fw.active ? 'Terapkan' : 'Nyalakan firewall'} k="sys.firewall" />
+                  <SubmitBtn label={fw.active ? tr('Terapkan', 'Apply') : tr('Nyalakan firewall', 'Turn on firewall')} k="sys.firewall" />
                 </BtnRow>
                 {fw.active ? (
                   <div>
                     <Button type="button" size="sm" variant="ghost" onClick={() => apply(false)}>
-                      Matikan firewall
+                      {tr('Matikan firewall', 'Turn off firewall')}
                     </Button>
                   </div>
                 ) : null}
               </form>
             )}
-            <Note>Port yang diterbitkan container Docker tidak disaring aturan ini — batasi di compose (mis. 127.0.0.1:8080:80).</Note>
+            <Note>{tr('Port yang diterbitkan container Docker tidak disaring aturan ini — batasi di compose (mis. 127.0.0.1:8080:80).', 'Ports published by Docker containers are not filtered by these rules — restrict them in compose (e.g. 127.0.0.1:8080:80).')}</Note>
           </Card>
         ) : null}
       </div>
@@ -584,8 +585,8 @@ export function SecUsers() {
 
   const add = async () => {
     setMsg('')
-    if (f.pw !== f.pw2) return setMsg('Kedua kata sandi tidak sama.')
-    if (f.pw.length < 10) return setMsg('Kata sandi minimal 10 karakter.')
+    if (f.pw !== f.pw2) return setMsg(tr('Kedua kata sandi tidak sama.', 'The passwords do not match.'))
+    if (f.pw.length < 10) return setMsg(tr('Kata sandi minimal 10 karakter.', 'Password must be at least 10 characters.'))
     if (!guard('sys.user.add', true)) return
     if (await act('sys.user.add', 'api/v1/system/users', { name: f.name, password: f.pw, sudo: f.sudo && canSudo, key: f.key })) {
       setF({ name: '', pw: '', pw2: '', sudo: true, key: '' })
@@ -596,7 +597,7 @@ export function SecUsers() {
     if (!guard('sys.sudo.' + user, true)) return
     await act('sys.sudo.' + user, 'api/v1/system/users/sudo', { user, sudo: on }, on
       ? undefined
-      : { title: `Cabut sudo ${user}?`, text: `${user} tidak bisa lagi menjalankan perintah sebagai root.`, okLabel: 'Cabut', danger: true })
+      : { title: tr(`Cabut sudo ${user}?`, `Revoke sudo for ${user}?`), text: tr(`${user} tidak bisa lagi menjalankan perintah sebagai root.`, `${user} can no longer run commands as root.`), okLabel: tr('Cabut', 'Revoke'), danger: true })
     await load()
   }
   const installSudo = async () => {
@@ -606,7 +607,7 @@ export function SecUsers() {
 
   return (
     <>
-      <SectionHead title="Pengguna">Pengguna yang bisa login ke server, dan siapa yang boleh sudo.</SectionHead>
+      <SectionHead title={tr('Pengguna', 'Users')}>{tr('Pengguna yang bisa login ke server, dan siapa yang boleh sudo.', 'Users who can log in to the server, and who may sudo.')}</SectionHead>
       <div className="grid gap-4">
         <Loading err={err} st={st} />
         {st ? (
@@ -614,25 +615,25 @@ export function SecUsers() {
             {!canSudo ? (
               <Alert tone="warn">
                 <span className="flex flex-wrap items-center gap-3">
-                  Paket sudo belum terpasang — pengguna admin butuh sudo.
-                  <ActBtn root label="Pasang sudo" k="apt.run" onClick={() => void installSudo()} />
+                  {tr('Paket sudo belum terpasang — pengguna admin butuh sudo.', 'The sudo package is not installed — admin users need sudo.')}
+                  <ActBtn root label={tr('Pasang sudo', 'Install sudo')} k="apt.run" onClick={() => void installSudo()} />
                 </span>
               </Alert>
             ) : null}
             <Card className="grid gap-3 p-4 md:p-5">
-              <h2 className="text-base font-semibold tracking-tight">Pengguna login</h2>
+              <h2 className="text-base font-semibold tracking-tight">{tr('Pengguna login', 'Login users')}</h2>
               <ul className="divide-y">
                 {users.map((u) => (
                   <li key={u.name} className="flex flex-wrap items-center gap-2 py-2.5">
                     <span className="font-mono text-sm font-semibold">{u.name}</span>
                     {u.name === 'root' ? <Badge variant="outline">root</Badge> : u.sudo ? <Badge variant="secondary">admin · sudo</Badge> : null}
-                    <span className="text-sm text-muted-foreground">· {u.keys.length} kunci SSH</span>
+                    <span className="text-sm text-muted-foreground">· {u.keys.length} {tr('kunci SSH', 'SSH keys')}</span>
                     {u.name !== 'root' && canSudo ? (
                       <span className="ml-auto">
                         <ActBtn
                           root
                           danger={u.sudo}
-                          label={u.sudo ? 'Cabut sudo' : 'Jadikan admin'}
+                          label={u.sudo ? tr('Cabut sudo', 'Revoke sudo') : tr('Jadikan admin', 'Make admin')}
                           k={'sys.sudo.' + u.name}
                           onClick={() => void setSudo(u.name, !u.sudo)}
                         />
@@ -642,12 +643,12 @@ export function SecUsers() {
                 ))}
               </ul>
               {!users.some((u) => u.name !== 'root' && u.sudo) ? (
-                <Note>Belum ada pengguna admin selain root. Buat satu di bawah, lalu login SSH sebagai pengguna itu, bukan root.</Note>
+                <Note>{tr('Belum ada pengguna admin selain root. Buat satu di bawah, lalu login SSH sebagai pengguna itu, bukan root.', 'No admin users besides root yet. Create one below, then log in over SSH as that user, not root.')}</Note>
               ) : null}
             </Card>
 
             <Card className="grid gap-4 p-4 md:p-5">
-              <h2 className="text-base font-semibold tracking-tight">Buat pengguna</h2>
+              <h2 className="text-base font-semibold tracking-tight">{tr('Buat pengguna', 'Create user')}</h2>
               <form
                 className="grid max-w-xl gap-3"
                 onSubmit={(e) => {
@@ -655,7 +656,7 @@ export function SecUsers() {
                   void add()
                 }}
               >
-                <Field label="Nama" htmlFor="u-name">
+                <Field label={tr('Nama', 'Name')} htmlFor="u-name">
                   <Input
                     id="u-name"
                     required
@@ -667,26 +668,26 @@ export function SecUsers() {
                   />
                 </Field>
                 <div className="grid gap-3 sm:grid-cols-2">
-                  <Field label="Kata sandi (untuk sudo)" htmlFor="u-pw">
+                  <Field label={tr('Kata sandi (untuk sudo)', 'Password (for sudo)')} htmlFor="u-pw">
                     <Input id="u-pw" type="password" autoComplete="new-password" required value={f.pw} onChange={(e) => setF((x) => ({ ...x, pw: e.target.value }))} />
                   </Field>
-                  <Field label="Ulangi" htmlFor="u-pw2">
+                  <Field label={tr('Ulangi', 'Repeat')} htmlFor="u-pw2">
                     <Input id="u-pw2" type="password" autoComplete="new-password" required value={f.pw2} onChange={(e) => setF((x) => ({ ...x, pw2: e.target.value }))} />
                   </Field>
                 </div>
-                <Field label="Kunci SSH (opsional)" htmlFor="u-key" help="Isi berkas ~/.ssh/id_ed25519.pub di perangkat Anda.">
+                <Field label={tr('Kunci SSH (opsional)', 'SSH key (optional)')} htmlFor="u-key" help={tr('Isi berkas ~/.ssh/id_ed25519.pub di perangkat Anda.', 'The contents of ~/.ssh/id_ed25519.pub on your device.')}>
                   <Textarea
                     id="u-key"
                     rows={3}
                     className="font-mono text-xs"
-                    placeholder="ssh-ed25519 AAAA… nama@perangkat"
+                    placeholder={tr('ssh-ed25519 AAAA… nama@perangkat', 'ssh-ed25519 AAAA… name@device')}
                     value={f.key}
                     onChange={(e) => setF((x) => ({ ...x, key: e.target.value }))}
                   />
                 </Field>
-                <Check checked={f.sudo && canSudo} disabled={!canSudo} onChange={(e) => setF((x) => ({ ...x, sudo: e.target.checked }))} label="Admin — boleh sudo" />
+                <Check checked={f.sudo && canSudo} disabled={!canSudo} onChange={(e) => setF((x) => ({ ...x, sudo: e.target.checked }))} label={tr('Admin — boleh sudo', 'Admin — may sudo')} />
                 {msg ? <p className="text-sm text-crit">{msg}</p> : null}
-                <SubmitBtn label="Buat pengguna" k="sys.user.add" />
+                <SubmitBtn label={tr('Buat pengguna', 'Create user')} k="sys.user.add" />
               </form>
             </Card>
           </>

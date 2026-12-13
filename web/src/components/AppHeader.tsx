@@ -3,7 +3,9 @@ import { useState } from 'react'
 import { Badge } from '@/components/ui/badge'
 import { IconButton } from '@/components/IconButton'
 import { cn } from '@/lib/format'
+import { tr } from '@/lib/i18n'
 import { isDark, toggleTheme } from '@/lib/theme'
+import { LangButton } from '@/components/LangButton'
 
 /* Kepala halaman bersama dashboard dan kelola. Selebar layar (chrome tidak
    dibatasi lebarnya); isinya mengikuti lebar halaman. */
@@ -25,7 +27,7 @@ export function AppHeader({
   children?: React.ReactNode
 }) {
   const [dark, setDark] = useState(isDark)
-  const label = dark ? 'Pakai tema terang' : 'Pakai tema gelap'
+  const label = dark ? tr('Pakai tema terang', 'Use light theme') : tr('Pakai tema gelap', 'Use dark theme')
   return (
     <header className="sticky top-0 z-20 border-b bg-background/95">
       <div className={cn('mx-auto flex flex-wrap items-center gap-x-3 gap-y-2 px-3 py-2 sm:px-4 md:px-6', wide ? 'max-w-[1440px]' : 'max-w-[1200px]')}>
@@ -40,7 +42,7 @@ export function AppHeader({
               {host}
             </Badge>
           ) : null}
-          {demo ? <Badge variant="warn" className="shrink-0">data palsu</Badge> : null}
+          {demo ? <Badge variant="warn" className="shrink-0">{tr('data palsu', 'fake data')}</Badge> : null}
           </div>
           {sub ? <div className="mt-0.5 min-w-0">{sub}</div> : null}
         </div>
@@ -51,6 +53,7 @@ export function AppHeader({
             </span>
           ) : null}
           {children}
+          <LangButton />
           <IconButton label={label} onClick={() => setDark(toggleTheme())}>
             {dark ? <Sun /> : <Moon />}
           </IconButton>

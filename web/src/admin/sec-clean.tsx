@@ -10,6 +10,7 @@ import { bytes } from '@/lib/format'
 import type { Cleaner, CleanImage } from '@/lib/types'
 import { useAdmin } from './ctx'
 import { ActBtn, BtnRow, Fold, FoldBody, InlineFold, KV, Note, SectionHead } from './ui'
+import { tr } from '@/lib/i18n'
 
 const MIB = 1024 ** 2
 
@@ -43,39 +44,39 @@ export function SecCleaner() {
 
   return (
     <>
-      <SectionHead title="Pembersih">
-        Ruang yang bisa dikembalikan di host ini. Tidak ada yang dibuang otomatis — tiap bagian dipilih dan dikonfirmasi sendiri.
+      <SectionHead title={tr('Pembersih', 'Cleaner')}>
+        {tr('Ruang yang bisa dikembalikan di host ini. Tidak ada yang dibuang otomatis — tiap bagian dipilih dan dikonfirmasi sendiri.', 'Space you can reclaim on this host. Nothing is removed automatically — each part is chosen and confirmed by you.')}
       </SectionHead>
       {!c ? (
         <Card className="p-4 md:p-5">
-          <Note>Menghitung penggunaan… (Docker butuh beberapa detik untuk mengukur volume)</Note>
+          <Note>{tr('Menghitung penggunaan… (Docker butuh beberapa detik untuk mengukur volume)', 'Measuring usage… (Docker needs a few seconds to measure volumes)')}</Note>
         </Card>
       ) : c.error ? (
-        <Alert tone="crit">Gagal memuat: {c.error}</Alert>
+        <Alert tone="crit">{tr('Gagal memuat', 'Failed to load')}: {c.error}</Alert>
       ) : (
         <div className="grid gap-4">
           <Card className="grid gap-3 p-4 md:p-5">
             <div className="flex flex-wrap items-baseline gap-x-2 gap-y-1">
               <span className="text-3xl font-semibold leading-none tabular-nums">±{bytes(total)}</span>
-              <span className="text-sm text-muted-foreground">bisa dikembalikan</span>
+              <span className="text-sm text-muted-foreground">{tr('bisa dikembalikan', 'reclaimable')}</span>
               <Button variant="ghost" size="sm" className="ml-auto" onClick={() => void load()}>
-                Hitung ulang
+                {tr('Hitung ulang', 'Recount')}
               </Button>
             </div>
             <div className="flex flex-wrap gap-2 text-sm">
               {h ? <Badge variant="secondary">APT {bytes(h.apt_cache_bytes + h.autoremove_bytes)}</Badge> : null}
               {h ? <Badge variant="secondary">Journal {bytes(h.journal_bytes)}</Badge> : null}
               {d ? <Badge variant="secondary">Image {bytes(free.reduce((a, i) => a + i.size, 0))}</Badge> : null}
-              {d ? <Badge variant="secondary">Volume yatim {orphans.length}</Badge> : null}
+              {d ? <Badge variant="secondary">{tr('Volume yatim', 'Orphaned volumes')} {orphans.length}</Badge> : null}
             </div>
-            <Note>Ukuran image dijumlah per image; layer yang dipakai bersama membuat yang benar-benar dibebaskan bisa lebih kecil.</Note>
+            <Note>{tr('Ukuran image dijumlah per image; layer yang dipakai bersama membuat yang benar-benar dibebaskan bisa lebih kecil.', 'Image sizes are summed per image; shared layers mean the space actually freed can be smaller.')}</Note>
           </Card>
 
-          {c.host_error ? <Alert tone="warn">APT & journal tidak terbaca: {c.host_error}</Alert> : null}
+          {c.host_error ? <Alert tone="warn">{tr('APT & journal tidak terbaca', 'APT & journal unreadable')}: {c.host_error}</Alert> : null}
           {h ? <AptCard h={h} reload={load} /> : null}
           {h ? <JournalCard bytesNow={h.journal_bytes} min={c.journal_min} max={c.journal_max} reload={load} /> : null}
 
-          {c.docker_error ? <Alert tone="warn">Docker tidak terbaca: {c.docker_error}</Alert> : null}
+          {c.docker_error ? <Alert tone="warn">{tr('Docker tidak terbaca', 'Docker unreadable')}: {c.docker_error}</Alert> : null}
           {d ? <ImagesCard imgs={imgs} keep={c.keep || []} reload={load} /> : null}
           {d ? <VolumesCard vols={orphans} reload={load} /> : null}
           {d ? <LeftoverCard d={d} reload={load} /> : null}
@@ -115,27 +116,27 @@ function AptCard({ h, reload }: { h: NonNullable<Cleaner['host']>; reload: Reloa
   return (
     <Fold
       level={k.reboot ? 'warn' : undefined}
-      title="APT (paket sistem)"
+      title={tr('APT (paket sistem)', 'APT (system packages)')}
       aside={<span className="text-sm tabular-nums text-muted-foreground">{bytes(sum)}</span>}
-      sub={k.reboot ? <span className="text-sm font-medium text-warn">Kernel baru menunggu reboot</span> : undefined}
+      sub={k.reboot ? <span className="text-sm font-medium text-warn">{tr('Kernel baru menunggu reboot', 'New kernel waiting for reboot')}</span> : undefined}
       open={sum > 50 * MIB || auto.length + rc.length > 0 || busy || k.reboot}
     >
       <FoldBody>
-        {busy ? <Alert tone="warn">Pekerjaan apt sedang berjalan di latar. Halaman ini memperbarui sendiri.</Alert> : null}
+        {busy ? <Alert tone="warn">{tr('Pekerjaan apt sedang berjalan di latar. Halaman ini memperbarui sendiri.', 'An apt job is running in the background. This page refreshes itself.')}</Alert> : null}
         <KV
           rows={[
-            ['Cache unduhan', bytes(h.apt_cache_bytes)],
-            ['Tak terpakai', auto.length ? `${auto.length} paket · ±${bytes(h.autoremove_bytes)}` : 'tidak ada'],
-            ['Sisa config', rc.length ? `${rc.length} paket (sudah dihapus, config tertinggal)` : 'tidak ada'],
+            [tr('Cache unduhan', 'Download cache'), bytes(h.apt_cache_bytes)],
+            [tr('Tak terpakai', 'Unused'), auto.length ? tr(`${auto.length} paket · ±${bytes(h.autoremove_bytes)}`, `${auto.length} packages · ±${bytes(h.autoremove_bytes)}`) : tr('tidak ada', 'none')],
+            [tr('Sisa config', 'Leftover config'), rc.length ? tr(`${rc.length} paket (sudah dihapus, config tertinggal)`, `${rc.length} packages (removed, config left behind)`) : tr('tidak ada', 'none')],
             [
               'Kernel',
               k.reboot ? (
                 <span>
-                  jalan <span className="font-mono">{k.running}</span>, terpasang <span className="font-mono">{newest}</span> —{' '}
+                  {tr('jalan', 'running')} <span className="font-mono">{k.running}</span>, {tr('terpasang', 'installed')} <span className="font-mono">{newest}</span> —{' '}
                   <a href="#reboot" className="underline">
                     reboot
                   </a>{' '}
-                  untuk memakainya. Kernel lama baru bisa dibuang autoremove setelah reboot.
+                  {tr('untuk memakainya. Kernel lama baru bisa dibuang autoremove setelah reboot.', 'to use it. Old kernels can only be autoremoved after the reboot.')}
                 </span>
               ) : (
                 <span className="font-mono">{k.running}</span>
@@ -144,12 +145,12 @@ function AptCard({ h, reload }: { h: NonNullable<Cleaner['host']>; reload: Reloa
           ]}
         />
         {auto.length ? (
-          <InlineFold label={`Paket yang dibuang autoremove (${auto.length})`}>
+          <InlineFold label={tr(`Paket yang dibuang autoremove (${auto.length})`, `Packages autoremove will remove (${auto.length})`)}>
             <Pkgs names={auto} />
           </InlineFold>
         ) : null}
         {rc.length ? (
-          <InlineFold label={`Paket dengan sisa config (${rc.length})`}>
+          <InlineFold label={tr(`Paket dengan sisa config (${rc.length})`, `Packages with leftover config (${rc.length})`)}>
             <Pkgs names={rc} />
           </InlineFold>
         ) : null}
@@ -157,13 +158,13 @@ function AptCard({ h, reload }: { h: NonNullable<Cleaner['host']>; reload: Reloa
           <ActBtn
             root
             k="clean.apt-clean"
-            label={`Bersihkan cache (${bytes(h.apt_cache_bytes)})`}
+            label={tr(`Bersihkan cache (${bytes(h.apt_cache_bytes)})`, `Clean cache (${bytes(h.apt_cache_bytes)})`)}
             onClick={() =>
               void run(
                 'apt-clean',
-                'Bersihkan cache APT?',
-                'apt-get clean: berkas .deb yang sudah diunduh dibuang. Paket terpasang tidak tersentuh; apt mengunduh ulang kalau butuh.',
-                'Bersihkan cache',
+                tr('Bersihkan cache APT?', 'Clean the APT cache?'),
+                tr('apt-get clean: berkas .deb yang sudah diunduh dibuang. Paket terpasang tidak tersentuh; apt mengunduh ulang kalau butuh.', 'apt-get clean: downloaded .deb files are removed. Installed packages are untouched; apt downloads again when needed.'),
+                tr('Bersihkan cache', 'Clean cache'),
               )
             }
           />
@@ -171,13 +172,13 @@ function AptCard({ h, reload }: { h: NonNullable<Cleaner['host']>; reload: Reloa
             <ActBtn
               root
               k="clean.autoremove"
-              label={`Autoremove ${auto.length} paket`}
+              label={tr(`Autoremove ${auto.length} paket`, `Autoremove ${auto.length} packages`)}
               onClick={() =>
                 void run(
                   'autoremove',
-                  `Buang ${auto.length} paket tak terpakai?`,
-                  `apt-get autoremove --purge: ${auto.slice(0, 6).join(', ')}${auto.length > 6 ? ', …' : ''}. Paket ini dulu ikut terpasang sebagai dependensi dan sekarang tidak dibutuhkan apa pun. Daftarnya dihitung ulang apt saat dijalankan.`,
-                  'Jalankan autoremove',
+                  tr(`Buang ${auto.length} paket tak terpakai?`, `Remove ${auto.length} unused packages?`),
+                  tr(`apt-get autoremove --purge: ${auto.slice(0, 6).join(', ')}${auto.length > 6 ? ', …' : ''}. Paket ini dulu ikut terpasang sebagai dependensi dan sekarang tidak dibutuhkan apa pun. Daftarnya dihitung ulang apt saat dijalankan.`, `apt-get autoremove --purge: ${auto.slice(0, 6).join(', ')}${auto.length > 6 ? ', …' : ''}. These were installed as dependencies and nothing needs them now. apt recomputes the list when it runs.`),
+                  tr('Jalankan autoremove', 'Run autoremove'),
                 )
               }
             />
@@ -186,24 +187,24 @@ function AptCard({ h, reload }: { h: NonNullable<Cleaner['host']>; reload: Reloa
             <ActBtn
               root
               k="clean.purge"
-              label={`Buang sisa config (${rc.length})`}
+              label={tr(`Buang sisa config (${rc.length})`, `Purge leftover config (${rc.length})`)}
               onClick={() =>
                 void run(
                   'purge',
-                  'Buang sisa config paket?',
-                  `dpkg --purge untuk ${rc.length} paket yang sudah dihapus: ${rc.slice(0, 6).join(', ')}${rc.length > 6 ? ', …' : ''}. Berkas config-nya di /etc ikut hilang — kalau paketnya dipasang lagi, ia mulai dari config bawaan.`,
-                  'Buang sisa config',
+                  tr('Buang sisa config paket?', 'Purge leftover package config?'),
+                  tr(`dpkg --purge untuk ${rc.length} paket yang sudah dihapus: ${rc.slice(0, 6).join(', ')}${rc.length > 6 ? ', …' : ''}. Berkas config-nya di /etc ikut hilang — kalau paketnya dipasang lagi, ia mulai dari config bawaan.`, `dpkg --purge for ${rc.length} removed packages: ${rc.slice(0, 6).join(', ')}${rc.length > 6 ? ', …' : ''}. Their config files in /etc go too — if a package is installed again it starts from the default config.`),
+                  tr('Buang sisa config', 'Purge leftover config'),
                 )
               }
             />
           ) : null}
         </BtnRow>
         {h.apt_log?.length ? (
-          <InlineFold label="Log pekerjaan apt terakhir">
+          <InlineFold label={tr('Log pekerjaan apt terakhir', 'Last apt job log')}>
             <pre className="overflow-x-auto rounded-md bg-muted/50 p-3 text-xs">{h.apt_log.join('\n')}</pre>
           </InlineFold>
         ) : null}
-        {h.errors?.length ? <Note>Sebagian tidak terbaca: {h.errors.join('; ')}</Note> : null}
+        {h.errors?.length ? <Note>{tr('Sebagian tidak terbaca', 'Partly unreadable')}: {h.errors.join('; ')}</Note> : null}
       </FoldBody>
     </Fold>
   )
@@ -216,16 +217,16 @@ function JournalCard({ bytesNow, min, max, reload }: { bytesNow: number; min: nu
   const submit = async () => {
     if (!guard('clean.journal', true)) return
     const v = Math.round(parseFloat(mib) * MIB)
-    if (!(v >= min && v <= max)) return note(false, 'clean.journal', `Target antara ${bytes(min)} dan ${bytes(max)}.`)
-    if (v >= bytesNow) return note(false, 'clean.journal', `Journal sekarang ${bytes(bytesNow)} — sudah di bawah target itu.`)
+    if (!(v >= min && v <= max)) return note(false, 'clean.journal', tr(`Target antara ${bytes(min)} dan ${bytes(max)}.`, `Target between ${bytes(min)} and ${bytes(max)}.`))
+    if (v >= bytesNow) return note(false, 'clean.journal', tr(`Journal sekarang ${bytes(bytesNow)} — sudah di bawah target itu.`, `Journal is ${bytes(bytesNow)} now — already below that target.`))
     await act(
       'clean.journal',
       'api/v1/cleaner/host/journal',
       { bytes: v },
       {
-        title: `Pangkas journal ke ${bytes(v)}?`,
-        text: `journalctl --vacuum-size: log tertua dibuang sampai sisa ±${bytes(v)} (sekarang ${bytes(bytesNow)}). Log yang dibuang tidak bisa dibaca lagi — termasuk log audit issboard-helper dari periode itu.`,
-        okLabel: 'Pangkas journal',
+        title: tr(`Pangkas journal ke ${bytes(v)}?`, `Trim the journal to ${bytes(v)}?`),
+        text: tr(`journalctl --vacuum-size: log tertua dibuang sampai sisa ±${bytes(v)} (sekarang ${bytes(bytesNow)}). Log yang dibuang tidak bisa dibaca lagi — termasuk log audit issboard-helper dari periode itu.`, `journalctl --vacuum-size: the oldest logs are removed until ±${bytes(v)} remains (now ${bytes(bytesNow)}). Removed logs cannot be read again — including issboard-helper audit logs from that period.`),
+        okLabel: tr('Pangkas journal', 'Trim journal'),
         danger: true,
       },
     )
@@ -233,13 +234,13 @@ function JournalCard({ bytesNow, min, max, reload }: { bytesNow: number; min: nu
   }
   return (
     <Fold
-      title="Log journal"
+      title={tr('Log journal', 'Journal logs')}
       aside={<span className="text-sm tabular-nums text-muted-foreground">{bytes(bytesNow)}</span>}
       open={bytesNow > 500 * MIB}
     >
       <FoldBody>
         <Note>
-          systemd membatasi journal sendiri (bawaan 10% disk, maks 4 GiB). Memangkas di sini sekali jalan; batas permanen diatur SystemMaxUse di
+          {tr('systemd membatasi journal sendiri (bawaan 10% disk, maks 4 GiB). Memangkas di sini sekali jalan; batas permanen diatur SystemMaxUse di', 'systemd caps the journal itself (default 10% of disk, max 4 GiB). Trimming here is one-off; the permanent cap is SystemMaxUse in')}
           /etc/systemd/journald.conf.
         </Note>
         <form
@@ -249,7 +250,7 @@ function JournalCard({ bytesNow, min, max, reload }: { bytesNow: number; min: nu
             void submit()
           }}
         >
-          <Field label="Sisakan (MiB)" htmlFor="jr-mib">
+          <Field label={tr('Sisakan (MiB)', 'Keep (MiB)')} htmlFor="jr-mib">
             <Input
               id="jr-mib"
               type="number"
@@ -262,7 +263,7 @@ function JournalCard({ bytesNow, min, max, reload }: { bytesNow: number; min: nu
             />
           </Field>
           <Button type="submit" variant="destructive-outline" size="sm" className="mb-0.5">
-            Pangkas
+            {tr('Pangkas', 'Trim')}
           </Button>
         </form>
       </FoldBody>
@@ -300,9 +301,9 @@ function ImagesCard({ imgs, keep, reload }: { imgs: CleanImage[]; keep: string[]
       'api/v1/cleaner/images',
       { ids: picked.map((i) => i.id) },
       {
-        title: `Hapus ${picked.length} image?`,
-        text: `${names.slice(0, 8).join(', ')}${names.length > 8 ? ', …' : ''} (±${bytes(pickedSize)}). Image rollback yang dihapus tidak bisa dipakai untuk kembali ke versi itu tanpa build ulang.`,
-        okLabel: `Hapus ${picked.length} image`,
+        title: tr(`Hapus ${picked.length} image?`, `Delete ${picked.length} images?`),
+        text: tr(`${names.slice(0, 8).join(', ')}${names.length > 8 ? ', …' : ''} (±${bytes(pickedSize)}). Image rollback yang dihapus tidak bisa dipakai untuk kembali ke versi itu tanpa build ulang.`, `${names.slice(0, 8).join(', ')}${names.length > 8 ? ', …' : ''} (±${bytes(pickedSize)}). A deleted rollback image cannot be used to go back to that version without rebuilding.`),
+        okLabel: tr(`Hapus ${picked.length} image`, `Delete ${picked.length} images`),
         danger: true,
       },
     )
@@ -331,42 +332,42 @@ function ImagesCard({ imgs, keep, reload }: { imgs: CleanImage[]; keep: string[]
   )
 
   return (
-    <Fold title="Image Docker" aside={<span className="text-sm tabular-nums text-muted-foreground">{bytes(free)}</span>} open={free > 500 * MIB}>
+    <Fold title={tr('Image Docker', 'Docker images')} aside={<span className="text-sm tabular-nums text-muted-foreground">{bytes(free)}</span>} open={free > 500 * MIB}>
       <FoldBody>
         {rollback.length ? (
           <div className="grid gap-1">
-            <h3 className="text-sm font-semibold">Rollback lama ({rollback.length})</h3>
-            <Note>Build lokal yang tidak dipakai container mana pun. Simpan satu versi sebelumnya untuk jalan pulang.</Note>
+            <h3 className="text-sm font-semibold">{tr('Rollback lama', 'Old rollbacks')} ({rollback.length})</h3>
+            <Note>{tr('Build lokal yang tidak dipakai container mana pun. Simpan satu versi sebelumnya untuk jalan pulang.', 'Local builds no container uses. Keep one previous version as a way back.')}</Note>
             {list(rollback)}
           </div>
         ) : null}
         {other.length ? (
           <div className="grid gap-1">
-            <h3 className="text-sm font-semibold">Tidak dipakai ({other.length})</h3>
+            <h3 className="text-sm font-semibold">{tr('Tidak dipakai', 'Unused')} ({other.length})</h3>
             {list(other)}
           </div>
         ) : null}
-        {!rollback.length && !other.length ? <Note>Tidak ada image bertag yang menganggur.</Note> : null}
+        {!rollback.length && !other.length ? <Note>{tr('Tidak ada image bertag yang menganggur.', 'No idle tagged images.')}</Note> : null}
         <BtnRow>
           <ActBtn
             k="clean.images"
             danger
-            label={picked.length ? `Hapus ${picked.length} image (±${bytes(pickedSize)})` : 'Pilih image dulu'}
-            onClick={() => (picked.length ? void remove() : note(false, 'clean.images', 'Centang image yang mau dihapus dulu.'))}
+            label={picked.length ? tr(`Hapus ${picked.length} image (±${bytes(pickedSize)})`, `Delete ${picked.length} images (±${bytes(pickedSize)})`) : tr('Pilih image dulu', 'Select images first')}
+            onClick={() => (picked.length ? void remove() : note(false, 'clean.images', tr('Centang image yang mau dihapus dulu.', 'Tick the images to delete first.')))}
           />
           {dangling.length ? (
             <ActBtn
               k="clean.prune.images"
-              label={`Buang ${dangling.length} dangling (${bytes(dangling.reduce((a, i) => a + i.size, 0))})`}
+              label={tr(`Buang ${dangling.length} dangling (${bytes(dangling.reduce((a, i) => a + i.size, 0))})`, `Remove ${dangling.length} dangling (${bytes(dangling.reduce((a, i) => a + i.size, 0))})`)}
               onClick={async () => {
                 await act(
                   'clean.prune.images',
                   'api/v1/cleaner/prune/images',
                   {},
                   {
-                    title: 'Buang image dangling?',
-                    text: 'Image tanpa tag sisa build/pull lama yang tidak dipakai container. Tidak ada yang merujuknya lagi.',
-                    okLabel: 'Buang dangling',
+                    title: tr('Buang image dangling?', 'Remove dangling images?'),
+                    text: tr('Image tanpa tag sisa build/pull lama yang tidak dipakai container. Tidak ada yang merujuknya lagi.', 'Untagged leftovers of old builds/pulls that no container uses. Nothing refers to them anymore.'),
+                    okLabel: tr('Buang dangling', 'Remove dangling'),
                   },
                 )
                 await reload()
@@ -378,13 +379,13 @@ function ImagesCard({ imgs, keep, reload }: { imgs: CleanImage[]; keep: string[]
           <InlineFold
             label={
               <span className="flex items-center gap-1.5">
-                <Lock className="size-3.5" aria-hidden /> Terkunci ({locked.length})
+                <Lock className="size-3.5" aria-hidden /> {tr('Terkunci', 'Locked')} ({locked.length})
               </span>
             }
           >
             <Note>
-              Dipakai skrip host (backup, dump) walau tidak ada container-nya. Pola: <span className="font-mono">{keep.join(', ') || '—'}</span> —
-              diubah di Pengaturan.
+              {tr('Dipakai skrip host (backup, dump) walau tidak ada container-nya. Pola:', 'Used by host scripts (backup, dump) even without a container. Patterns:')} <span className="font-mono">{keep.join(', ') || '—'}</span> —
+              {tr('diubah di Pengaturan.', 'change them in Settings.')}
             </Note>
             <ul className="mt-2 grid gap-1 text-sm">
               {locked.map((i) => (
@@ -397,7 +398,7 @@ function ImagesCard({ imgs, keep, reload }: { imgs: CleanImage[]; keep: string[]
           </InlineFold>
         ) : null}
         {used.length ? (
-          <InlineFold label={`Dipakai container (${used.length}) — tidak ditawarkan`}>
+          <InlineFold label={tr(`Dipakai container (${used.length}) — tidak ditawarkan`, `Used by containers (${used.length}) — not offered`)}>
             <ul className="grid gap-1 text-sm">
               {used.map((i) => (
                 <li key={i.id} className="flex flex-wrap gap-x-2">
@@ -419,7 +420,7 @@ function tag(i: CleanImage) {
 
 function age(unix: number) {
   const d = Math.floor((Date.now() / 1000 - unix) / 86400)
-  return d < 1 ? 'hari ini' : `${d} hari`
+  return d < 1 ? tr('hari ini', 'today') : tr(`${d} hari`, `${d} days`)
 }
 
 /* ---------- volume yatim ----------
@@ -431,7 +432,7 @@ function VolumesCard({ vols, reload }: { vols: Vol[]; reload: Reload }) {
   const { act } = useAdmin()
   return (
     <Fold
-      title="Volume Docker yatim"
+      title={tr('Volume Docker yatim', 'Orphaned Docker volumes')}
       aside={<span className="text-sm tabular-nums text-muted-foreground">{vols.length}</span>}
       open={vols.length > 0}
     >
@@ -447,25 +448,25 @@ function VolumesCard({ vols, reload }: { vols: Vol[]; reload: Reload }) {
                       {v.anonymous ? short + '…' : v.name}
                     </span>
                     <span className="text-sm text-muted-foreground">
-                      {v.size >= 0 ? bytes(v.size) : 'ukuran tak diketahui'}
+                      {v.size >= 0 ? bytes(v.size) : tr('ukuran tak diketahui', 'size unknown')}
                       {v.anonymous ? ' · anonim' : ''}
-                      {v.created ? ' · dibuat ' + v.created.slice(0, 10) : ''}
+                      {v.created ? tr(' · dibuat ', ' · created ') + v.created.slice(0, 10) : ''}
                     </span>
                   </span>
                   <ActBtn
                     k={'clean.vol.' + v.name}
                     danger
-                    label="Hapus"
+                    label={tr('Hapus', 'Delete')}
                     onClick={async () => {
                       await act(
                         'clean.vol.' + v.name,
                         'api/v1/cleaner/volume',
                         { name: v.name },
                         {
-                          title: 'Hapus volume?',
-                          text: `Volume ${short}${v.anonymous ? '…' : ''} (${v.size >= 0 ? bytes(v.size) : '?'}) tidak dirujuk container mana pun, tapi isinya bisa saja data yang tidak ada di tempat lain. Tidak bisa dibatalkan.`,
+                          title: tr('Hapus volume?', 'Delete volume?'),
+                          text: tr(`Volume ${short}${v.anonymous ? '…' : ''} (${v.size >= 0 ? bytes(v.size) : '?'}) tidak dirujuk container mana pun, tapi isinya bisa saja data yang tidak ada di tempat lain. Tidak bisa dibatalkan.`, `Volume ${short}${v.anonymous ? '…' : ''} (${v.size >= 0 ? bytes(v.size) : '?'}) is not referenced by any container, but it may hold data that exists nowhere else. This cannot be undone.`),
                           typeName: short,
-                          okLabel: 'Hapus volume',
+                          okLabel: tr('Hapus volume', 'Delete volume'),
                           danger: true,
                         },
                       )
@@ -477,7 +478,7 @@ function VolumesCard({ vols, reload }: { vols: Vol[]; reload: Reload }) {
             })}
           </ul>
         ) : (
-          <Note>Tidak ada volume yatim.</Note>
+          <Note>{tr('Tidak ada volume yatim.', 'No orphaned volumes.')}</Note>
         )}
       </FoldBody>
     </Fold>
@@ -494,15 +495,15 @@ function LeftoverCard({ d, reload }: { d: NonNullable<Cleaner['docker']>; reload
   }
   return (
     <Fold
-      title="Build cache & container berhenti"
+      title={tr('Build cache & container berhenti', 'Build cache & stopped containers')}
       aside={<span className="text-sm tabular-nums text-muted-foreground">{bytes(d.build_reclaim)}</span>}
       open={d.build_reclaim > 500 * MIB || stopped.length > 0}
     >
       <FoldBody>
         <KV
           rows={[
-            ['Build cache', d.build_cache ? `${bytes(d.build_cache)} (${bytes(d.build_reclaim)} tidak sedang dipakai)` : 'kosong'],
-            ['Container berhenti', stopped.length ? `${stopped.length}` : 'tidak ada'],
+            ['Build cache', d.build_cache ? tr(`${bytes(d.build_cache)} (${bytes(d.build_reclaim)} tidak sedang dipakai)`, `${bytes(d.build_cache)} (${bytes(d.build_reclaim)} not in use)`) : tr('kosong', 'empty')],
+            [tr('Container berhenti', 'Stopped containers'), stopped.length ? `${stopped.length}` : tr('tidak ada', 'none')],
           ]}
         />
         {stopped.length ? (
@@ -520,12 +521,12 @@ function LeftoverCard({ d, reload }: { d: NonNullable<Cleaner['docker']>; reload
         <BtnRow>
           <ActBtn
             k="clean.prune.build"
-            label="Bersihkan build cache"
+            label={tr('Bersihkan build cache', 'Clean build cache')}
             onClick={() =>
               void prune(
                 'build',
-                'Bersihkan build cache?',
-                'Cache layer build yang tidak dipakai dibuang. Build berikutnya lebih lama sekali karena mulai dari awal.',
+                tr('Bersihkan build cache?', 'Clean the build cache?'),
+                tr('Cache layer build yang tidak dipakai dibuang. Build berikutnya lebih lama sekali karena mulai dari awal.', 'Unused build layer cache is removed. The next build takes longer once because it starts from scratch.'),
                 'Bersihkan',
               )
             }
@@ -534,19 +535,19 @@ function LeftoverCard({ d, reload }: { d: NonNullable<Cleaner['docker']>; reload
             <ActBtn
               k="clean.prune.containers"
               danger
-              label={`Hapus ${stopped.length} container berhenti`}
+              label={tr(`Hapus ${stopped.length} container berhenti`, `Delete ${stopped.length} stopped containers`)}
               onClick={() =>
                 void prune(
                   'containers',
-                  `Hapus ${stopped.length} container berhenti?`,
-                  `${stopped.map((s) => s.name).join(', ')}. Container compose dibuat ulang saat stack-nya dinaikkan lagi; container yang dibuat tangan (docker run) hilang beserta lapisan tulisnya. Volume tidak ikut terhapus.`,
-                  'Hapus container',
+                  tr(`Hapus ${stopped.length} container berhenti?`, `Delete ${stopped.length} stopped containers?`),
+                  tr(`${stopped.map((s) => s.name).join(', ')}. Container compose dibuat ulang saat stack-nya dinaikkan lagi; container yang dibuat tangan (docker run) hilang beserta lapisan tulisnya. Volume tidak ikut terhapus.`, `${stopped.map((s) => s.name).join(', ')}. Compose containers are recreated when their stack is brought up again; hand-made containers (docker run) are gone along with their writable layer. Volumes are not deleted.`),
+                  tr('Hapus container', 'Delete containers'),
                 )
               }
             />
           ) : null}
         </BtnRow>
-        <Note>Image yang dipakai container berhenti baru muncul di daftar image setelah container-nya dihapus.</Note>
+        <Note>{tr('Image yang dipakai container berhenti baru muncul di daftar image setelah container-nya dihapus.', 'Images used by stopped containers only show in the image list after those containers are deleted.')}</Note>
       </FoldBody>
     </Fold>
   )

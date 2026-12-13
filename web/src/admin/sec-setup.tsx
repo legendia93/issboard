@@ -7,6 +7,7 @@ import { getJSON, usePoll } from '@/lib/api'
 import { cn } from '@/lib/format'
 import { useAdmin } from './ctx'
 import { ActBtn, InlineFold, Note, SectionHead } from './ui'
+import { tr } from '@/lib/i18n'
 
 /* Penyiapan — daftar centang untuk server yang baru. Tiap butir menaut ke
    bagian yang mengurusnya, dan bisa dilewati. ZFS dan Docker yang dilewati
@@ -74,33 +75,33 @@ export function SecSetup() {
   const gw = s?.ifaces.find((i) => i.name === s.gateway_dev)
 
   const items: Item[] = [
-    { id: 'zfs', title: 'ZFS terpasang', state: compState(comp?.zfs), detail: 'untuk pool, dataset, dan snapshot', href: '#zfs', go: 'Siapkan ZFS', how: 'use' },
+    { id: 'zfs', title: tr('ZFS terpasang', 'ZFS installed'), state: compState(comp?.zfs), detail: tr('untuk pool, dataset, dan snapshot', 'for pools, datasets and snapshots'), href: '#zfs', go: tr('Siapkan ZFS', 'Set up ZFS'), how: 'use' },
     ...(comp?.zfs === 'on'
-      ? [{ id: 'pool', title: 'Ada pool ZFS', state: st('pool', (status?.pools?.length || 0) > 0), href: '#pool', go: 'Pool', how: 'skip' as const }]
+      ? [{ id: 'pool', title: tr('Ada pool ZFS', 'A ZFS pool exists'), state: st('pool', (status?.pools?.length || 0) > 0), href: '#pool', go: 'Pool', how: 'skip' as const }]
       : []),
-    { id: 'docker', title: 'Docker terpasang', state: compState(comp?.docker), detail: 'untuk container dan stack', href: '#docker', go: 'Siapkan Docker', how: 'use' },
-    { id: 'ntp', title: 'Jam tersinkron', state: st('ntp', s ? s.ntp && s.ntp_synced : undefined), href: '#nama', go: 'Nama & waktu', how: 'skip' },
+    { id: 'docker', title: tr('Docker terpasang', 'Docker installed'), state: compState(comp?.docker), detail: tr('untuk container dan stack', 'for containers and stacks'), href: '#docker', go: tr('Siapkan Docker', 'Set up Docker'), how: 'use' },
+    { id: 'ntp', title: tr('Jam tersinkron', 'Clock synchronized'), state: st('ntp', s ? s.ntp && s.ntp_synced : undefined), href: '#nama', go: tr('Nama & waktu', 'Name & time'), how: 'skip' },
     {
       id: 'net',
-      title: 'IP tetap (statis)',
+      title: tr('IP tetap (statis)', 'Fixed (static) IP'),
       state: st('net', s ? !!gw && !gw.dynamic : undefined),
-      detail: gw?.dynamic ? `${gw.name} masih DHCP — alamatnya bisa berubah setelah reboot` : undefined,
+      detail: gw?.dynamic ? tr(`${gw.name} masih DHCP — alamatnya bisa berubah setelah reboot`, `${gw.name} still uses DHCP — the address can change after a reboot`) : undefined,
       href: '#jaringan',
-      go: 'Jaringan',
+      go: tr('Jaringan', 'Network'),
       how: 'skip',
     },
     {
       id: 'ssh',
-      title: 'SSH hanya dengan kunci',
+      title: tr('SSH hanya dengan kunci', 'SSH with keys only'),
       state: st('ssh', s ? !s.ssh.installed || !s.ssh.password : undefined),
-      detail: s?.ssh.password ? 'login dengan kata sandi masih diterima' : undefined,
+      detail: s?.ssh.password ? tr('login dengan kata sandi masih diterima', 'password login is still accepted') : undefined,
       href: '#ssh',
       go: 'SSH',
       how: 'skip',
     },
     {
       id: 'firewall',
-      title: 'Firewall menyala',
+      title: tr('Firewall menyala', 'Firewall enabled'),
       state: st('firewall', s ? s.firewall.active || !!s.firewall.other : undefined),
       href: '#firewall',
       go: 'Firewall',
@@ -108,30 +109,39 @@ export function SecSetup() {
     },
     {
       id: 'admin',
-      title: 'Ada pengguna admin selain root',
+      title: tr('Ada pengguna admin selain root', 'An admin user other than root'),
       state: st('admin', s ? s.ssh.users.some((u) => u.name !== 'root' && u.sudo) : undefined),
-      detail: 'login SSH sebagai pengguna biasa, sudo bila perlu',
+      detail: tr('login SSH sebagai pengguna biasa, sudo bila perlu', 'log in over SSH as a normal user, sudo when needed'),
       href: '#pengguna',
-      go: 'Pengguna',
+      go: tr('Pengguna', 'Users'),
       how: 'skip',
     },
-    { id: 'swap', title: 'Ada swap', state: st('swap', b ? b.swaps.length > 0 : undefined), href: '#swap', go: 'Swap', how: 'skip' },
+    {
+      id: 'backup',
+      title: tr('Backup ke luar server', 'Off-server backup'),
+      state: st('backup', status?.db ? !status.db.backup.off && !!status.db.backup.status?.lastRun?.ok : undefined),
+      detail: tr('Postgres dan folder ke Cloudflare R2 / Backblaze B2, terenkripsi, dengan uji pulih', 'Postgres and folders to Cloudflare R2 / Backblaze B2, encrypted, with restore tests'),
+      href: '#db',
+      go: tr('Atur backup', 'Set up backup'),
+      how: 'skip',
+    },
+    { id: 'swap', title: tr('Ada swap', 'Swap exists'), state: st('swap', b ? b.swaps.length > 0 : undefined), href: '#swap', go: 'Swap', how: 'skip' },
     {
       id: 'locale',
-      title: 'Locale diatur',
+      title: tr('Locale diatur', 'Locale configured'),
       state: st('locale', b ? !!b.lang && b.generated.includes(b.lang) : undefined),
-      detail: b && b.lang && !b.generated.includes(b.lang) ? `${b.lang} belum dibuat` : undefined,
+      detail: b && b.lang && !b.generated.includes(b.lang) ? tr(`${b.lang} belum dibuat`, `${b.lang} not generated yet`) : undefined,
       href: '#locale',
       go: 'Locale',
       how: 'skip',
     },
     {
       id: 'totp',
-      title: 'TOTP (kode 6 digit) menyala',
+      title: tr('TOTP (kode 6 digit) menyala', 'TOTP (6-digit code) enabled'),
       state: st('totp', !!session.totp),
-      detail: session.totp ? undefined : 'opsional — dianjurkan kalau issboard bisa dibuka dari internet',
+      detail: session.totp ? undefined : tr('opsional — dianjurkan kalau issboard bisa dibuka dari internet', 'optional — recommended if issboard is reachable from the internet'),
       href: '#keamanan',
-      go: 'Keamanan',
+      go: tr('Keamanan', 'Security'),
       how: 'skip',
     },
   ]
@@ -145,9 +155,12 @@ export function SecSetup() {
   const skipIt = (it: Item) =>
     it.how === 'use'
       ? save('setup.' + it.id, { ['use_' + it.id]: 'off' }, {
-          title: `${it.id === 'zfs' ? 'ZFS' : 'Docker'} tidak dipakai?`,
-          text: `issboard berhenti memeriksanya dan menyembunyikan menunya. Bisa dikembalikan kapan saja dari halaman ini.`,
-          okLabel: 'Tidak dipakai',
+          title: tr(`${it.id === 'zfs' ? 'ZFS' : 'Docker'} tidak dipakai?`, `${it.id === 'zfs' ? 'ZFS' : 'Docker'} not used?`),
+          text: tr(
+            'issboard berhenti memeriksanya dan menyembunyikan menunya. Bisa dikembalikan kapan saja dari halaman ini.',
+            'issboard stops checking it and hides its menu. You can bring it back from this page at any time.',
+          ),
+          okLabel: tr('Tidak dipakai', 'Not used'),
         })
       : save('setup.' + it.id, { setup_skip: [...skip, it.id].join(', ') })
   const restore = (it: Item) =>
@@ -158,17 +171,20 @@ export function SecSetup() {
   const todo = items.filter((i) => i.state === 'todo' || i.state === 'unknown')
   const done = items.filter((i) => i.state === 'done')
   const skipped = items.filter((i) => i.state === 'skipped')
-  const errs = [sys.err && `keadaan sistem: ${sys.err}`, base.err && `swap/locale: ${base.err}`].filter(Boolean)
+  const errs = [sys.err && tr(`keadaan sistem: ${sys.err}`, `system state: ${sys.err}`), base.err && `swap/locale: ${base.err}`].filter(Boolean)
 
   return (
     <>
-      <SectionHead title="Penyiapan">
-        Langkah menyiapkan server baru. {done.length + skipped.length} dari {items.length} beres.
+      <SectionHead title={tr('Penyiapan', 'Setup')}>
+        {tr(
+          `Langkah menyiapkan server baru. ${done.length + skipped.length} dari ${items.length} beres.`,
+          `Steps to set up a new server. ${done.length + skipped.length} of ${items.length} done.`,
+        )}
       </SectionHead>
       <div className="grid gap-4">
         {errs.map((e) => (
           <Alert key={e} tone="warn">
-            Sebagian tidak terbaca — {e}
+            {tr('Sebagian tidak terbaca', 'Some of it could not be read')} — {e}
           </Alert>
         ))}
         <Card className="divide-y">
@@ -176,12 +192,12 @@ export function SecSetup() {
             todo.map((it) => <Row key={it.id} it={it} onSkip={() => skipIt(it)} />)
           ) : (
             <p className="flex items-center gap-2 p-4 text-sm md:p-5">
-              <Check className="size-4 text-ok" aria-hidden /> Semua beres.
+              <Check className="size-4 text-ok" aria-hidden /> {tr('Semua beres.', 'All done.')}
             </p>
           )}
         </Card>
         {done.length ? (
-          <InlineFold label={`Sudah beres (${done.length})`}>
+          <InlineFold label={tr(`Sudah beres (${done.length})`, `Done (${done.length})`)}>
             <ul className="grid gap-1 text-sm">
               {done.map((it) => (
                 <li key={it.id} className="flex items-center gap-2">
@@ -195,22 +211,22 @@ export function SecSetup() {
           </InlineFold>
         ) : null}
         {skipped.length ? (
-          <InlineFold label={`Dilewati (${skipped.length})`}>
+          <InlineFold label={tr(`Dilewati (${skipped.length})`, `Skipped (${skipped.length})`)}>
             <ul className="grid gap-2 text-sm">
               {skipped.map((it) => (
                 <li key={it.id} className="flex flex-wrap items-center gap-2">
                   <CircleSlash className="size-4 text-muted-foreground" aria-hidden />
                   <span className="flex-1">
                     {it.title}
-                    {it.how === 'use' ? <span className="text-muted-foreground"> — tidak dipakai</span> : null}
+                    {it.how === 'use' ? <span className="text-muted-foreground"> — {tr('tidak dipakai', 'not used')}</span> : null}
                   </span>
-                  <ActBtn label="Kembalikan" k={'setup.' + it.id} onClick={() => restore(it)} />
+                  <ActBtn label={tr('Kembalikan', 'Restore')} k={'setup.' + it.id} onClick={() => restore(it)} />
                 </li>
               ))}
             </ul>
           </InlineFold>
         ) : null}
-        <Note>Melewati sebuah butir tidak mengubah apa pun di server — hanya menghapusnya dari daftar ini.</Note>
+        <Note>{tr('Melewati sebuah butir tidak mengubah apa pun di server — hanya menghapusnya dari daftar ini.', "Skipping an item doesn't change anything on the server — it only removes it from this list.")}</Note>
       </div>
     </>
   )
@@ -223,7 +239,7 @@ function Row({ it, onSkip }: { it: Item; onSkip: () => void }) {
       <span className="grid min-w-40 flex-1 gap-0.5">
         <span className="text-sm font-medium">{it.title}</span>
         {it.state === 'unknown' ? (
-          <span className="text-sm text-muted-foreground">belum terbaca</span>
+          <span className="text-sm text-muted-foreground">{tr('belum terbaca', 'not read yet')}</span>
         ) : it.detail ? (
           <span className="text-sm text-muted-foreground">{it.detail}</span>
         ) : null}
@@ -232,7 +248,7 @@ function Row({ it, onSkip }: { it: Item; onSkip: () => void }) {
         <a href={it.href} className={buttonVariants({ size: 'sm' })}>
           {it.go}
         </a>
-        {it.state === 'todo' ? <ActBtn label={it.how === 'use' ? 'Tidak dipakai' : 'Lewati'} k={'setup.' + it.id} onClick={onSkip} /> : null}
+        {it.state === 'todo' ? <ActBtn label={it.how === 'use' ? tr('Tidak dipakai', 'Not used') : tr('Lewati', 'Skip')} k={'setup.' + it.id} onClick={onSkip} /> : null}
       </span>
     </div>
   )
