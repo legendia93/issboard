@@ -135,7 +135,12 @@ func waitReady(ctx context.Context, c collector.Container) {
 			return false
 		}
 	case strings.Contains(c.Image, "postgres") || strings.Contains(c.Image, "postgis") || strings.Contains(c.Image, "timescale"):
-		ready = func() bool { return exec.Command("docker", "exec", c.ID, "pg_isready", "-q").Run() == nil }
+		// -U/-d dari env container itu sendiri: tanpa itu pg_isready memakai
+		// "root" (atau nama pengguna sebagai nama database), dan Postgres
+		// mencatat FATAL role/database does not exist tiap kali ditanya.
+		ready = func() bool {
+			return exec.Command("docker", "exec", c.ID, "sh", "-c", `pg_isready -q -U "${POSTGRES_USER:-postgres}" -d "${POSTGRES_DB:-${POSTGRES_USER:-postgres}}"`).Run() == nil
+		}
 	default:
 		fmt.Printf("menunggu %s 5 detik (tanpa healthcheck)\n", c.Name)
 		time.Sleep(5 * time.Second)

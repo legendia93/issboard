@@ -19,7 +19,8 @@ yang tumbuh besar dipecah jadi plan sendiri.
 |---|---|
 | ✅ | Dataset → Folder biasa: tampil, ukur, hapus (`v0.18.0`) |
 | ✅ | "Jadikan dataset": job `dir-convert` — snapshot induk, hentikan container pemakai + satu proyek compose, rename folder lama, `zfs create` di path yang sama, `rsync -aHAX`, bandingkan, nyalakan lagi; gagal = dikembalikan (`v0.19.0`) |
-| ⬜ | Konversi di iss: `prod/sinola` → `prod/ngiri` → `prod/panoto` → `prod/db/ngiri` → `prod/db/panoto`; lalu hapus folder `*.issboard-lama-*` setelah app sehat |
+| ✅ | Konversi di iss (13 Des 2026): `prod/sinola`, `prod/ngiri`, `prod/panoto`, `prod/db/ngiri`, `prod/db/panoto`, `prod/db/aksflow`, plus `db/backup`, `db/restic-cache`, `db/run`, `db/arsip-skrip-lama-…` — isi sama persis, container sehat |
+| ⬜ | Hapus folder `*.issboard-lama-*` (prod: 3, db: 7) setelah app terbukti sehat beberapa hari |
 
 ## Uji (sisa fase 10)
 
