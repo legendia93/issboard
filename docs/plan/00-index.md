@@ -97,7 +97,7 @@ aksen saja. Rincian: [`09-hub-app.md`](09-hub-app.md).
 | ⬜ | Healthchecks dari halaman kelola | [11](11-healthchecks.md) |
 | ⬜ | Katalog app ala app store | [12](12-katalog-app.md) |
 | ⬜ | Uji VM sisa: Ubuntu 22.04, arm64, ZFS DKMS, NM/netplan sungguhan | [10](10-server-dari-nol.md) |
-| ⬜ | Host sungguhan pindah ke repo apt issboard | [10](10-server-dari-nol.md) |
+| ✅ | Host sungguhan pindah ke repo apt issboard (13 Des 2026) | [10](10-server-dari-nol.md) |
 | ⬜ | Dua bahasa untuk galat server, log job, notifikasi | sengaja ditunda (keputusan 13 Des) |
 | ⬜ | Podman | ditunda (keputusan 12 Des) |
 | ⬜ | Butir "di luar fase" di bawah | — |

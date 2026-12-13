@@ -676,7 +676,7 @@ Belum diuji di host: lama satu putaran di pool HDD besar, dan unit
 | ✅ | 10E rilis GitHub, `get.sh`, repo apt, matriks VM (Debian 12/13, Ubuntu 24.04) |
 | ✅ | README EN + ID, UI dua bahasa |
 | ⬜ | Uji VM: Ubuntu 22.04, arm64, pasang ZFS (DKMS), jaringan NetworkManager/netplan di mesin sungguhan |
-| ⬜ | Host sungguhan memakai repo apt issboard (sekarang masih `apt install ./*.deb` manual) |
+| ✅ | Host sungguhan memakai repo apt issboard (13 Desember 2026, lewat `get.sh`) |
 | ⬜ | Belum terbukti di host: lama satu putaran `dirs` di pool HDD besar, `/home` dengan `ProtectHome=read-only` |
 | ⬜ | Podman (ditunda), `zfs rollback`, menambah vdev, enkripsi native |
 
