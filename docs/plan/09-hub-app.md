@@ -1,6 +1,7 @@
 # Fase 9 — issboard sebagai pintu depan: kartu app, backup, tampilan baru
 
-**Status: ⬜ plan, disetujui pemilik server 9 Desember 2026. Belum dikerjakan.**
+**Status: ✅ 9A–9E selesai dan terpasang (11 Desember 2026). Rincian per
+bagian ada di [indeks](00-index.md).**
 Konteks nyata (nama app, domain, port) ada di `docs/konteks-lokal/` (tidak masuk git).
 
 ## Masalah

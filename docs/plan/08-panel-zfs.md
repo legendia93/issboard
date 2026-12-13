@@ -1,8 +1,8 @@
 # Fase 8 — Panel ZFS di dashboard
 
-**Status: 🟡 bagian 1 dan 2 selesai di kode (29 September 2026), belum dipasang
-di host sungguhan. Kelas C selain hapus container dan hapus satu snapshot
-sengaja belum dikerjakan.** Ditulis 25 Agustus 2026 dari arahan pemilik server: side
+**Status: ✅ terpasang di host sungguhan. Kelas C yang dulu "sengaja belum"
+(buat/hancurkan pool, hapus dataset) akhirnya dikerjakan di fase 10 (`v0.12.0`)
+dengan dialog ketik-nama; `zfs rollback` tetap belum.** Ditulis 25 Agustus 2026 dari arahan pemilik server: side
 panel di frontend supaya ZFS bisa diatur dari dashboard — buat zpool, destroy,
 buat dataset, snapshot, sanoid, status scrub, quick test.
 

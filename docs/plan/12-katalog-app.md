@@ -1,0 +1,88 @@
+# Fase 12 — Katalog app ala app store
+
+**Status: ⬜ diskusi, ditulis 13 Desember 2026. Belum dikerjakan; menunggu
+keputusan di bawah.**
+
+## Permintaan
+
+Menu APT sekarang: kotak cari + daftar hasil teks. Pemilik server ingin
+tampilan seperti app store di TrueNAS: rekomendasi yang tinggal dipasang,
+berkategori, enak dilihat — bukan harus tahu nama paketnya dulu.
+
+## Dua rak, bukan satu
+
+Yang di TrueNAS disebut "Apps" sebenarnya **container** (Immich, Jellyfin,
+Nextcloud…), bukan paket sistem. Di issboard keduanya sudah punya mesin:
+
+| Rak | Isinya | Dipasang lewat | Contoh |
+|---|---|---|---|
+| **Alat sistem** | paket APT pilihan | job APT yang ada (simulasi → jalankan) | restic, rclone, btop, ncdu, tmux, fail2ban, sanoid, smartmontools, iperf3, rsync, nfs-kernel-server, samba |
+| **App** | templat compose pilihan | stack yang ada (dataset sendiri, `.env`, `docker compose config`) | Immich, Jellyfin, OpenCloud, Vaultwarden, Uptime Kuma, Forgejo, Paperless-ngx, Syncthing, AdGuard Home, Home Assistant |
+
+Usul: satu menu **Katalog** dengan dua tab. Kotak cari APT yang sekarang
+tetap ada di bawah untuk paket yang tidak ada di katalog.
+
+## Bentuk tampilan
+
+- Kisi kartu: ikon, nama, satu kalimat "untuk apa", kategori, lencana
+  **terpasang** / **ada pembaruan**. Klik kartu → lembar rincian: deskripsi
+  pendek, ukuran unduhan, yang ikut terpasang, tombol **Pasang**.
+- Kategori: Backup, Pemantauan, Media, Berkas & sinkron, Jaringan,
+  Keamanan, Pengembang, Rumah pintar.
+- Rak "Disarankan untuk server ini", dari keadaan host: ada ZFS tapi tanpa
+  sanoid → sanoid; backup bawaan menyala tanpa restic → restic; ada disk
+  tanpa smartmontools → smartmontools.
+
+## Pasang app (rak App)
+
+Formulir pendek, sisanya dari templat:
+
+1. Nama stack (bawaan nama app), tempat data (dataset baru di pool, atau
+   folder biasa), port (bawaan dari templat, dicek bentrok dengan port yang
+   sudah dipakai).
+2. Kata sandi dan rahasia di `.env` **dibangkitkan** — tidak pernah
+   ditampilkan di layar kecuali diminta, sama seperti `.env` stack sekarang.
+3. Dibuat sebagai stack biasa: sesudahnya bisa diperbarui, dilihat log,
+   disunting, atau dilepas seperti stack lain. Katalog hanya cara membuatnya.
+4. **Langsung masuk backup**: Postgres-nya terdeteksi seperti biasa, folder
+   datanya ditawarkan untuk ditambahkan ke daftar folder backup. Ini nilai
+   lebih yang tidak dimiliki app store biasa.
+5. Versi image dipin di templat (bukan `latest`); "Perbarui image" tetap
+   keputusan pemilik.
+
+## Batas yang dipegang
+
+- **CSP tetap `default-src 'self'`**: ikon ikut di dalam binary (SVG kecil;
+  sumber berlisensi bebas seperti Simple Icons CC0, atau inisial berwarna
+  pastel bila tidak ada). Tidak ada gambar dari internet.
+- **Kubernetes tidak**, Podman tetap ditunda (lingkup yang sama dengan menu
+  Docker).
+- Paket dari **repo luar** (misalnya Tailscale, Cloudflare) tidak di rak
+  pertama: menambah repo luar butuh verifikasi kunci per vendor, seperti yang
+  sudah dilakukan untuk repo resmi Docker.
+- Katalog bukan pasar terbuka: daftarnya dikurasi di repo issboard dan
+  ditinjau tiap rilis.
+
+## Keputusan yang ditunggu
+
+- **A1 — rak mana dulu.** Alat sistem saja (cepat, semua mesinnya sudah
+  ada), App saja, atau keduanya? (usul: Alat sistem dulu sebagai 12A, App
+  sebagai 12B)
+- **A2 — sumber katalog.** Ikut di dalam binary (berubah hanya saat
+  upgrade issboard, tanpa internet) atau diambil dari GitHub Pages yang
+  ditandatangani seperti repo apt (bisa bertambah tanpa rilis)? (usul: di
+  dalam binary dulu)
+- **A3 — daftar awal.** Isi tabel di atas sudah cocok, atau ada yang mau
+  ditambah/dibuang?
+- **A4 — ikon.** Ikon merek (Simple Icons) atau seragam gaya issboard
+  (inisial/ikon lucide per kategori)? (usul: ikon merek bila ada lisensinya,
+  inisial bila tidak)
+
+## Urutan bila disetujui
+
+| Langkah | Isi |
+|---|---|
+| 12A | rak Alat sistem: data katalog, kisi kartu, lembar rincian, lencana terpasang, rak "disarankan" — memakai job APT yang ada |
+| 12B | rak App: format templat, formulir pasang, rahasia dibangkitkan, cek port, dataset otomatis |
+| 12C | integrasi backup otomatis untuk app yang baru dipasang |
+| 12D | (opsional) katalog dari GitHub Pages bertanda tangan |

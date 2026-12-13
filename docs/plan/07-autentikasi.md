@@ -1,7 +1,7 @@
 # Fase 7 — Autentikasi
 
-**Status: ✅ selesai di kode (29 September 2026), belum dipasang di host
-sungguhan.** Ditulis 25 Agustus 2026, saat fase 6 baru selesai dan panel ZFS
+**Status: ✅ selesai dan terpasang di host sungguhan (Desember 2026, sejak
+`+46`); TOTP opsional menyusul di `v0.15.0`.** Ditulis 25 Agustus 2026, saat fase 6 baru selesai dan panel ZFS
 ([`08-panel-zfs.md`](08-panel-zfs.md)) sudah diputuskan akan dikerjakan.
 
 ## Kenapa ini yang duluan, bukan panelnya

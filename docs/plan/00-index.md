@@ -35,10 +35,12 @@ Ditetapkan 18 Agustus 2026:
 | 4 | [`04-distribusi.md`](04-distribusi.md) — test, `.deb`, Docker, multi-distro | ✅ selesai |
 | 5 | [`05-pemasangan.md`](05-pemasangan.md) — pasang di mesin sungguhan | ✅ selesai |
 | 6 | [`06-kebijakan-snapshot.md`](06-kebijakan-snapshot.md) — cakupan & umur snapshot | ✅ selesai |
-| 7 | [`07-autentikasi.md`](07-autentikasi.md) — syarat sebelum endpoint bermutasi | ✅ di kode, belum dipasang |
-| 8 | [`08-panel-zfs.md`](08-panel-zfs.md) — panel kelola: container, scrub, SMART, ARC, jadwal, dataset, snapshot, sanoid | 🟡 di kode, belum dipasang; kelas C sengaja terbatas |
+| 7 | [`07-autentikasi.md`](07-autentikasi.md) — syarat sebelum endpoint bermutasi | ✅ terpasang |
+| 8 | [`08-panel-zfs.md`](08-panel-zfs.md) — panel kelola: container, scrub, SMART, ARC, jadwal, dataset, snapshot, sanoid | ✅ terpasang |
 | 9 | [`09-hub-app.md`](09-hub-app.md) — pintu depan: kartu app + yang perlu ditindak, backup & DB semua app, UI shadcn + aksen Nothing OS, Cloudflare Tunnel (lihat terbuka, kelola login) | 🟡 9A terpasang (11 Des 2026, tata letak grid `+40`); 9B ✅ (App-A, app-b, app-c; 11 Des 2026); 9C ✅ (`+46`/`+48`, 11 Des 2026); 9D ✅ (11 Des 2026); 9E ✅ (`dash.contoh.example`, 11 Des 2026) |
-| 10 | [`10-server-dari-nol.md`](10-server-dari-nol.md) — dipasang di server kosong: APT, disk & zpool/zvol, pasang Docker + stack, jaringan & dasar host, rilis GitHub | 🟡 rencana disetujui (12 Des 2026); 10E 1–2 ✅ rilis `v0.10.0` (12 Des 2026); `get.sh` belum diuji di VM bersih |
+| 10 | [`10-server-dari-nol.md`](10-server-dari-nol.md) — dipasang di server kosong: APT, disk & zpool/zvol, pasang Docker + stack, jaringan & dasar host, rilis GitHub, backup bawaan, dua bahasa | ✅ `v0.10.0`–`v0.17.0`, terpasang di host (13 Des 2026); sisa uji VM kecil |
+| 11 | [`11-healthchecks.md`](11-healthchecks.md) — menu Healthchecks: hubungkan akun, check dibuat otomatis, status di dashboard, detak server | ⬜ plan, menunggu keputusan |
+| 12 | [`12-katalog-app.md`](12-katalog-app.md) — katalog ala app store: alat sistem (APT) dan app (stack Docker) yang direkomendasikan | ⬜ diskusi, menunggu keputusan |
 
 Enam fase pertama sudah selesai, dan issboard **sudah berjalan di host
 sungguhan** sejak 21 Agustus 2026. Fase 7 dan 8 dijadwalkan 25 Agustus 2026 dan
@@ -86,6 +88,19 @@ baca-saja di loopback; backup dan database semua app dipantau di sini. Tampilan
 pindah ke pola shadcn dengan Nothing OS sebagai aksen, karena layout sekarang
 susah dibaca. Ini **mengubah keputusan 3 di atas** (tema Nothing OS) menjadi
 aksen saja. Rincian: [`09-hub-app.md`](09-hub-app.md).
+
+## Papan sisa pekerjaan (13 Desember 2026)
+
+| Status | Butir | Di mana |
+|---|---|---|
+| ✅ | Fase 1–10, termasuk backup bawaan (`v0.16.0`) dan menu Image + dua bahasa (`v0.17.0`) | berkas fase masing-masing |
+| ⬜ | Healthchecks dari halaman kelola | [11](11-healthchecks.md) |
+| ⬜ | Katalog app ala app store | [12](12-katalog-app.md) |
+| ⬜ | Uji VM sisa: Ubuntu 22.04, arm64, ZFS DKMS, NM/netplan sungguhan | [10](10-server-dari-nol.md) |
+| ⬜ | Host sungguhan pindah ke repo apt issboard | [10](10-server-dari-nol.md) |
+| ⬜ | Dua bahasa untuk galat server, log job, notifikasi | sengaja ditunda (keputusan 13 Des) |
+| ⬜ | Podman | ditunda (keputusan 12 Des) |
+| ⬜ | Butir "di luar fase" di bawah | — |
 
 ## Di luar fase (belum dijadwalkan)
 

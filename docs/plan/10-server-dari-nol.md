@@ -1,6 +1,7 @@
 # Fase 10 — Server dari nol
 
-**Status: 🟡 rencana disetujui 12 Desember 2026 (K1–K4 sesuai usul, lihat
+**Status: ✅ selesai dan terpasang (`v0.10.0`–`v0.17.0`); sisa kecil di
+"Sisa fase 10" di bawah. Catatan lama:** 🟡 rencana disetujui 12 Desember 2026 (K1–K4 sesuai usul, lihat
 bawah); 10E langkah 1–2 terbit sebagai `v0.10.0`, `get.sh` belum diuji
 di VM bersih. 10B sebagian besar jadi (lihat "10B dikerjakan"), dengan
 mode sudo dan model job dari 10.0. 10A, 10C, 10D, dan layar Penyiapan
@@ -652,7 +653,32 @@ Belum diuji di host: lama satu putaran di pool HDD besar, dan unit
   Ubuntu 24.04 ✓ — Debian 12/13 dan Ubuntu juga pasang Docker lewat job ✓.
   Belum: Ubuntu 22.04, arm64, pasang ZFS (DKMS), jaringan NM/netplan.
 - **README** Inggris yang ringkas + `README.id.md`; isi README lama pindah ke
-  [rincian](../rincian.md) (K2). UI dua bahasa belum.
+  [rincian](../rincian.md) (K2). UI dua bahasa menyusul di `v0.17.0` (bawah).
+
+## Sesudah fase 10 (13 Desember 2026)
+
+- `v0.16.0` — **backup bawaan** pindah ke mesin Go (`internal/backup`):
+  Postgres + folder → R2/B2 lewat restic biner atau Docker, retensi, uji pulih
+  yang mencocokkan baris tiap tabel, kabar lewat bot issboard, ping
+  healthchecks. Skrip backup lama di repo app dihapus.
+- `v0.17.0` — **Docker → Image** (daftar semua image + ukuran, hanya baca;
+  hapus tetap lewat Pembersih), butir **backup** di Penyiapan (menu Backup
+  tetap ada tanpa Docker), dan **UI dua bahasa** EN/ID (`tr(id, en)`, temuan
+  membawa `title_en`/`detail_en`). Galat server, log job, dan notifikasi
+  sengaja tetap Indonesia — keputusan pemilik: cukup sampai di sini.
+
+## Sisa fase 10
+
+| | Butir |
+|---|---|
+| ✅ | 10.0 kelas S, mode sudo, model job, Penyiapan, TOTP |
+| ✅ | 10A APT · 10B disk/ZFS/zvol · 10C Docker & stack · 10D jaringan, SSH, firewall, pengguna, swap, locale |
+| ✅ | 10E rilis GitHub, `get.sh`, repo apt, matriks VM (Debian 12/13, Ubuntu 24.04) |
+| ✅ | README EN + ID, UI dua bahasa |
+| ⬜ | Uji VM: Ubuntu 22.04, arm64, pasang ZFS (DKMS), jaringan NetworkManager/netplan di mesin sungguhan |
+| ⬜ | Host sungguhan memakai repo apt issboard (sekarang masih `apt install ./*.deb` manual) |
+| ⬜ | Belum terbukti di host: lama satu putaran `dirs` di pool HDD besar, `/home` dengan `ProtectHome=read-only` |
+| ⬜ | Podman (ditunda), `zfs rollback`, menambah vdev, enkripsi native |
 
 ## Urutan
 
