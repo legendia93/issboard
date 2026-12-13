@@ -162,6 +162,8 @@ func (e *Executor) handle(ctx context.Context, req Request) (string, error) {
 		return e.folderSize(ctx, req.Target, req.Name)
 	case DirDestroy:
 		return e.destroyFolder(ctx, req.Target, req.Name)
+	case DirConvert:
+		return e.startConvert(ctx, req.Target, req.Name)
 
 	case DSSet:
 		ds, err := e.dataset(ctx, req.Target)

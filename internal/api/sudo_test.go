@@ -35,6 +35,11 @@ func TestMutateSMemintaKataSandi(t *testing.T) {
 		t.Fatalf("tanpa sudo: HTTP %d %v", w.Code, body)
 	}
 
+	// Jadikan dataset menghentikan container: kelas S juga.
+	if w := post(hd, "/api/v1/folders/convert", `{"dataset":"pool-cepat/app","name":"app-lama"}`, hdr); w.Code != http.StatusForbidden || !strings.Contains(w.Body.String(), `"sudo": true`) {
+		t.Errorf("folders/convert tanpa sudo: HTTP %d %s", w.Code, w.Body)
+	}
+
 	if w := post(hd, "/api/v1/sudo", `{"password":"salah"}`, hdr); w.Code != http.StatusUnauthorized {
 		t.Fatalf("sandi salah: HTTP %d", w.Code)
 	}

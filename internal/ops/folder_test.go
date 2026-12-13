@@ -7,6 +7,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/legendia93/issboard/internal/collector"
 )
 
 // folderExec: satu dataset "kolam/prod" ter-mount di mp; anak "kolam/prod/app"
@@ -129,5 +131,45 @@ func TestFolderSize(t *testing.T) {
 	out, err := e.folderSize(context.Background(), "kolam/prod", "lama")
 	if err != nil || out != "59768832" {
 		t.Fatalf("size = %q, %v", out, err)
+	}
+}
+
+func TestConvertUsers(t *testing.T) {
+	cs := []collector.Container{
+		{ID: "1", Name: "panoto-db", Project: "panoto", Mounts: []string{"/tank/prod/db/panoto"}},
+		{ID: "2", Name: "panoto", Project: "panoto", WorkDir: "/tank/prod/panoto"},
+		{ID: "3", Name: "ngiri-db", Project: "ngiri", Mounts: []string{"/tank/prod/db/ngiri"}},
+		{ID: "4", Name: "lepas", Mounts: []string{"/tank/prod/db/panoto/x"}},
+	}
+	var got []string
+	for _, c := range convertUsers(cs, "/tank/prod/db/panoto") {
+		got = append(got, c.Name)
+	}
+	// DB panoto + app panoto (proyek sama) + container lepas yang me-mount di dalamnya.
+	if strings.Join(got, ",") != "lepas,panoto,panoto-db" {
+		t.Fatalf("users = %v", got)
+	}
+}
+
+func TestTreeSum(t *testing.T) {
+	mp := mkTree(t)
+	_ = os.WriteFile(filepath.Join(mp, "lama", "data.bin"), make([]byte, 1000), 0o644)
+	n, size, err := treeSum(filepath.Join(mp, "lama"))
+	if err != nil || n != 2 || size != 1000+13 {
+		t.Fatalf("treeSum = %d %d %v", n, size, err)
+	}
+}
+
+func TestConvertCheck(t *testing.T) {
+	mp := mkTree(t)
+	_, e := folderExec(t, mp)
+	if _, child, err := e.convertCheck(context.Background(), "kolam/prod", "lama"); err != nil || child != "kolam/prod/lama" {
+		t.Fatalf("lama: %q %v", child, err)
+	}
+	// Spasi dan & bukan nama dataset; app sudah dataset.
+	for _, n := range []string{"Arsip Foto & Video", "app"} {
+		if _, _, err := e.convertCheck(context.Background(), "kolam/prod", n); err == nil {
+			t.Errorf("%q seharusnya ditolak", n)
+		}
 	}
 }

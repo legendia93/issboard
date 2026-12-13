@@ -38,6 +38,8 @@ func RunJob(name string, args ...string) int {
 		err = runNetJob(args)
 	case BaseJob:
 		err = runBaseJob(args)
+	case ConvertJob:
+		err = runConvertJob(args)
 	}
 	if err != nil {
 		fmt.Printf("\n✗ GAGAL: %v\n", err)

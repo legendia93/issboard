@@ -336,6 +336,26 @@ func (s *Server) handleFolderSize(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, map[string]any{"bytes": n})
 }
 
+// actFolderConvert: jadikan folder biasa dataset (job dir-convert). Container
+// yang memakainya DIHENTIKAN sebentar oleh job-nya — itu sebabnya kelas S.
+func (s *Server) actFolderConvert(r *http.Request, actor string) (string, error) {
+	var b folderReq
+	if err := decode(r, &b); err != nil {
+		return "", err
+	}
+	p, err := s.folderTarget(r, b)
+	if err != nil {
+		return "", err
+	}
+	if err := ops.ValidName(b.Name); err != nil {
+		return "", bad("nama folder tidak bisa jadi nama dataset — %v", err)
+	}
+	if s.conf().Demo {
+		return demoOut(ops.DirConvert, p), nil
+	}
+	return s.helper(r, ops.Request{Action: ops.DirConvert, Target: b.Dataset, Name: b.Name, Actor: actor})
+}
+
 // actFolderDestroy: hapus satu folder biasa. Ditolak kalau ada container
 // (jalan atau berhenti) yang memakainya; Docker tak terjangkau juga tolak.
 // Helper memeriksa ulang path-nya sendiri.

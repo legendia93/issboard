@@ -10,8 +10,16 @@ yang tumbuh besar dipecah jadi plan sendiri.
 
 | | Butir |
 |---|---|
-| ⬜ | Dataset → rincian: daftar Snapshot bisa dilipat. Dataset seperti `prod` punya 83 snapshot, dan daftarnya terlalu panjang (sekarang dipotong di 50, tanpa lipatan). Usul: dilipat bawaan dengan ringkasan "83 snapshot · terakhir 54 mnt lalu", 5 terbaru tampil, sisanya di balik "lainnya" |
+| ✅ | (`v0.19.0`) Dataset → rincian: daftar Snapshot bisa dilipat. Dataset seperti `prod` punya 83 snapshot, dan daftarnya terlalu panjang (sekarang dipotong di 50, tanpa lipatan). Usul: dilipat bawaan dengan ringkasan "83 snapshot · terakhir 54 mnt lalu", 5 terbaru tampil, sisanya di balik "lainnya" |
 | ⬜ | Disk & folder → folder yang dipantau: `/tank-cctv/lookna` terbaca "0 files · 37K", padahal isinya rekaman CCTV. Pengukur tidak bisa membaca `recordings/.nvr` dan folder kamera (izin) |
+
+## Folder biasa → dataset (13 Desember 2026)
+
+| | Butir |
+|---|---|
+| ✅ | Dataset → Folder biasa: tampil, ukur, hapus (`v0.18.0`) |
+| ✅ | "Jadikan dataset": job `dir-convert` — snapshot induk, hentikan container pemakai + satu proyek compose, rename folder lama, `zfs create` di path yang sama, `rsync -aHAX`, bandingkan, nyalakan lagi; gagal = dikembalikan (`v0.19.0`) |
+| ⬜ | Konversi di iss: `prod/sinola` → `prod/ngiri` → `prod/panoto` → `prod/db/ngiri` → `prod/db/panoto`; lalu hapus folder `*.issboard-lama-*` setelah app sehat |
 
 ## Uji (sisa fase 10)
 

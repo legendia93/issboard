@@ -11,10 +11,12 @@ import { findingsFor, ftitle, worstLevel } from '@/lib/findings'
 import { RANK } from '@/lib/sections'
 import type { Dataset, DatasetDetail, DatasetFolder, Finding, Level } from '@/lib/types'
 import { useAdmin } from './ctx'
+import { JobLog, useJob } from './steps'
 import { ActBtn, BtnRow, Fold, InlineFold, Note, SectionHead, SubmitBtn } from './ui'
 import { tr } from '@/lib/i18n'
 
 const SNAP_MAX = 50
+const SNAP_HEAD = 5
 
 /* Dataset sebagai pohon (seperti TrueNAS): pilih pool, buka-tutup cabang,
    ketuk nama untuk rincian. Pilihan disimpan di hash (#dataset/<nama>) supaya
@@ -272,7 +274,7 @@ export function SecDatasets() {
                 ) : null}
                 <Detail det={det} cur={cur} run={run} />
               </Card>
-              <Folders key={'f' + cur} det={det} cur={cur} d={curDs} kids={kids.length} run={run} />
+              <Folders key={'f' + cur} det={det} cur={cur} d={curDs} kids={kids.length} run={run} reload={() => load(cur)} />
               <div className="grid items-start gap-2">
                 <SnapForm key={'s' + cur} ds={cur} run={run} />
                 <PropForm key={'p' + cur} ds={cur} det={det} run={run} />
@@ -355,6 +357,51 @@ function Detail({ det, cur, run }: { det: DatasetDetail | null; cur: string; run
   if (!det || det.name !== cur) return <p className="mt-3 text-sm text-muted-foreground">{tr('Memuat…', 'Loading…')}</p>
   if (det.error) return <p className="mt-3 text-sm text-crit">{tr('Gagal memuat', 'Failed to load')}: {det.error}</p>
   const snaps = det.snapshots || []
+  const row = (sn: (typeof snaps)[number]) => {
+    const label = sn.name.slice(sn.name.indexOf('@') + 1)
+    const sanoid = label.startsWith('autosnap_')
+    const manual = label.startsWith('issboard_')
+    const k = 'snapshot.destroy ' + sn.name
+    return (
+      <li key={sn.name} className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-3 px-3 py-2.5 sm:px-4">
+        <div className="min-w-0">
+          <p className="flex flex-wrap items-center gap-x-2 gap-y-1" title={label}>
+            <span className="text-sm font-medium tabular-nums">{snapLabel(label)}</span>
+            <Badge>{sanoid ? 'sanoid' : manual ? 'manual' : 'lain'}</Badge>
+          </p>
+          <p className="text-xs text-muted-foreground">
+            {relTime(sn.created)} · unik {bytes(sn.used_bytes)} · merujuk {bytes(sn.referenced_bytes)}
+          </p>
+        </div>
+        <div>
+          <ActBtn
+            root
+            danger
+            label={tr('Hapus', 'Delete')}
+            k={k}
+            onClick={() =>
+              run(
+                k,
+                'api/v1/snapshots/destroy',
+                { snapshot: sn.name },
+                {
+                  title: tr('Hapus snapshot?', 'Delete snapshot?'),
+                  text:
+                    tr(`${sn.name} dihapus, membebaskan sekitar ${bytes(sn.used_bytes)}. Titik pulih ini hilang dan tidak ada undo. `, `${sn.name} is deleted, freeing about ${bytes(sn.used_bytes)}. This restore point is gone and there is no undo. `) +
+                    (sanoid
+                      ? tr('Ini buatan sanoid — sanoid membuat yang baru sesuai jadwal, tapi yang ini tidak kembali.', "This one was made by sanoid — sanoid makes new ones on schedule, but this one won't come back.")
+                      : tr('Snapshot yang bukan buatan sanoid TIDAK dipangkas otomatis; menghapusnya memang harus manual.', 'Snapshots not made by sanoid are NOT pruned automatically; deleting them is manual by design.')),
+                  typeName: label,
+                  okLabel: tr('Hapus snapshot', 'Delete snapshot'),
+                  danger: true,
+                },
+              )
+            }
+          />
+        </div>
+      </li>
+    )
+  }
   return (
     <div className="mt-4 grid gap-5">
       {(det.errors || []).map((e) => (
@@ -376,63 +423,33 @@ function Detail({ det, cur, run }: { det: DatasetDetail | null; cur: string; run
         </dl>
       </InlineFold>
 
-      <div>
-        <h3 className="mb-2 text-sm font-semibold">{tr('Snapshot', 'Snapshots')} ({snaps.length})</h3>
-        {!snaps.length ? (
+      {!snaps.length ? (
+        <div>
+          <h3 className="mb-2 text-sm font-semibold">{tr('Snapshot', 'Snapshots')} (0)</h3>
           <Note>{tr('Belum ada snapshot.', 'No snapshots yet.')}</Note>
-        ) : (
-          <ul className="divide-y rounded-lg border">
-            {snaps.slice(0, SNAP_MAX).map((sn) => {
-              const label = sn.name.slice(sn.name.indexOf('@') + 1)
-              const sanoid = label.startsWith('autosnap_')
-              const manual = label.startsWith('issboard_')
-              const k = 'snapshot.destroy ' + sn.name
-              return (
-                <li key={sn.name} className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-3 px-3 py-2.5 sm:px-4">
-                  <div className="min-w-0">
-                    <p className="flex flex-wrap items-center gap-x-2 gap-y-1" title={label}>
-                      <span className="text-sm font-medium tabular-nums">{snapLabel(label)}</span>
-                      <Badge>{sanoid ? 'sanoid' : manual ? 'manual' : 'lain'}</Badge>
-                    </p>
-                    <p className="text-xs text-muted-foreground">
-                      {relTime(sn.created)} · unik {bytes(sn.used_bytes)} · merujuk {bytes(sn.referenced_bytes)}
-                    </p>
-                  </div>
-                  <div>
-                    <ActBtn
-                      root
-                      danger
-                      label={tr('Hapus', 'Delete')}
-                      k={k}
-                      onClick={() =>
-                        run(
-                          k,
-                          'api/v1/snapshots/destroy',
-                          { snapshot: sn.name },
-                          {
-                            title: tr('Hapus snapshot?', 'Delete snapshot?'),
-                            text:
-                              tr(`${sn.name} dihapus, membebaskan sekitar ${bytes(sn.used_bytes)}. Titik pulih ini hilang dan tidak ada undo. `, `${sn.name} is deleted, freeing about ${bytes(sn.used_bytes)}. This restore point is gone and there is no undo. `) +
-                              (sanoid
-                                ? tr('Ini buatan sanoid — sanoid membuat yang baru sesuai jadwal, tapi yang ini tidak kembali.', "This one was made by sanoid — sanoid makes new ones on schedule, but this one won't come back.")
-                                : tr('Snapshot yang bukan buatan sanoid TIDAK dipangkas otomatis; menghapusnya memang harus manual.', 'Snapshots not made by sanoid are NOT pruned automatically; deleting them is manual by design.')),
-                            typeName: label,
-                            okLabel: tr('Hapus snapshot', 'Delete snapshot'),
-                            danger: true,
-                          },
-                        )
-                      }
-                    />
-                  </div>
-                </li>
-              )
-            })}
-          </ul>
-        )}
-        {snaps.length > SNAP_MAX ? (
-          <p className="mt-2 text-sm text-muted-foreground">+ {snaps.length - SNAP_MAX} {tr('snapshot lebih lama tidak ditampilkan.', 'older snapshots not shown.')}</p>
-        ) : null}
-      </div>
+        </div>
+      ) : (
+        /* Dilipat: dataset sanoid punya puluhan sampai ratusan snapshot. Lima
+           terbaru di depan, sisanya di lipatan kedua. */
+        <InlineFold
+          label={
+            <span className="font-semibold">
+              {tr('Snapshot', 'Snapshots')} ({snaps.length})
+              <span className="font-normal text-muted-foreground"> · {tr('terakhir', 'latest')} {relTime(snaps[0].created)}</span>
+            </span>
+          }
+        >
+          <ul className="divide-y rounded-lg border">{snaps.slice(0, SNAP_HEAD).map(row)}</ul>
+          {snaps.length > SNAP_HEAD ? (
+            <InlineFold className="mt-2" label={tr(`${Math.min(snaps.length, SNAP_MAX) - SNAP_HEAD} lebih lama`, `${Math.min(snaps.length, SNAP_MAX) - SNAP_HEAD} older`)}>
+              <ul className="divide-y rounded-lg border">{snaps.slice(SNAP_HEAD, SNAP_MAX).map(row)}</ul>
+            </InlineFold>
+          ) : null}
+          {snaps.length > SNAP_MAX ? (
+            <p className="mt-2 text-sm text-muted-foreground">+ {snaps.length - SNAP_MAX} {tr('snapshot lebih lama tidak ditampilkan.', 'older snapshots not shown.')}</p>
+          ) : null}
+        </InlineFold>
+      )}
     </div>
   )
 }
@@ -440,9 +457,16 @@ function Detail({ det, cur, run }: { det: DatasetDetail | null; cur: string; run
 /* Folder biasa langsung di dalam dataset (bukan dataset anak). Ukuran
    diukur saat diminta — du di folder arsip besar bisa makan puluhan detik.
    Hapus hanya untuk folder yang tidak dipakai container mana pun. */
-function Folders({ det, cur, d, kids, run }: { det: DatasetDetail | null; cur: string; d?: Dataset; kids: number; run: Run }) {
+// Nama dataset yang sah (sama dengan ValidName di server).
+const DS_NAME = /^[A-Za-z0-9][A-Za-z0-9_.:-]{0,63}$/
+
+function Folders({ det, cur, d, kids, run, reload }: { det: DatasetDetail | null; cur: string; d?: Dataset; kids: number; run: Run; reload: () => void }) {
   const [size, setSize] = useState<Record<string, number | string>>({})
-  if (!det || det.name !== cur || !det.folders?.length) return null
+  const { job, reload: reloadJob } = useJob('dir-convert', reload)
+  const jobOn = !!job && job.state !== 'none'
+  const running = job?.state === 'running'
+  if (!det || det.name !== cur || (!det.folders?.length && !jobOn)) return null
+  const folders = det.folders || []
   const measure = async (f: DatasetFolder) => {
     setSize((x) => ({ ...x, [f.name]: '…' }))
     try {
@@ -458,7 +482,7 @@ function Folders({ det, cur, d, kids, run }: { det: DatasetDetail | null; cur: s
   return (
     <Card className="p-4 md:p-5">
       <h3 className="text-sm font-semibold">
-        {tr('Folder biasa', 'Plain folders')} ({det.folders.length})
+        {tr('Folder biasa', 'Plain folders')} ({folders.length})
       </h3>
       <p className="mt-1 text-sm text-muted-foreground">
         {kids
@@ -468,13 +492,19 @@ function Folders({ det, cur, d, kids, run }: { det: DatasetDetail | null; cur: s
             )
           : tr('Isi dataset ini yang berupa folder, bukan dataset anak.', 'Contents of this dataset that are folders, not child datasets.')}
       </p>
-      <ul className="mt-3 divide-y rounded-lg border">
-        {det.folders.map((f) => {
+      {jobOn ? (
+        <div className="mt-3">
+          <JobLog job={job!} title={tr('Jadikan dataset', 'Convert to dataset')} />
+        </div>
+      ) : null}
+      {folders.length ? (
+        <ul className="mt-3 divide-y rounded-lg border">
+          {folders.map((f) => {
           const k = 'folder.destroy ' + cur + '/' + f.name
           const sz = size[f.name]
           const used = f.used_by || []
           return (
-            <li key={f.name} className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-3 px-3 py-2.5 sm:px-4">
+            <li key={f.name} className="grid gap-2 px-3 py-2.5 sm:grid-cols-[minmax(0,1fr)_auto] sm:items-center sm:gap-3 sm:px-4">
               <div className="min-w-0">
                 <p className="flex flex-wrap items-center gap-x-2 gap-y-1">
                   <span className="break-all font-mono text-sm font-medium">{f.name}</span>
@@ -491,7 +521,38 @@ function Folders({ det, cur, d, kids, run }: { det: DatasetDetail | null; cur: s
                   ) : null}
                 </p>
               </div>
-              <div className="flex gap-2">
+              <div className="flex flex-wrap gap-2 sm:justify-end">
+                {DS_NAME.test(f.name) && !running ? (
+                  <ActBtn
+                    root
+                    label={tr('Jadikan dataset', 'Make dataset')}
+                    k={'folder.convert ' + cur + '/' + f.name}
+                    onClick={async () => {
+                      await run(
+                        'folder.convert ' + cur + '/' + f.name,
+                        'api/v1/folders/convert',
+                        { dataset: cur, name: f.name },
+                        {
+                          title: tr(`Jadikan ${f.name} dataset?`, `Make ${f.name} a dataset?`),
+                          text:
+                            tr(
+                              `${cur}/${f.name} jadi dataset sendiri dengan path yang sama — compose dan bind mount tidak perlu diubah. Urutannya: snapshot ${cur}, `,
+                              `${cur}/${f.name} becomes its own dataset at the same path — compose and bind mounts stay as they are. Steps: snapshot ${cur}, `,
+                            ) +
+                            (used.length
+                              ? tr(`hentikan ${used.join(', ')} (dan container lain di proyek compose yang sama), `, `stop ${used.join(', ')} (and other containers in the same compose project), `)
+                              : '') +
+                            tr(
+                              'salin isinya, bandingkan, lalu nyalakan lagi. Gagal di tengah jalan = dikembalikan seperti semula. Folder lama disimpan sebagai *.issboard-lama-… untuk dihapus sendiri nanti.',
+                              'copy the contents, compare, then start again. A failure midway puts everything back. The old folder is kept as *.issboard-lama-… for you to delete later.',
+                            ),
+                          okLabel: tr('Jadikan dataset', 'Make dataset'),
+                        },
+                      )
+                      await reloadJob()
+                    }}
+                  />
+                ) : null}
                 {sz === undefined ? (
                   <Button size="sm" variant="outline" onClick={() => void measure(f)}>
                     {tr('Ukur', 'Measure')}
@@ -532,8 +593,9 @@ function Folders({ det, cur, d, kids, run }: { det: DatasetDetail | null; cur: s
               </div>
             </li>
           )
-        })}
-      </ul>
+          })}
+        </ul>
+      ) : null}
     </Card>
   )
 }
