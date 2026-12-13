@@ -1,9 +1,9 @@
 package ops
 
-// Backup database dari halaman kelola: kunci R2/B2 dan daftar container
-// ditulis ke /etc/issboard/backup.env (root 0600), skrip bawaan paket
-// (backup-pg-restic.sh) dijalankan sebagai job atau lewat timer
-// issboard-backup.timer, dan /etc/issboard/db.env diarahkan ke status.json-nya.
+// Backup dari halaman kelola: kunci R2/B2, daftar container Postgres dan
+// sumber berkas ditulis ke /etc/issboard/backup.env (root 0600). Mesinnya
+// internal/backup, dijalankan sebagai job atau lewat issboard-backup.timer;
+// /etc/issboard/db.env diarahkan ke status.json-nya.
 //
 // 🔴 Berkas backup.env di-SOURCE oleh bash. Karena itu tiap nilai dicocokkan
 // dengan himpunan karakter sempit, dan satu-satunya nilai bebas (kata sandi
@@ -20,6 +20,8 @@ import (
 	"path/filepath"
 	"regexp"
 	"strings"
+
+	"github.com/legendia93/issboard/internal/backup"
 )
 
 const (
@@ -30,18 +32,6 @@ const (
 	BackupTimer      = "issboard-backup.timer"
 	BackupUjiTimer   = "issboard-backup-uji.timer"
 )
-
-// backupScripts: paket .deb memasang di /usr/share, install.sh di /usr/local/share.
-var backupScripts = []string{"/usr/share/issboard/backup-pg-restic.sh", "/usr/local/share/issboard/backup-pg-restic.sh"}
-
-func backupScript() string {
-	for _, p := range backupScripts {
-		if st, err := os.Stat(p); err == nil && st.Mode().IsRegular() {
-			return p
-		}
-	}
-	return ""
-}
 
 // BackupTarget: satu tujuan. R2: Account = account ID (32 hex). B2: Account =
 // region endpoint (us-west-004). KeyID/Secret kosong = pakai yang tersimpan.
@@ -60,11 +50,16 @@ type BackupStack struct {
 }
 
 // BackupConfig: isi form. Tujuan nil = tidak dipakai (dihapus dari berkas).
+// Password hanya dipakai untuk tujuan yang BELUM punya kata sandi: repo
+// restic yang sudah ada terkunci dengan kata sandinya sendiri, menggantinya
+// di berkas hanya membuat backup gagal. HCURL nil = tetap, "" = hapus.
 type BackupConfig struct {
-	R2       *BackupTarget `json:"r2,omitempty"`
-	B2       *BackupTarget `json:"b2,omitempty"`
-	Password string        `json:"password,omitempty"`
-	Stacks   []BackupStack `json:"stacks"`
+	R2       *BackupTarget       `json:"r2,omitempty"`
+	B2       *BackupTarget       `json:"b2,omitempty"`
+	Password string              `json:"password,omitempty"`
+	Stacks   []BackupStack       `json:"stacks"`
+	Files    []backup.FileSource `json:"files"`
+	HCURL    *string             `json:"hc_url,omitempty"`
 	// DB env untuk mode "skrip sendiri" (backup.dbenv).
 	StatusPath string `json:"status_path,omitempty"`
 	LibPath    string `json:"lib_path,omitempty"`
@@ -75,20 +70,25 @@ type BackupTargetView struct {
 	Bucket    string `json:"bucket"`
 	KeyHint   string `json:"key_hint"`
 	SecretSet bool   `json:"secret_set"`
+	// PasswordSet: repo ini sudah punya kata sandi (tidak bisa diganti dari sini).
+	PasswordSet bool `json:"password_set"`
 }
 
 // BackupView: keadaan untuk halaman — tanpa satu pun rahasia.
 type BackupView struct {
-	Configured  bool              `json:"configured"`
-	R2          *BackupTargetView `json:"r2,omitempty"`
-	B2          *BackupTargetView `json:"b2,omitempty"`
-	PasswordSet bool              `json:"password_set"`
-	Stacks      []BackupStack     `json:"stacks"`
-	Timer       bool              `json:"timer"`
-	Script      string            `json:"script"`
-	Restic      bool              `json:"restic"`
-	StatusPath  string            `json:"status_path"`
-	LibPath     string            `json:"lib_path"`
+	Configured  bool                `json:"configured"`
+	R2          *BackupTargetView   `json:"r2,omitempty"`
+	B2          *BackupTargetView   `json:"b2,omitempty"`
+	PasswordSet bool                `json:"password_set"`
+	Stacks      []BackupStack       `json:"stacks"`
+	Files       []backup.FileSource `json:"files"`
+	HCSet       bool                `json:"hc_set"`
+	WorkDir     string              `json:"work_dir"`
+	Timer       bool                `json:"timer"`
+	// Restic: "restic" (biner), "docker" (image), "" = belum ada keduanya.
+	Restic     string `json:"restic"`
+	StatusPath string `json:"status_path"`
+	LibPath    string `json:"lib_path"`
 	// Mode: off | bawaan (db.env menunjuk skrip bawaan) | sendiri.
 	Mode string `json:"mode"`
 }
@@ -101,6 +101,7 @@ var (
 	reSecret    = regexp.MustCompile(`^[A-Za-z0-9+/=_-]{20,256}$`)
 	reStackPart = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9_.-]{0,63}$`)
 	reAbsPath   = regexp.MustCompile(`^/[A-Za-z0-9._/-]{1,250}$`)
+	reHCURL     = regexp.MustCompile(`^https://[A-Za-z0-9.-]{1,100}(:[0-9]{2,5})?/[A-Za-z0-9._/-]{1,200}$`)
 	reR2Repo    = regexp.MustCompile(`^s3:https://([0-9a-f]{32})\.r2\.cloudflarestorage\.com/([A-Za-z0-9-]+)$`)
 	reB2Repo    = regexp.MustCompile(`^s3:https://s3\.([a-z]{2}-[a-z]+-[0-9]{3})\.backblazeb2\.com/([A-Za-z0-9-]+)$`)
 )
@@ -115,37 +116,14 @@ func b2Repo(t BackupTarget) string {
 // shQuote: kutip tunggal bash. Nilai sudah dipastikan tanpa baris baru.
 func shQuote(s string) string { return "'" + strings.ReplaceAll(s, "'", `'\''`) + "'" }
 
-// parseBackupEnv membaca berkas yang ditulis writeBackupEnv sendiri:
-// KUNCI='nilai' per baris, dan blok PG_STACKS=( ... ).
-func parseBackupEnv(src string) (map[string]string, []BackupStack) {
-	kv := map[string]string{}
+// parseBackupEnv: backup.env yang ditulis issboard (lihat backup.ParseEnv).
+func parseBackupEnv(src string) (map[string]string, []BackupStack, []backup.FileSource) {
+	kv, st, files := backup.ParseEnv(src)
 	var stacks []BackupStack
-	in := false
-	reStack := regexp.MustCompile(`^\s*"([^":\s]+):([^":\s]+):([^":\s]+)"`)
-	for _, l := range strings.Split(src, "\n") {
-		t := strings.TrimSpace(l)
-		if in {
-			if t == ")" {
-				in = false
-			} else if m := reStack.FindStringSubmatch(l); m != nil {
-				stacks = append(stacks, BackupStack{m[1], m[2], m[3]})
-			}
-			continue
-		}
-		if t == "PG_STACKS=(" {
-			in = true
-			continue
-		}
-		k, v, ok := strings.Cut(t, "=")
-		if !ok || strings.HasPrefix(t, "#") {
-			continue
-		}
-		if len(v) >= 2 && v[0] == '\'' && v[len(v)-1] == '\'' {
-			v = strings.ReplaceAll(v[1:len(v)-1], `'\''`, "'")
-		}
-		kv[k] = v
+	for _, x := range st {
+		stacks = append(stacks, BackupStack{x.Name, x.Container, x.User})
 	}
-	return kv, stacks
+	return kv, stacks, files
 }
 
 func validBackupPassword(p string) error {
@@ -204,19 +182,14 @@ func (e *Executor) backupSave(ctx context.Context, c *BackupConfig) (string, err
 		return "", fmt.Errorf("isi minimal satu tujuan: R2 atau B2")
 	}
 	oldSrc, _ := e.ReadFile(e.BackupEnv)
-	old, _ := parseBackupEnv(string(oldSrc))
-	pw := c.Password
-	if pw == "" {
-		pw = old["R2_PASSWORD"]
-		if pw == "" {
-			pw = old["B2_PASSWORD"]
+	old, _, _ := parseBackupEnv(string(oldSrc))
+	if c.Password != "" {
+		if err := validBackupPassword(c.Password); err != nil {
+			return "", err
 		}
 	}
-	if err := validBackupPassword(pw); err != nil {
-		return "", err
-	}
-	if len(c.Stacks) == 0 {
-		return "", fmt.Errorf("pilih minimal satu container Postgres")
+	if len(c.Stacks) == 0 && len(c.Files) == 0 {
+		return "", fmt.Errorf("pilih minimal satu container Postgres atau folder")
 	}
 	seen := map[string]bool{}
 	for _, s := range c.Stacks {
@@ -224,9 +197,25 @@ func (e *Executor) backupSave(ctx context.Context, c *BackupConfig) (string, err
 			return "", fmt.Errorf("stack %q tidak sah: huruf/angka/_ . - saja", s.Name)
 		}
 		if seen[s.Name] {
-			return "", fmt.Errorf("nama stack %q dipakai dua kali", s.Name)
+			return "", fmt.Errorf("nama %q dipakai dua kali", s.Name)
 		}
 		seen[s.Name] = true
+	}
+	for _, f := range c.Files {
+		if err := backup.ValidFileSource(f); err != nil {
+			return "", err
+		}
+		if seen[f.Name] {
+			return "", fmt.Errorf("nama %q dipakai dua kali", f.Name)
+		}
+		seen[f.Name] = true
+	}
+	hc := old["HC_URL"]
+	if c.HCURL != nil {
+		hc = strings.TrimSpace(*c.HCURL)
+		if hc != "" && !reHCURL.MatchString(hc) {
+			return "", fmt.Errorf("alamat healthchecks harus https://…/<id>")
+		}
 	}
 	r2, err := mergeTarget("R2", c.R2, old, reR2Account, r2Repo)
 	if err != nil {
@@ -242,23 +231,53 @@ func (e *Executor) backupSave(ctx context.Context, c *BackupConfig) (string, err
 		if set == nil {
 			continue
 		}
+		p := set[0][:2]
+		pw := old[p+"_PASSWORD"]
+		if pw == "" {
+			pw = c.Password
+		}
+		if pw == "" {
+			return "", fmt.Errorf("%s: kata sandi enkripsi belum diisi", p)
+		}
 		for _, l := range set {
 			b.WriteString(l + "\n")
 		}
-		b.WriteString(set[0][:2] + "_PASSWORD=" + shQuote(pw) + "\n")
+		b.WriteString(p + "_PASSWORD=" + shQuote(pw) + "\n")
+		if q := old[p+"_QUOTA_GB"]; q != "" {
+			b.WriteString(p + "_QUOTA_GB=" + shQuote(q) + "\n")
+		}
 	}
-	b.WriteString("WORK_DIR=" + shQuote(BackupWorkDir) + "\n")
-	b.WriteString("STATUS_JSON=" + shQuote(BackupStatusFile) + "\n")
+	if hc != "" {
+		b.WriteString("HC_URL=" + shQuote(hc) + "\n")
+	}
+	work, status := old["WORK_DIR"], old["STATUS_JSON"]
+	if work == "" {
+		work = BackupWorkDir
+	}
+	if status == "" {
+		status = work + "/status.json"
+	}
+	b.WriteString("WORK_DIR=" + shQuote(work) + "\n")
+	b.WriteString("STATUS_JSON=" + shQuote(status) + "\n")
+	for _, k := range []string{"BACKUP_HOST", "RESTIC_MODE", "KEEP_LOCAL_DAYS"} {
+		if v := old[k]; v != "" {
+			b.WriteString(k + "=" + shQuote(v) + "\n")
+		}
+	}
 	b.WriteString("PG_STACKS=(\n")
 	for _, s := range c.Stacks {
 		fmt.Fprintf(&b, "  \"%s:%s:%s\"\n", s.Name, s.Container, s.User)
+	}
+	b.WriteString(")\nFILES=(\n")
+	for _, f := range c.Files {
+		b.WriteString(backup.FileLine(f) + "\n")
 	}
 	b.WriteString(")\n")
 	if err := e.WriteFile(e.BackupEnv, []byte(b.String()), 0o600); err != nil {
 		return "", err
 	}
-	// Sambungkan pemantauan ke skrip bawaan.
-	if err := e.writeDBEnv(ctx, BackupStatusFile, e.BackupEnv); err != nil {
+	// Sambungkan pemantauan ke backup bawaan.
+	if err := e.writeDBEnv(ctx, status, e.BackupEnv); err != nil {
 		return "", err
 	}
 	return "pengaturan backup tersimpan", nil
@@ -318,16 +337,30 @@ func (e *Executor) backupDBEnv(ctx context.Context, c *BackupConfig) (string, er
 }
 
 func (e *Executor) backupGet(ctx context.Context) (string, error) {
-	v := BackupView{Stacks: []BackupStack{}, Script: backupScript(), Mode: "off"}
-	_, err := exec.LookPath("restic")
-	v.Restic = err == nil
+	v := BackupView{Stacks: []BackupStack{}, Files: []backup.FileSource{}, Mode: "off", WorkDir: BackupWorkDir}
+	if _, err := exec.LookPath("restic"); err == nil {
+		v.Restic = "restic"
+	} else if _, err := exec.LookPath("docker"); err == nil {
+		v.Restic = "docker"
+	}
+	ownStatus := BackupStatusFile
 	if src, err := e.ReadFile(e.BackupEnv); err == nil {
-		kv, stacks := parseBackupEnv(string(src))
+		kv, stacks, files := parseBackupEnv(string(src))
 		v.Configured = true
 		if stacks != nil {
 			v.Stacks = stacks
 		}
-		v.PasswordSet = kv["R2_PASSWORD"] != "" || kv["B2_PASSWORD"] != ""
+		if files != nil {
+			v.Files = files
+		}
+		v.HCSet = kv["HC_URL"] != ""
+		if kv["WORK_DIR"] != "" {
+			v.WorkDir = kv["WORK_DIR"]
+		}
+		ownStatus = v.WorkDir + "/status.json"
+		if kv["STATUS_JSON"] != "" {
+			ownStatus = kv["STATUS_JSON"]
+		}
 		view := func(p string, re *regexp.Regexp) *BackupTargetView {
 			m := re.FindStringSubmatch(kv[p+"_REPOSITORY"])
 			if m == nil {
@@ -337,9 +370,11 @@ func (e *Executor) backupGet(ctx context.Context) (string, error) {
 			if len(k) > 4 {
 				k = "…" + k[len(k)-4:]
 			}
-			return &BackupTargetView{Account: m[1], Bucket: m[2], KeyHint: k, SecretSet: kv[p+"_SECRET_ACCESS_KEY"] != ""}
+			return &BackupTargetView{Account: m[1], Bucket: m[2], KeyHint: k, SecretSet: kv[p+"_SECRET_ACCESS_KEY"] != "",
+				PasswordSet: kv[p+"_PASSWORD"] != ""}
 		}
 		v.R2, v.B2 = view("R2", reR2Repo), view("B2", reB2Repo)
+		v.PasswordSet = (v.R2 != nil || v.B2 != nil) && (v.R2 == nil || v.R2.PasswordSet) && (v.B2 == nil || v.B2.PasswordSet)
 	}
 	if src, err := e.ReadFile(e.DBEnv); err == nil {
 		for _, l := range strings.Split(string(src), "\n") {
@@ -354,7 +389,7 @@ func (e *Executor) backupGet(ctx context.Context) (string, error) {
 	}
 	switch {
 	case v.StatusPath == "":
-	case v.StatusPath == BackupStatusFile:
+	case v.StatusPath == ownStatus && v.Configured:
 		v.Mode = "bawaan"
 	default:
 		v.Mode = "sendiri"
@@ -393,34 +428,38 @@ func (e *Executor) backupJob(ctx context.Context, name string) (string, error) {
 	if _, err := e.ReadFile(e.BackupEnv); err != nil {
 		return "", fmt.Errorf("simpan kunci backup dulu")
 	}
-	if backupScript() == "" {
-		return "", fmt.Errorf("skrip backup tidak ditemukan di %s", strings.Join(backupScripts, " atau "))
-	}
 	return e.startJob(ctx, name)
 }
 
-// runBackupJob: dijalankan systemd di luar sandbox (RunJob).
-func runBackupJob(name string) error {
-	script := backupScript()
-	if script == "" {
-		return fmt.Errorf("skrip backup tidak ditemukan")
+// runBackupJob: dijalankan systemd di luar sandbox (RunJob). Mesinnya
+// internal/backup; skrip bash lama tidak dipakai lagi.
+func runBackupJob(name string, args []string) error {
+	cfg, err := backup.Load(BackupEnvFile)
+	if err != nil {
+		return err
 	}
-	if name == "backup-init" {
-		var miss []string
-		for _, p := range []string{"restic", "jq"} {
-			if _, err := exec.LookPath(p); err != nil {
-				miss = append(miss, p)
-			}
-		}
-		if len(miss) > 0 {
-			step("memasang " + strings.Join(miss, " "))
-			if err := sh("apt-get", append([]string{"install", "-y"}, miss...)...); err != nil {
+	switch name {
+	case "backup-init":
+		_, errR := exec.LookPath("restic")
+		_, errD := exec.LookPath("docker")
+		if errR != nil && (errD != nil || cfg.ResticMode == "native") {
+			step("memasang restic")
+			if err := sh("apt-get", "install", "-y", "restic"); err != nil {
 				return err
 			}
 		}
+		step("membuat repo restic di tiap tujuan")
+		return backup.Init(cfg)
+	case "backup-run":
+		step("backup sekarang")
+		return backup.Run(cfg)
+	case "backup-uji":
+		src := "auto"
+		if len(args) > 0 {
+			src = args[0]
+		}
+		step("uji pulih dari " + src)
+		return backup.Uji(cfg, src)
 	}
-	arg := map[string][]string{"backup-init": {"init"}, "backup-run": nil, "backup-uji": {"uji"}}[name]
-	step(map[string]string{"backup-init": "membuat repo restic di tiap tujuan", "backup-run": "backup sekarang", "backup-uji": "uji pulih"}[name])
-	os.Setenv("BACKUP_ENV", BackupEnvFile)
-	return sh(script, arg...)
+	return fmt.Errorf("job backup tidak dikenal: %q", name)
 }

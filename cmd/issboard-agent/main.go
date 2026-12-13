@@ -166,6 +166,27 @@ func run() int {
 
 	// Observe berjalan terkirim atau tidak: kehadiran temuan dicatat supaya
 	// umurnya benar, sedangkan yang menandai "sudah dikabari" hanya MarkSent.
+	if cfg.NotifyBackup != "off" {
+		if title, body, next := alert.BackupReport(snap.DB.Backup.Status, st.Backup, snap.Host.Hostname); title == "" {
+			st.Backup = next
+		} else {
+			switch {
+			case *dry:
+				fmt.Printf("%s\n\n%s\n", title, body)
+			case !ch.Enabled():
+				st.Backup = next
+			default:
+				if err := ch.Send(ctx, notify.Message{Title: title, Body: body, Resolved: true}); err != nil {
+					log.Printf("agent: kabar backup gagal dikirim: %v", err)
+					code = 1
+				} else {
+					log.Printf("agent: kabar backup terkirim — %s", title)
+					st.Backup = next
+				}
+			}
+		}
+	}
+
 	st.Observe(fs, opts)
 	if !cfg.Demo && !*dry {
 		if err := alert.Save(cfg.AlertState, st); err != nil {

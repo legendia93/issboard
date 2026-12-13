@@ -107,7 +107,10 @@ type Config struct {
 	// WatchDirs: folder yang ukurannya dihitung issboard-dirs.service (root,
 	// malam hari / tombol). DirsCache: hasilnya, dibaca issboard.
 	WatchDirs []string
-	DirsCache string
+	// NotifyBackup: "off" = issboard-agent tidak mengirim kabar backup harian
+	// (malam yang lolos, uji pulih). Kegagalan tetap lewat temuan.
+	NotifyBackup string
+	DirsCache    string
 
 	// SettingsPath: berkas timpaan halaman kelola. Kosong = SettingsFile.
 	SettingsPath string
@@ -238,6 +241,8 @@ func (c *Config) apply(key, val string) bool {
 		c.UseDocker = val
 	case "setup_skip":
 		c.SetupSkip = splitList(val)
+	case "notify_backup":
+		c.NotifyBackup = val
 	case "watch_dirs":
 		c.WatchDirs = splitList(val)
 	case "dirs_cache":

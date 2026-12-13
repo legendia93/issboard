@@ -55,6 +55,10 @@ docker_socket: /var/run/docker.sock
 # self-test, batas ARC). Dipegang issboard-helper.socket.
 # helper_socket: /run/issboard-helper.sock
 
+# Kabar backup harian (malam yang lolos + uji pulih) lewat kanal notifikasi
+# issboard, kalau status backup dibaca. off = hanya kegagalan (lewat temuan).
+# notify_backup: on
+
 # Dari mana aksi SISTEM (yang meminta kata sandi lagi: jaringan, SSH, firewall,
 # pengguna, paket, ...) boleh dijalankan. "any" = dari mana saja asal login +
 # sudo. "loopback+tailnet" = hanya dari mesin ini sendiri atau lewat Tailscale

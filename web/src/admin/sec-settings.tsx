@@ -11,12 +11,16 @@ import { BtnRow, SectionHead, SubmitBtn } from './ui'
 
 const SECRET = ['ISSBOARD_TELEGRAM_TOKEN', 'ISSBOARD_NTFY_TOPIC', 'ISSBOARD_NTFY_TOKEN'] as const
 const PLAIN = ['ISSBOARD_TELEGRAM_CHAT_ID', 'ISSBOARD_NTFY_URL'] as const
-const SELECTS = ['notify_min_level', 'alert_repeat', 'idle_timeout'] as const
+const SELECTS = ['notify_min_level', 'notify_backup', 'alert_repeat', 'idle_timeout'] as const
 
 const OPTIONS: Record<(typeof SELECTS)[number], [string, string][]> = {
   notify_min_level: [
     ['warn', 'Semua temuan (perhatian + kritis)'],
     ['crit', 'Hanya yang kritis'],
+  ],
+  notify_backup: [
+    ['on', 'Kirim: malam yang lolos + uji pulih'],
+    ['off', 'Jangan kirim (kegagalan tetap dikabari)'],
   ],
   alert_repeat: [
     ['1h0m0s', '1 jam'],
@@ -37,6 +41,7 @@ const OPTIONS: Record<(typeof SELECTS)[number], [string, string][]> = {
 
 const LABELS: Record<string, string> = {
   notify_min_level: 'Kirim notifikasi untuk',
+  notify_backup: 'Kabar backup harian',
   alert_repeat: 'Ingatkan lagi temuan yang masih ada setiap',
   idle_timeout: 'Dashboard berhenti sendiri setelah menganggur',
   snapshot_exempt: 'Dataset yang tidak perlu snapshot',
@@ -201,6 +206,7 @@ function AppForm({ s, reload }: { s: Settings; reload: () => Promise<void> }) {
   const app = Object.fromEntries((s.app || []).map((a) => [a.key, a]))
   const orig = {
     notify_min_level: app.notify_min_level?.value || '',
+    notify_backup: app.notify_backup?.value || 'on',
     alert_repeat: app.alert_repeat?.value || '',
     idle_timeout: app.idle_timeout?.value || '',
     snapshot_exempt: (app.snapshot_exempt?.value || '').split(',').map((x) => x.trim()).filter(Boolean).join('\n'),

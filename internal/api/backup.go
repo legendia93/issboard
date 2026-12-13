@@ -8,16 +8,19 @@ package api
 import (
 	"net/http"
 
+	"github.com/legendia93/issboard/internal/backup"
 	"github.com/legendia93/issboard/internal/ops"
 )
 
 func (s *Server) handleBackup(w http.ResponseWriter, r *http.Request) {
 	if s.conf().Demo {
 		writeJSON(w, http.StatusOK, ops.BackupView{
-			Configured: true, PasswordSet: true, Timer: true, Restic: true, Mode: "bawaan",
-			Script: "/usr/share/issboard/backup-pg-restic.sh", StatusPath: ops.BackupStatusFile, LibPath: ops.BackupEnvFile,
-			R2:     &ops.BackupTargetView{Account: "0123456789abcdef0123456789abcdef", Bucket: "backup-pg", KeyHint: "…8f90", SecretSet: true},
-			B2:     &ops.BackupTargetView{Account: "us-west-004", Bucket: "backup-pg-b2", KeyHint: "…0001", SecretSet: true},
+			Configured: true, PasswordSet: true, Timer: true, Restic: "docker", Mode: "bawaan", HCSet: true,
+			WorkDir: ops.BackupWorkDir, StatusPath: ops.BackupStatusFile, LibPath: ops.BackupEnvFile,
+			Files: []backup.FileSource{{Name: "app-files", Paths: []string{"/srv/app/storage"}, Excludes: []string{"cache"}},
+				{Name: "foto-config", Paths: []string{"/srv/foto/config.json", "/srv/foto/data"}}},
+			R2:     &ops.BackupTargetView{Account: "0123456789abcdef0123456789abcdef", Bucket: "backup-pg", KeyHint: "…8f90", SecretSet: true, PasswordSet: true},
+			B2:     &ops.BackupTargetView{Account: "us-west-004", Bucket: "backup-pg-b2", KeyHint: "…0001", SecretSet: true, PasswordSet: true},
 			Stacks: []ops.BackupStack{{Name: "app", Container: "app-db", User: "auto"}, {Name: "billing", Container: "billing-db", User: "auto"}, {Name: "foto", Container: "foto-db", User: "auto"}},
 		})
 		return
@@ -43,8 +46,13 @@ func (s *Server) actBackupSave(r *http.Request, actor string) (string, error) {
 	if c.R2 == nil && c.B2 == nil {
 		return "", bad("isi minimal satu tujuan: R2 atau B2")
 	}
-	if len(c.Stacks) == 0 {
-		return "", bad("pilih minimal satu container Postgres")
+	if len(c.Stacks) == 0 && len(c.Files) == 0 {
+		return "", bad("pilih minimal satu container Postgres atau folder")
+	}
+	for _, f := range c.Files {
+		if err := backup.ValidFileSource(f); err != nil {
+			return "", bad("%v", err)
+		}
 	}
 	c.StatusPath, c.LibPath = "", ""
 	if s.conf().Demo {

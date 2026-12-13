@@ -21,7 +21,7 @@ Telegram atau ntfy.
 | Dataset tanpa kebijakan snapshot / snapshot yang berhenti | Jalankan sanoid, buat & impor pool |
 | SMART tiap disk | Tes SMART singkat/panjang |
 | Container dan port yang terbuka | Start/stop container, stack compose, pasang Docker |
-| Backup database (restic → R2/B2) | Atur backup, uji pulih |
+| Backup Postgres + folder (restic → R2/B2) | Atur backup, uji pulih |
 | Pemakaian disk & folder | Jaringan, kunci SSH, firewall, swap, locale, update APT |
 | | Pengguna Linux + sudo, 2FA (TOTP) opsional |
 

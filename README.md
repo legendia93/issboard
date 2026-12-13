@@ -21,7 +21,7 @@ phone through Telegram or ntfy.
 | Datasets with no snapshot policy, or with snapshots that stopped | Run sanoid, create pools, import pools |
 | SMART summary for each disk | SMART short/long tests |
 | Containers and published ports | Start/stop containers, compose stacks, install Docker |
-| Database backups (restic → R2/B2) | Set up backups, restore test |
+| Backups: Postgres + folders (restic → R2/B2) | Set up backups, restore test |
 | Disk and folder usage | Network, SSH keys, firewall, swap, locale, APT updates |
 | | Linux users with sudo, optional 2FA (TOTP) |
 

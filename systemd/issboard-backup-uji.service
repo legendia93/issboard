@@ -1,5 +1,5 @@
-# Uji pulih bulanan: dump terakhir dipulihkan ke container Postgres sementara
-# dan jumlah database dicocokkan. Hasilnya masuk status.json (restoreTest).
+# Uji pulih bulanan: snapshot terakhir dipulihkan; dump ke container Postgres sementara
+# dan jumlah database + baris tiap tabel dicocokkan, berkas lewat sha256. Hasilnya masuk status.json (restoreTest).
 [Unit]
 Description=issboard: uji pulih backup database
 ConditionPathExists=/etc/issboard/backup.env

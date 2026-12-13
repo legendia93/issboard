@@ -43,6 +43,8 @@ type Entry struct {
 type State struct {
 	UpdatedAt time.Time        `json:"updated_at"`
 	Active    map[string]Entry `json:"active"`
+	// Backup: kabar backup harian yang sudah dikirim (BackupReport).
+	Backup BackupSeen `json:"backup"`
 }
 
 // firstRun benar kalau state ini belum pernah ditulis. Dipakai untuk memberi

@@ -27,7 +27,7 @@ func RunJob(name string, args ...string) int {
 	case "zfs-install":
 		err = installZFS()
 	case "backup-init", "backup-run", "backup-uji":
-		err = runBackupJob(name)
+		err = runBackupJob(name, args)
 	case AptJob:
 		err = runAptJob(args)
 	case StackJob:

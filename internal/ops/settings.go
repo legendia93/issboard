@@ -234,6 +234,7 @@ var settingsKeys = map[string]func(string) error{
 	"use_zfs":             oneOf("auto", "off"),
 	"system_actions_from": oneOf("any", "loopback+tailnet"),
 	"use_docker":          oneOf("auto", "off"),
+	"notify_backup":       oneOf("on", "off"),
 	"setup_skip":          listOf(func(p string) bool { return contains(SetupItems, p) }),
 	// watch_dirs SATU-SATUNYA kunci jalur di sini: yang membacanya
 	// (issboard-dirs.service, root) hanya menjumlahkan ukuran dan menyebut

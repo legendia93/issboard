@@ -71,8 +71,8 @@ install -m 0755 issboard-agent               "$PREFIX/bin/issboard-agent"
 install -m 0755 libexec/issboard-smart-collect "$PREFIX/libexec/issboard-smart-collect"
 install -m 0755 libexec/issboard-db-collect  "$PREFIX/libexec/issboard-db-collect"
 install -m 0755 issboard-helper              "$PREFIX/libexec/issboard-helper"
-install -d -m 0755 "$PREFIX/share/issboard"
-install -m 0755 contrib/backup-pg-restic.sh  "$PREFIX/share/issboard/backup-pg-restic.sh"
+# skrip backup lama (sebelum mesin backup ada di helper)
+rm -f "$PREFIX/share/issboard/backup-pg-restic.sh"
 
 # --- user sistem ------------------------------------------------------------
 if ! id "$USER_NAME" >/dev/null 2>&1; then

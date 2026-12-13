@@ -62,6 +62,7 @@ func (s *Server) handleSettings(w http.ResponseWriter, r *http.Request) {
 		"use_docker":          c.UseDocker,
 		"setup_skip":          strings.Join(c.SetupSkip, ", "),
 		"watch_dirs":          strings.Join(c.WatchDirs, ", "),
+		"notify_backup":       orDefault(c.NotifyBackup, "on"),
 	}
 	resp := settingsResponse{Demo: c.Demo}
 	for _, k := range ops.SettingsKeys() {
@@ -172,4 +173,11 @@ func keysOf(m map[string]string) []string {
 		k = append(k, n)
 	}
 	return k
+}
+
+func orDefault(v, d string) string {
+	if v == "" {
+		return d
+	}
+	return v
 }

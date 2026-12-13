@@ -318,6 +318,51 @@ Alert yang berisik selalu berakhir sama: diabaikan, lalu dimatikan. Karena itu:
   mengabarkannya sebagai pulih justru saat kita kehilangan kemampuan melihat
   pool adalah kebalikan dari keadaan sebenarnya.
 
+### Kabar backup harian
+
+Kalau status backup dibaca (`/etc/issboard/db.env`), agent juga mengirim satu
+kabar per malam yang **lolos** (sumber, ukuran, R2/B2 + kuota, catatan
+`info`) dan per uji pulih yang lolos — lewat kanal issboard yang sama. Malam
+yang gagal tidak dikirim di sini karena sudah jadi temuan `backup.*`, lengkap
+dengan pengingat dan kabar pulih. Pertama kali dinyalakan, backup yang sudah
+ada hanya dicatat. Tiap Senin ada baris ringkasan 7 hari (malam yang gagal
+dan malam yang **tidak tercatat sama sekali**). Matikan dengan
+`notify_backup: off` (Kelola → Pengaturan). Skrip backup host cukup menulis
+`status.json`; tidak perlu bot sendiri.
+
+### Backup bawaan
+
+Kelola → Database & backup mengatur semuanya lewat tombol; isinya ditulis ke
+`/etc/issboard/backup.env` (root 0600) dan dijalankan helper sebagai root
+(`issboard-helper job backup-run|backup-uji|backup-init`, juga dari
+`issboard-backup.timer` 02.30 dan `issboard-backup-uji.timer` tanggal 1).
+
+- **Postgres**: `pg_dumpall` per container (bukan `pg_dump` — database
+  tenant ikut), diulang sampai 3× berjeda 5 menit; dump dianggap utuh bila
+  jumlah `CREATE DATABASE` sama dengan isi cluster. Tiap dump disertai
+  manifest jumlah baris per tabel (dihitung dari dump itu sendiri) dan meta
+  (image, superuser). Jumlah database berubah → catatan `info`.
+- **Folder & berkas**: disalin dengan mode, pemilik, dan waktu ubah;
+  pola kecualikan relatif (`*/customers`, `cache`). Database SQLite dikenali
+  dari header-nya dan disalin lewat API backup SQLite + `integrity_check`
+  (butuh python3), bukan disalin mentah; `-wal`/`-shm`-nya dilewati.
+- **Ke luar**: restic ke Cloudflare R2 dan/atau Backblaze B2, satu kata sandi
+  per repo (tidak bisa diganti dari halaman: repo yang sudah ada terkunci
+  dengannya). Restic bawaan sistem kalau terpasang, kalau tidak image
+  `restic/restic` lewat Docker. Retensi 7 harian / 4 mingguan / 12 bulanan,
+  hari Minggu `check --read-data-subset=5%`. Salinan lokal 7 hari.
+- **Uji pulih**: snapshot terbaru dipulihkan; tiap dump ke container Postgres
+  sementara (image sama, tanpa jaringan, data di tmpfs) lalu jumlah database
+  dan **baris setiap tabel** dicocokkan dengan manifest; berkas lewat
+  sha256; SQLite lewat `integrity_check`. Bulan ganjil R2, genap B2.
+- **healthchecks.io** (opsional): ping awal/lolos/gagal — kabar kalau backup
+  malam tidak jalan sama sekali.
+
+Kunci tambahan yang bisa ditulis tangan di `backup.env` dan dipertahankan
+saat disimpan dari halaman: `WORK_DIR` (bawaan `/var/lib/backup-pg`),
+`STATUS_JSON`, `BACKUP_HOST`, `RESTIC_MODE` (`auto`/`docker`/`native`),
+`KEEP_LOCAL_DAYS`, `R2_QUOTA_GB`/`B2_QUOTA_GB` (bawaan 10).
+
 ### Riwayat
 
 `history.json` adalah ring buffer dua lapis: **60 titik tiap menit** (1 jam
@@ -395,10 +440,10 @@ adalah satu-satunya tempat hal itu bisa ketahuan.
 | `GET /api/v1/containers/stats` | CPU, RAM, jaringan, disk, proses per container yang jalan (Docker stats, ~1 detik); butuh sesi |
 | `POST /api/v1/sudo` | `{"password"}` → izin aksi kelas S 10 menit (cookie terikat sesi). Aksi kelas S tanpa izin dijawab 403 `{"sudo": true}` |
 | `POST /api/v1/zfs/install` · `GET /api/v1/jobs?name=zfs-install` | pasang ZFS sebagai job systemd (kelas S); status + log dari journal (`/api/v1/zfs/job` = nama lama) |
-| `GET /api/v1/backup` | pengaturan backup database **tanpa rahasia**: tujuan R2/B2 (account, bucket, 4 karakter akhir key ID), daftar container, jadwal, jalur status |
-| `POST /api/v1/backup/save` | `{"r2": {"account", "bucket", "key_id", "secret"}, "b2": {…}, "password", "stacks": [{"name", "container", "user": "auto"}]}` → `/etc/issboard/backup.env` (root 0600) + `db.env`; kunci/sandi kosong = tetap (kelas S) |
+| `GET /api/v1/backup` | pengaturan backup **tanpa rahasia**: tujuan R2/B2 (account, bucket, 4 karakter akhir key ID, sandi ada/tidak), container, folder, healthchecks ada/tidak, jadwal, jalur status |
+| `POST /api/v1/backup/save` | `{"r2": {"account", "bucket", "key_id", "secret"}, "b2": {…}, "password", "stacks": [{"name", "container", "user": "auto"}], "files": [{"Name", "Paths", "Excludes"}], "hc_url"}` → `/etc/issboard/backup.env` (root 0600) + `db.env`; kunci kosong = tetap, sandi hanya untuk repo yang belum punya, `hc_url` absen = tetap / `""` = hapus (kelas S) |
 | `POST /api/v1/backup/dbenv` | skrip sendiri: `{"status_path", "lib_path"}` → `/etc/issboard/db.env`; `{}` = matikan pemantauan (kelas S) |
-| `POST /api/v1/backup/{init\|run\|uji}` · `POST /api/v1/backup/timer` | siapkan repo (pasang restic, kelas S), backup sekarang, uji pulih — job; `{"on": true}` menyalakan `issboard-backup.timer` (02.30) + uji pulih bulanan |
+| `POST /api/v1/backup/{init\|run\|uji}` · `POST /api/v1/backup/timer` | siapkan repo (pasang restic bila tidak ada restic maupun Docker, kelas S), backup sekarang, uji pulih — job; `{"on": true}` menyalakan `issboard-backup.timer` (02.30) + uji pulih bulanan |
 | `POST /api/v1/disks/wipe` | `{"device": "sdb"}` — hanya disk yang bukan pool, tidak ter-mount, bukan disk sistem (kelas S) |
 | `POST /api/v1/pools/create` | `{"name", "layout": "mirror\|raidz1\|raidz2\|stripe", "devices": ["sdb", …]}` — helper memakai by-id (kelas S) |
 | `GET /api/v1/pools/importable` · `POST /api/v1/pools/{nama}/{import\|export\|byid\|destroy}` | impor pool lama, lepas, pindah ke by-id, hancurkan (kelas S; export/destroy ditolak selama ada container yang memakai pool) |

@@ -1,8 +1,8 @@
-import { Dices } from 'lucide-react'
+import { Dices, Plus, X } from 'lucide-react'
 import { useState } from 'react'
 import { Button } from '@/components/ui/button'
 import { Card } from '@/components/ui/card'
-import { Check as CheckBox, Field, Input } from '@/components/ui/form'
+import { Check as CheckBox, Field, Input, Textarea } from '@/components/ui/form'
 import { getJSON, usePoll } from '@/lib/api'
 import { cn } from '@/lib/format'
 import type { DBReport } from '@/lib/types'
@@ -15,6 +15,12 @@ interface TargetView {
   bucket: string
   key_hint: string
   secret_set: boolean
+  password_set: boolean
+}
+interface FileSource {
+  Name: string
+  Paths: string[]
+  Excludes: string[] | null
 }
 interface Stack {
   name: string
@@ -27,9 +33,11 @@ export interface BackupView {
   b2?: TargetView
   password_set: boolean
   stacks: Stack[]
+  files: FileSource[]
+  hc_set: boolean
+  work_dir: string
   timer: boolean
-  script: string
-  restic: boolean
+  restic: '' | 'restic' | 'docker'
   status_path: string
   lib_path: string
   mode: 'off' | 'bawaan' | 'sendiri'
@@ -113,7 +121,7 @@ export function BackupSetup({ db }: { db?: DBReport }) {
         <>
           <StepCard
             n={1}
-            title="Kunci R2 & B2"
+            title="Kunci & isi backup"
             done={v.configured}
             hint="Bucket dan kunci dari dasbor Cloudflare dan Backblaze. Disimpan di server (root saja) dan tidak pernah ditampilkan lagi."
           >
@@ -121,8 +129,9 @@ export function BackupSetup({ db }: { db?: DBReport }) {
               <>
                 <p className="text-sm">
                   {[v.r2 ? `R2 · ${v.r2.bucket}` : '', v.b2 ? `B2 · ${v.b2.bucket}` : ''].filter(Boolean).join('  ·  ')} · {v.stacks.length} container
+                  {v.files.length ? ` · ${v.files.length} folder` : ''}
                 </p>
-                <InlineFold label="Ubah kunci atau container">
+                <InlineFold label="Ubah kunci, container, atau folder">
                   <KeysForm v={v} db={db} onSaved={after} />
                 </InlineFold>
               </>
@@ -135,7 +144,11 @@ export function BackupSetup({ db }: { db?: DBReport }) {
             n={2}
             title="Siapkan repo"
             done={init.job?.state === 'ok' || !!last}
-            hint="Memasang restic dan membuat repo terenkripsi di tiap bucket. Sekali saja."
+            hint={
+              v.restic === 'docker'
+                ? 'Membuat repo terenkripsi di tiap bucket (restic lewat Docker). Sekali saja.'
+                : 'Memasang restic dan membuat repo terenkripsi di tiap bucket. Sekali saja.'
+            }
           >
             {v.configured ? (
               <>
@@ -178,7 +191,9 @@ export function BackupSetup({ db }: { db?: DBReport }) {
                   label={v.timer ? 'Matikan jadwal' : 'Nyalakan jadwal'}
                   k="backup.timer"
                   onClick={async () => {
-                    await act('backup.timer', 'api/v1/backup/timer', { on: !v.timer })
+                    await act('backup.timer', 'api/v1/backup/timer', {
+                      on: !v.timer,
+                    })
                     await load()
                   }}
                 />
@@ -188,9 +203,7 @@ export function BackupSetup({ db }: { db?: DBReport }) {
             )}
           </StepCard>
           {v.configured && !builtin ? (
-            <Note>
-              Pemantauan issboard sekarang membaca {v.status_path || '(belum diatur)'}. Menyimpan kunci di langkah 1 memindahkannya ke backup bawaan.
-            </Note>
+            <Note>Pemantauan issboard sekarang membaca {v.status_path || '(belum diatur)'}. Menyimpan kunci di langkah 1 memindahkannya ke backup bawaan.</Note>
           ) : null}
         </>
       )}
@@ -202,13 +215,37 @@ function KeysForm({ v, db, onSaved }: { v: BackupView; db?: DBReport; onSaved: (
   const { act, guard } = useAdmin()
   const [useR2, setUseR2] = useState(v.configured ? !!v.r2 : true)
   const [useB2, setUseB2] = useState(v.configured ? !!v.b2 : true)
-  const [r2, setR2] = useState({ account: v.r2?.account || '', bucket: v.r2?.bucket || '', key_id: '', secret: '' })
-  const [b2, setB2] = useState({ account: v.b2?.account || '', bucket: v.b2?.bucket || '', key_id: '', secret: '' })
+  const [r2, setR2] = useState({
+    account: v.r2?.account || '',
+    bucket: v.r2?.bucket || '',
+    key_id: '',
+    secret: '',
+  })
+  const [b2, setB2] = useState({
+    account: v.b2?.account || '',
+    bucket: v.b2?.bucket || '',
+    key_id: '',
+    secret: '',
+  })
   const [pw, setPw] = useState('')
   const [pw2, setPw2] = useState('')
   const [shown, setShown] = useState(false)
+  const [files, setFiles] = useState<FileRow[]>(
+    v.files.map((f) => ({
+      name: f.Name,
+      paths: f.Paths.join('\n'),
+      excl: (f.Excludes || []).join(' '),
+    })),
+  )
+  const [hc, setHc] = useState('')
+  const [hcOff, setHcOff] = useState(false)
+  // Kata sandi hanya untuk tujuan yang belum punya: repo yang sudah ada terkunci dengan sandinya sendiri.
+  const needPw = (useR2 && !v.r2?.password_set) || (useB2 && !v.b2?.password_set)
   // Container: yang terdeteksi + yang sudah di daftar (walau container-nya kini tidak ada).
-  const found = (db?.containers || []).map((c) => ({ name: c.project || c.name, container: c.name }))
+  const found = (db?.containers || []).map((c) => ({
+    name: c.project || c.name,
+    container: c.name,
+  }))
   const listed = v.stacks.filter((s) => !found.some((f) => f.container === s.container))
   const all = [...found, ...listed.map((s) => ({ name: s.name, container: s.container }))]
   const [sel, setSel] = useState<string[]>(v.configured ? v.stacks.map((s) => s.container) : found.map((f) => f.container))
@@ -221,38 +258,55 @@ function KeysForm({ v, db, onSaved }: { v: BackupView; db?: DBReport; onSaved: (
     if (!useR2 && !useB2) return setMiss('Pilih minimal satu tujuan.')
     if (useR2 && !/^[0-9a-f]{32}$/.test(r2.account)) return setMiss('R2: Account ID 32 karakter (huruf a–f dan angka).')
     if (useB2 && !/^[a-z]{2}-[a-z]+-\d{3}$/.test(b2.account)) return setMiss('B2: region seperti us-west-004 (lihat Endpoint bucket).')
-    for (const [n, on, t, view] of [['R2', useR2, r2, v.r2], ['B2', useB2, b2, v.b2]] as const) {
+    for (const [n, on, t, view] of [
+      ['R2', useR2, r2, v.r2],
+      ['B2', useB2, b2, v.b2],
+    ] as const) {
       if (!on) continue
       if (!t.bucket) return setMiss(`${n}: nama bucket belum diisi.`)
       if (!view && (!t.key_id || !t.secret)) return setMiss(`${n}: kunci belum diisi.`)
     }
-    if (!v.password_set || pw) {
+    if (needPw) {
       if (pw.length < 12) return setMiss('Kata sandi enkripsi minimal 12 karakter.')
       if (pw !== pw2) return setMiss('Kata sandi enkripsi dan ulangannya belum sama.')
     }
-    if (!sel.length) return setMiss('Pilih minimal satu container.')
-    const stacks = all.filter((s) => sel.includes(s.container)).map((s) => ({ ...s, name: s.name.replace(/[^A-Za-z0-9_.-]/g, '-'), user: 'auto' }))
+    const fileSrc = files
+      .filter((f) => f.name.trim() || f.paths.trim())
+      .map((f) => ({
+        Name: f.name.trim(),
+        Paths: f.paths.split(/\s+/).filter(Boolean),
+        Excludes: f.excl.split(/\s+/).filter(Boolean),
+      }))
+    for (const f of fileSrc) {
+      if (!/^[A-Za-z0-9][A-Za-z0-9_.-]*$/.test(f.Name)) return setMiss(`Folder: nama "${f.Name}" — huruf, angka, _ . - saja.`)
+      if (!f.Paths.length || f.Paths.some((x) => !x.startsWith('/'))) return setMiss(`${f.Name}: jalur harus absolut (diawali /).`)
+    }
+    if (!sel.length && !fileSrc.length) return setMiss('Pilih minimal satu container atau tambahkan folder.')
+    if (hc && !/^https:\/\/\S+\/\S+$/.test(hc)) return setMiss('Alamat healthchecks: https://hc-ping.com/<id>.')
+    const stacks = all
+      .filter((s) => sel.includes(s.container))
+      .map((s) => ({
+        ...s,
+        name: s.name.replace(/[^A-Za-z0-9_.-]/g, '-'),
+        user: 'auto',
+      }))
     const ok = await act(k, 'api/v1/backup/save', {
       r2: useR2 ? r2 : undefined,
       b2: useB2 ? b2 : undefined,
-      password: pw,
+      password: needPw ? pw : '',
       stacks,
+      files: fileSrc,
+      hc_url: hcOff ? '' : hc || undefined,
     })
     if (ok) {
       setPw('')
       setPw2('')
+      setHc('')
       onSaved()
     }
   }
 
-  const target = (
-    id: 'r2' | 'b2',
-    on: boolean,
-    setOn: (b: boolean) => void,
-    t: typeof r2,
-    set: (t: typeof r2) => void,
-    view: TargetView | undefined,
-  ) => {
+  const target = (id: 'r2' | 'b2', on: boolean, setOn: (b: boolean) => void, t: typeof r2, set: (t: typeof r2) => void, view: TargetView | undefined) => {
     const R2 = id === 'r2'
     return (
       <fieldset className="grid gap-3 rounded-md border p-3">
@@ -270,8 +324,8 @@ function KeysForm({ v, db, onSaved }: { v: BackupView; db?: DBReport; onSaved: (
                   </>
                 ) : (
                   <>
-                    <b>Buckets</b> → <i>Create a Bucket</i> (Private); region ada di <i>Endpoint</i> (s3.<b>us-west-004</b>.backblazeb2.com). Lalu{' '}
-                    <b>Application Keys</b> → <i>Add a New Application Key</i>, hanya untuk bucket itu, Read and Write.
+                    <b>Buckets</b> → <i>Create a Bucket</i> (Private); region ada di <i>Endpoint</i> (s3.<b>us-west-004</b>
+                    .backblazeb2.com). Lalu <b>Application Keys</b> → <i>Add a New Application Key</i>, hanya untuk bucket itu, Read and Write.
                   </>
                 )}
               </Note>
@@ -284,7 +338,12 @@ function KeysForm({ v, db, onSaved }: { v: BackupView; db?: DBReport; onSaved: (
                   placeholder={R2 ? '32 karakter' : 'us-west-004'}
                   autoComplete="off"
                   spellCheck={false}
-                  onChange={(e) => set({ ...t, account: (R2 ? r2Account : b2Region)(e.target.value) })}
+                  onChange={(e) =>
+                    set({
+                      ...t,
+                      account: (R2 ? r2Account : b2Region)(e.target.value),
+                    })
+                  }
                 />
               </Field>
               <Field label="Bucket" htmlFor={`${id}-bucket`}>
@@ -322,48 +381,57 @@ function KeysForm({ v, db, onSaved }: { v: BackupView; db?: DBReport; onSaved: (
       {target('r2', useR2, setUseR2, r2, setR2, v.r2)}
       {target('b2', useB2, setUseB2, b2, setB2, v.b2)}
 
-      <fieldset className="grid gap-3">
-        <legend className="mb-1 text-sm font-medium">Kata sandi enkripsi</legend>
-        <p className="text-sm text-muted-foreground">
-          {v.password_set ? 'Sudah tersimpan — kosongkan bila tetap. ' : ''}Simpan juga di pengelola kata sandi: tanpa ini backup tidak bisa dibuka.
-        </p>
-        <div className="grid gap-3 sm:grid-cols-2">
-          <Field label="Kata sandi" htmlFor="bk-pw">
-            <div className="flex gap-2">
+      {!needPw ? (
+        <Note>Kata sandi enkripsi tersimpan untuk tiap repo dan tidak bisa diganti dari sini (repo yang sudah ada terkunci dengan sandinya).</Note>
+      ) : (
+        <fieldset className="grid gap-3">
+          <legend className="mb-1 text-sm font-medium">Kata sandi enkripsi</legend>
+          <p className="text-sm text-muted-foreground">Untuk repo baru. Simpan juga di pengelola kata sandi: tanpa ini backup tidak bisa dibuka.</p>
+          <div className="grid gap-3 sm:grid-cols-2">
+            <Field label="Kata sandi" htmlFor="bk-pw">
+              <div className="flex gap-2">
+                <Input
+                  id="bk-pw"
+                  type={shown ? 'text' : 'password'}
+                  value={pw}
+                  autoComplete="new-password"
+                  className="font-mono"
+                  onChange={(e) => {
+                    setPw(e.target.value)
+                    setShown(false)
+                  }}
+                />
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="icon"
+                  title="Buat acak"
+                  aria-label="Buat kata sandi acak"
+                  onClick={() => {
+                    const p = randomPassword()
+                    setPw(p)
+                    setPw2(p)
+                    setShown(true)
+                  }}
+                >
+                  <Dices />
+                </Button>
+              </div>
+            </Field>
+            <Field label="Ulangi" htmlFor="bk-pw2">
               <Input
-                id="bk-pw"
+                id="bk-pw2"
                 type={shown ? 'text' : 'password'}
-                value={pw}
+                value={pw2}
                 autoComplete="new-password"
                 className="font-mono"
-                onChange={(e) => {
-                  setPw(e.target.value)
-                  setShown(false)
-                }}
+                onChange={(e) => setPw2(e.target.value)}
               />
-              <Button
-                type="button"
-                variant="outline"
-                size="icon"
-                title="Buat acak"
-                aria-label="Buat kata sandi acak"
-                onClick={() => {
-                  const p = randomPassword()
-                  setPw(p)
-                  setPw2(p)
-                  setShown(true)
-                }}
-              >
-                <Dices />
-              </Button>
-            </div>
-          </Field>
-          <Field label="Ulangi" htmlFor="bk-pw2">
-            <Input id="bk-pw2" type={shown ? 'text' : 'password'} value={pw2} autoComplete="new-password" className="font-mono" onChange={(e) => setPw2(e.target.value)} />
-          </Field>
-        </div>
-        {shown ? <p className="text-sm text-warn">Salin kata sandi acak ini ke pengelola kata sandi sebelum menyimpan.</p> : null}
-      </fieldset>
+            </Field>
+          </div>
+          {shown ? <p className="text-sm text-warn">Salin kata sandi acak ini ke pengelola kata sandi sebelum menyimpan.</p> : null}
+        </fieldset>
+      )}
 
       <fieldset className="grid gap-1">
         <legend className="mb-1 text-sm font-medium">Container Postgres yang dibackup</legend>
@@ -385,9 +453,67 @@ function KeysForm({ v, db, onSaved }: { v: BackupView; db?: DBReport; onSaved: (
           <Note>Belum ada container Postgres yang terdeteksi.</Note>
         )}
       </fieldset>
+      <FilesEditor rows={files} set={setFiles} />
+
+      <Field label="Healthchecks (opsional)" htmlFor="bk-hc" help="Alamat ping dari healthchecks.io — memberi kabar bila backup malam tidak jalan sama sekali.">
+        <div className="flex flex-wrap items-center gap-3">
+          <Input
+            id="bk-hc"
+            className="max-w-md flex-1"
+            value={hc}
+            disabled={hcOff}
+            placeholder={v.hc_set ? 'tersimpan — kosongkan bila tetap' : 'https://hc-ping.com/…'}
+            autoComplete="off"
+            spellCheck={false}
+            onChange={(e) => setHc(e.target.value.trim())}
+          />
+          {v.hc_set ? <CheckBox checked={hcOff} onChange={(e) => setHcOff(e.target.checked)} label="Hapus" /> : null}
+        </div>
+      </Field>
       {miss ? <p className="text-sm text-crit">{miss}</p> : null}
-      <SubmitBtn label="Simpan kunci" k="backup.save" />
+      <SubmitBtn label="Simpan" k="backup.save" />
     </form>
+  )
+}
+
+interface FileRow {
+  name: string
+  paths: string
+  excl: string
+}
+
+/* Folder & berkas yang ikut dibackup. Database SQLite di dalamnya disalin
+   aman otomatis (API backup + integrity_check), bukan disalin mentah. */
+function FilesEditor({ rows, set }: { rows: FileRow[]; set: (r: FileRow[]) => void }) {
+  const upd = (i: number, p: Partial<FileRow>) => set(rows.map((r, j) => (j === i ? { ...r, ...p } : r)))
+  return (
+    <fieldset className="grid gap-2">
+      <legend className="mb-1 text-sm font-medium">Folder & berkas yang dibackup</legend>
+      <p className="text-sm text-muted-foreground">Data app di luar Postgres (upload, konfigurasi, SQLite). SQLite disalin aman otomatis.</p>
+      {rows.map((r, i) => (
+        <div key={i} className="grid gap-2 rounded-md border p-3 sm:grid-cols-[10rem_1fr_12rem_auto] sm:items-start">
+          <Input aria-label="Nama" placeholder="nama" value={r.name} spellCheck={false} onChange={(e) => upd(i, { name: e.target.value.trim() })} />
+          <Textarea
+            aria-label="Jalur, satu per baris"
+            className="min-h-10"
+            rows={Math.max(1, r.paths.split('\n').length)}
+            placeholder="/srv/app/storage"
+            value={r.paths}
+            spellCheck={false}
+            onChange={(e) => upd(i, { paths: e.target.value })}
+          />
+          <Input aria-label="Kecualikan" placeholder="kecualikan: cache */tmp" value={r.excl} spellCheck={false} onChange={(e) => upd(i, { excl: e.target.value })} />
+          <Button type="button" variant="ghost" size="icon" aria-label={`Hapus ${r.name || 'baris'}`} onClick={() => set(rows.filter((_, j) => j !== i))}>
+            <X />
+          </Button>
+        </div>
+      ))}
+      <div>
+        <Button type="button" variant="outline" size="sm" onClick={() => set([...rows, { name: '', paths: '', excl: '' }])}>
+          <Plus /> Tambah folder
+        </Button>
+      </div>
+    </fieldset>
   )
 }
 
@@ -405,7 +531,13 @@ function OwnScript({ v, onDone }: { v: BackupView; onDone: () => void }) {
     if (!/^\/[A-Za-z0-9._/-]+\.json$/.test(status) || status.includes('/.')) return setMiss('Jalur absolut berakhiran .json, tanpa spasi atau ..')
     if (status === DEFAULT_STATUS) return setMiss('Itu jalur backup bawaan — pilih "Backup bawaan issboard" di atas.')
     if (lib && !/^\/[A-Za-z0-9._/-]+\.(sh|env|conf)$/.test(lib)) return setMiss('Berkas daftar: jalur absolut berakhiran .sh, .env, atau .conf.')
-    if (await act('backup.dbenv', 'api/v1/backup/dbenv', { status_path: status, lib_path: lib })) onDone()
+    if (
+      await act('backup.dbenv', 'api/v1/backup/dbenv', {
+        status_path: status,
+        lib_path: lib,
+      })
+    )
+      onDone()
   }
   return (
     <Card className="grid gap-4 p-4 md:p-5">
@@ -430,11 +562,16 @@ function OwnScript({ v, onDone }: { v: BackupView; onDone: () => void }) {
             k="backup.off"
             onClick={async () => {
               if (
-                await act('backup.off', 'api/v1/backup/dbenv', {}, {
-                  title: 'Matikan pemantauan backup?',
-                  text: 'issboard berhenti memeriksa backup dan kartu Backup hilang dari dashboard. Skrip backup itu sendiri tidak disentuh.',
-                  okLabel: 'Matikan',
-                })
+                await act(
+                  'backup.off',
+                  'api/v1/backup/dbenv',
+                  {},
+                  {
+                    title: 'Matikan pemantauan backup?',
+                    text: 'issboard berhenti memeriksa backup dan kartu Backup hilang dari dashboard. Skrip backup itu sendiri tidak disentuh.',
+                    okLabel: 'Matikan',
+                  },
+                )
               )
                 onDone()
             }}

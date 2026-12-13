@@ -8,6 +8,8 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+
+	"github.com/legendia93/issboard/internal/backup"
 )
 
 const (
@@ -118,7 +120,7 @@ func TestBackupEnvAmanDiSource(t *testing.T) {
 		t.Fatal("perintah di dalam kata sandi TERJALANKAN saat backup.env di-source")
 	}
 	// Dan dibaca balik sama persis (untuk "kata sandi kosong = tetap").
-	kv, _ := parseBackupEnv(f.files[e.BackupEnv])
+	kv, _, _ := parseBackupEnv(f.files[e.BackupEnv])
 	if kv["R2_PASSWORD"] != pw {
 		t.Errorf("parse balik: %q", kv["R2_PASSWORD"])
 	}
@@ -209,5 +211,60 @@ func TestBackupTimerDanJobButuhKunci(t *testing.T) {
 	}
 	if got := f.last(); got != "systemctl enable --now "+BackupTimer+" "+BackupUjiTimer {
 		t.Errorf("perintah: %q", got)
+	}
+}
+
+// Repo yang sudah ada terkunci dengan kata sandinya sendiri: kata sandi baru
+// di form hanya untuk tujuan yang belum punya. Pengaturan tangan (WORK_DIR,
+// RESTIC_MODE, kuota) bertahan; FILES dan HC_URL ikut tertulis.
+func TestBackupSandiPerTujuanDanBerkas(t *testing.T) {
+	f, e := backupFake()
+	ctx := context.Background()
+	f.files[e.BackupEnv] = "R2_REPOSITORY='s3:https://" + tR2Acc + ".r2.cloudflarestorage.com/backup-pg'\n" +
+		"R2_ACCESS_KEY_ID='" + tR2Key + "'\nR2_SECRET_ACCESS_KEY='" + tR2Secret + "'\nR2_PASSWORD='sandi-lama-R2-xyz'\n" +
+		"R2_QUOTA_GB='20'\nWORK_DIR='/tank/db'\nRESTIC_MODE='docker'\nHC_URL='https://hc-ping.com/abc-1'\n"
+	c := fullConfig("sandi-baru-untuk-B2")
+	c.R2.KeyID, c.R2.Secret = "", ""
+	c.Stacks = nil
+	c.Files = []backup.FileSource{{Name: "app", Paths: []string{"/srv/app/storage"}, Excludes: []string{"*/customers"}}}
+	if r := e.Handle(ctx, Request{Action: BackupSave, Backup: c}); !r.OK {
+		t.Fatal(r.Error)
+	}
+	env := f.files[e.BackupEnv]
+	for _, want := range []string{"R2_PASSWORD='sandi-lama-R2-xyz'", "B2_PASSWORD='sandi-baru-untuk-B2'", "R2_QUOTA_GB='20'",
+		"WORK_DIR='/tank/db'", "STATUS_JSON='/tank/db/status.json'", "RESTIC_MODE='docker'", "HC_URL='https://hc-ping.com/abc-1'",
+		"FILES=(\n  \"app|/srv/app/storage|*/customers\"\n)"} {
+		if !strings.Contains(env, want) {
+			t.Errorf("tanpa %q:\n%s", want, env)
+		}
+	}
+	if db := f.files[e.DBEnv]; !strings.Contains(db, "ISSBOARD_BACKUP_STATUS=/tank/db/status.json\n") {
+		t.Errorf("db.env: %q", db)
+	}
+	var v BackupView
+	json.Unmarshal([]byte(e.Handle(ctx, Request{Action: BackupGet}).Output), &v)
+	if v.Mode != "bawaan" || !v.HCSet || v.WorkDir != "/tank/db" || len(v.Files) != 1 || !v.PasswordSet {
+		t.Errorf("tampilan: %+v", v)
+	}
+	if strings.Contains(e.Handle(ctx, Request{Action: BackupGet}).Output, "abc-1") {
+		t.Error("alamat healthchecks bocor ke tampilan")
+	}
+	// HC dihapus, sumber berkas jahat ditolak.
+	empty := ""
+	c.HCURL = &empty
+	if r := e.Handle(ctx, Request{Action: BackupSave, Backup: c}); !r.OK || strings.Contains(f.files[e.BackupEnv], "HC_URL") {
+		t.Errorf("HC_URL tidak terhapus: %v", r.Error)
+	}
+	for _, bad := range []string{"/", "/proc", "/a/../b", "/a b"} {
+		c.Files = []backup.FileSource{{Name: "x", Paths: []string{bad}}}
+		if r := e.Handle(ctx, Request{Action: BackupSave, Backup: c}); r.OK {
+			t.Errorf("jalur %q diterima", bad)
+		}
+	}
+	evil := "https://x.io/a'b"
+	c.Files, c.HCURL = nil, &evil
+	c.Stacks = []BackupStack{{"app", "app-db", "auto"}}
+	if r := e.Handle(ctx, Request{Action: BackupSave, Backup: c}); r.OK {
+		t.Error("HC_URL berkutip diterima")
 	}
 }

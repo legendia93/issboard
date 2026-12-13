@@ -1,7 +1,7 @@
-# Backup database malam (R2 + B2) — dinyalakan issboard-backup.timer, yang
+# Backup malam (Postgres + folder → R2 + B2) — dinyalakan issboard-backup.timer, yang
 # di-enable dari Kelola → Database & backup. Kunci di /etc/issboard/backup.env.
 [Unit]
-Description=issboard: backup database ke R2 dan B2
+Description=issboard: backup Postgres & folder ke R2 dan B2
 ConditionPathExists=/etc/issboard/backup.env
 Wants=network-online.target
 After=network-online.target docker.service
