@@ -40,7 +40,7 @@ Ditetapkan 18 Agustus 2026:
 | 9 | [`done_09-hub-app.md`](done_09-hub-app.md) — pintu depan: kartu app + yang perlu ditindak, backup & DB semua app, UI shadcn + aksen Nothing OS, Cloudflare Tunnel (lihat terbuka, kelola login) | ✅ 9A terpasang (11 Des 2026, tata letak grid `+40`); 9B ✅ (App-A, app-b, app-c; 11 Des 2026); 9C ✅ (`+46`/`+48`, 11 Des 2026); 9D ✅ (11 Des 2026); 9E ✅ (`dash.contoh.example`, 11 Des 2026) |
 | 10 | [`done_10-server-dari-nol.md`](done_10-server-dari-nol.md) — dipasang di server kosong: APT, disk & zpool/zvol, pasang Docker + stack, jaringan & dasar host, rilis GitHub, backup bawaan, dua bahasa | ✅ `v0.10.0`–`v0.17.0`, terpasang di host (13 Des 2026); sisa dipindah ke 13 |
 | 11 | [`11-healthchecks.md`](11-healthchecks.md) — menu Healthchecks: hubungkan akun, check dibuat otomatis, status di dashboard, detak server | ⬜ plan, menunggu keputusan |
-| 12 | [`12-katalog-app.md`](12-katalog-app.md) — katalog ala app store: alat sistem (APT) dan app (stack Docker) yang direkomendasikan | ⬜ diskusi, menunggu keputusan |
+| 12 | [`12-katalog-app.md`](12-katalog-app.md) — katalog ala app store: alat sistem (APT) dan app (stack Docker) yang direkomendasikan | 🟡 12V, 12A selesai; rak App menunggu |
 | 13 | [`13-sisa-pekerjaan.md`](13-sisa-pekerjaan.md) — butir lepas: uji VM sisa, fitur ZFS yang ditunda, Podman, dua bahasa sisi server, di luar fase | ⬜ kumpulan butir |
 
 Enam fase pertama sudah selesai, dan issboard **sudah berjalan di host
@@ -96,7 +96,7 @@ aksen saja. Rincian: [`done_09-hub-app.md`](done_09-hub-app.md).
 |---|---|---|
 | ✅ | Fase 1–10, termasuk backup bawaan (`v0.16.0`) dan menu Image + dua bahasa (`v0.17.0`) | berkas fase masing-masing |
 | ⬜ | Healthchecks dari halaman kelola | [11](11-healthchecks.md) |
-| ⬜ | Katalog app ala app store | [12](12-katalog-app.md) |
+| 🟡 | Katalog app ala app store — alat sistem, tab Terpasang, versi issboard selesai; rak App menunggu | [12](12-katalog-app.md) |
 | ✅ | Host sungguhan pindah ke repo apt issboard (13 Des 2026) | [10](done_10-server-dari-nol.md) |
 | ⬜ | Sisa fase 10, yang ditunda, dan butir di luar fase | [13](13-sisa-pekerjaan.md) |
 

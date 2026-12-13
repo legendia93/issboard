@@ -15,6 +15,7 @@ package ops
 // sama dengan yang dijalankan.
 
 import (
+	"bufio"
 	"bytes"
 	"context"
 	"encoding/json"
@@ -35,12 +36,25 @@ const (
 	AptSearch = "apt.search"
 	AptPlan   = "apt.plan"
 	AptRun    = "apt.run"
+	// AptInfo: versi terpasang & kandidat untuk daftar nama (katalog, fase 12).
+	AptInfo = "apt.info"
 
 	// AptJob: nama job (unit issboard-job-apt) untuk semua operasi paket.
 	AptJob = "apt"
 	// AptMaxPkgs: batas paket per permintaan pasang/hapus.
 	AptMaxPkgs = 20
+	// AptMaxUpgrade: batas upgrade pilihan — satu daftar "bisa di-upgrade"
+	// utuh muat, tapi bukan tak terbatas.
+	AptMaxUpgrade = 500
+	// AptMaxInfo: batas nama per permintaan apt.info.
+	AptMaxInfo = 100
 )
+
+// AptProgressFile: baris status terakhir apt-get (APT::Status-Fd) dari job
+// apt yang sedang berjalan. Ditulis job (root, di luar sandbox), dibaca
+// jobStatus. Tidak dicampur ke log: puluhan baris per paket akan mendorong
+// log asli keluar dari batas 300 baris.
+var AptProgressFile = "/run/issboard-apt-progress.json"
 
 // AptRoot: akar /etc/apt, /var/lib/apt, /run untuk pembaca APT; diganti di test.
 var AptRoot = "/"
@@ -52,14 +66,14 @@ func aptPath(p string) string { return filepath.Join(AptRoot, p) }
 // isinya.
 var aptOps = map[string]bool{
 	"update": true, "upgrade": true, "full-upgrade": true, "install": true, "remove": true,
-	"component": true, "unattended": true,
+	"upgrade-some": true, "component": true, "unattended": true,
 }
 
 // ValidAptOp: operasi yang dikenal.
 func ValidAptOp(op string) bool { return aptOps[op] }
 
 // planOps: operasi yang mengubah daftar paket — selalu disimulasikan dulu.
-var planOps = map[string]bool{"upgrade": true, "full-upgrade": true, "install": true, "remove": true}
+var planOps = map[string]bool{"upgrade": true, "full-upgrade": true, "install": true, "remove": true, "upgrade-some": true}
 
 func PlanOp(op string) bool { return planOps[op] }
 
@@ -80,7 +94,7 @@ func ValidPkgName(op, p string) error {
 	if len(p) > 100 || !pkgRe.MatchString(p) {
 		return fmt.Errorf("nama paket tidak sah: %q", p)
 	}
-	if op == "install" && strings.HasSuffix(p, "-") {
+	if (op == "install" || op == "upgrade-some") && strings.HasSuffix(p, "-") {
 		return fmt.Errorf("nama paket berakhiran '-' berarti hapus bagi apt: %q", p)
 	}
 	if op == "remove" && strings.HasSuffix(p, "+") {
@@ -92,12 +106,16 @@ func ValidPkgName(op, p string) error {
 // ValidatePkgs: penyaring awal yang sama di issboard dan helper.
 func ValidatePkgs(op string, pkgs []string) error {
 	switch op {
-	case "install", "remove":
+	case "install", "remove", "upgrade-some":
 		if len(pkgs) == 0 {
 			return fmt.Errorf("pilih paketnya dulu")
 		}
-		if len(pkgs) > AptMaxPkgs {
-			return fmt.Errorf("paling banyak %d paket sekali jalan", AptMaxPkgs)
+		max := AptMaxPkgs
+		if op == "upgrade-some" {
+			max = AptMaxUpgrade
+		}
+		if len(pkgs) > max {
+			return fmt.Errorf("paling banyak %d paket sekali jalan", max)
 		}
 		seen := map[string]bool{}
 		for _, p := range pkgs {
@@ -155,6 +173,11 @@ func aptArgs(op string, pkgs []string) []string {
 		return append([]string{"install"}, pkgs...)
 	case "remove":
 		return append([]string{"remove"}, pkgs...)
+	case "upgrade-some":
+		// Upgrade pilihan: --only-upgrade tidak pernah memasang paket yang
+		// belum ada (selain dependensi baru); yang belum terpasang ditolak
+		// lebih dulu oleh pkgsInstalled.
+		return append([]string{"install", "--only-upgrade"}, pkgs...)
 	}
 	return nil
 }
@@ -262,7 +285,7 @@ func (e *Executor) aptPlan(ctx context.Context, op string, pkgs []string) (AptPl
 		if err := e.pkgsInstallable(ctx, pkgs); err != nil {
 			return AptPlanResult{}, err
 		}
-	case "remove":
+	case "remove", "upgrade-some":
 		if err := e.pkgsInstalled(ctx, pkgs); err != nil {
 			return AptPlanResult{}, err
 		}
@@ -379,6 +402,41 @@ func (e *Executor) pkgsInstalled(ctx context.Context, pkgs []string) error {
 		}
 	}
 	return nil
+}
+
+// ---------- info (katalog) ----------
+
+// AptVer: versi satu paket. Installed kosong = belum terpasang; Candidate
+// kosong = tidak ada di daftar paket (repo belum aktif, atau belum update).
+type AptVer struct {
+	Installed string `json:"installed,omitempty"`
+	Candidate string `json:"candidate,omitempty"`
+}
+
+// aptInfo: versi untuk daftar nama tertutup (katalog di issboard). Hanya
+// baca: dpkg-query dan apt-cache policy, tanpa kunci.
+func (e *Executor) aptInfo(ctx context.Context, names []string) (string, error) {
+	if len(names) == 0 || len(names) > AptMaxInfo {
+		return "", fmt.Errorf("apt.info: 1–%d nama paket", AptMaxInfo)
+	}
+	for _, n := range names {
+		if err := ValidPkgName("info", n); err != nil {
+			return "", err
+		}
+	}
+	ins := e.installedSet(ctx, names)
+	pol, _ := e.Run(ctx, "env", append([]string{"LC_ALL=C", "apt-cache", "policy"}, names...)...)
+	pm := parsePolicy(pol)
+	out := map[string]AptVer{}
+	for _, n := range names {
+		v := AptVer{Installed: ins[n]}
+		if c := pm[n][1]; c != "(none)" {
+			v.Candidate = c
+		}
+		out[n] = v
+	}
+	b, _ := json.Marshal(map[string]any{"pkgs": out})
+	return string(b), nil
 }
 
 // ---------- cari ----------
@@ -784,7 +842,7 @@ func runAptJob(args []string) error {
 		}
 		fmt.Printf("dipasang baru %d · di-upgrade %d · dihapus %d\n", len(p.Install), len(p.Upgrade), len(p.Remove))
 		step("apt-get " + strings.Join(aptArgs(op, rest), " "))
-		if err := aptGet(append(append([]string{}, aptRealOpts...), aptArgs(op, rest)...)...); err != nil {
+		if err := aptGetProgress(append(append([]string{}, aptRealOpts...), aptArgs(op, rest)...)...); err != nil {
 			return err
 		}
 		if _, err := os.Stat(aptPath("run/reboot-required")); err == nil {
@@ -834,6 +892,89 @@ func aptUpdate() error {
 		}
 	}
 	return lockHint(out, err)
+}
+
+// AptProgress: baris status apt-get yang terakhir, untuk bilah progres.
+// Phase: download | install. Percent: seluruh fase itu (bukan per paket).
+type AptProgress struct {
+	Phase   string  `json:"phase"`
+	Percent float64 `json:"percent"`
+	Pkg     string  `json:"pkg,omitempty"`
+	Msg     string  `json:"msg,omitempty"`
+}
+
+// parseStatusLine: "dlstatus:1:12.5:Retrieving file 1 of 4" atau
+// "pmstatus:openssl:37.5:Unpacking openssl". Baris lain → ok=false.
+func parseStatusLine(l string) (AptProgress, bool) {
+	f := strings.SplitN(strings.TrimSpace(l), ":", 4)
+	if len(f) != 4 {
+		return AptProgress{}, false
+	}
+	pct, err := strconv.ParseFloat(f[2], 64)
+	if err != nil {
+		return AptProgress{}, false
+	}
+	switch f[0] {
+	case "dlstatus":
+		return AptProgress{Phase: "download", Percent: pct, Msg: f[3]}, true
+	case "pmstatus":
+		return AptProgress{Phase: "install", Percent: pct, Pkg: f[1], Msg: f[3]}, true
+	}
+	return AptProgress{}, false
+}
+
+// aptGetProgress: aptGet dengan APT::Status-Fd=3 — fd 3 pipe yang dibaca
+// di sini; baris terakhir ditulis ke AptProgressFile (ganti atomik). Berkas
+// dihapus lagi begitu apt-get selesai.
+func aptGetProgress(args ...string) error {
+	pr, pw, err := os.Pipe()
+	if err != nil {
+		return aptGet(args...)
+	}
+	_ = os.Remove(AptProgressFile)
+	defer os.Remove(AptProgressFile)
+	done := make(chan struct{})
+	go func() {
+		defer close(done)
+		sc := bufio.NewScanner(pr)
+		for sc.Scan() {
+			if p, ok := parseStatusLine(sc.Text()); ok {
+				b, _ := json.Marshal(p)
+				tmp := AptProgressFile + ".tmp"
+				if os.WriteFile(tmp, b, 0o644) == nil {
+					_ = os.Rename(tmp, AptProgressFile)
+				}
+			}
+		}
+	}()
+	full := append([]string{"-o", "APT::Status-Fd=3"}, args...)
+	fmt.Printf("$ apt-get %s\n", strings.Join(args, " "))
+	var buf bytes.Buffer
+	c := exec.Command("apt-get", full...)
+	w := io.MultiWriter(os.Stdout, &buf)
+	c.Stdout, c.Stderr = w, w
+	c.ExtraFiles = []*os.File{pw}
+	err = c.Start()
+	pw.Close() // salinan milik anak tetap terbuka; EOF begitu apt-get selesai
+	if err == nil {
+		err = c.Wait()
+	}
+	pr.Close()
+	<-done
+	return lockHint(buf.String(), err)
+}
+
+// readAptProgress: progres job apt yang sedang berjalan; nil bila tidak ada.
+func readAptProgress() *AptProgress {
+	b, err := os.ReadFile(AptProgressFile)
+	if err != nil {
+		return nil
+	}
+	var p AptProgress
+	if json.Unmarshal(b, &p) != nil {
+		return nil
+	}
+	return &p
 }
 
 func aptGet(args ...string) error {

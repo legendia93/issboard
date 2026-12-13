@@ -66,6 +66,8 @@ func (e *Executor) startJob(ctx context.Context, name string, args ...string) (s
 type JobInfo struct {
 	State string `json:"state"`
 	Log   string `json:"log"`
+	// Progress: hanya job apt yang sedang berjalan (APT::Status-Fd).
+	Progress *AptProgress `json:"progress,omitempty"`
 }
 
 func (e *Executor) jobState(ctx context.Context, unit string) (JobInfo, string) {
@@ -101,6 +103,9 @@ func (e *Executor) jobStatus(ctx context.Context, name string) (string, error) {
 		// Hanya keluaran run terakhir, bukan semua run yang pernah ada.
 		info.Log, _ = e.Run(ctx, "journalctl", "-u", unit, "_SYSTEMD_INVOCATION_ID="+inv,
 			"-o", "cat", "--no-pager", "-n", "300")
+	}
+	if name == AptJob && info.State == "running" {
+		info.Progress = readAptProgress()
 	}
 	b, _ := json.Marshal(info)
 	return string(b), nil

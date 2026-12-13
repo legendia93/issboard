@@ -27,7 +27,7 @@ func (s *Server) handleJob(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if s.conf().Demo {
-		writeJSON(w, http.StatusOK, ops.JobInfo{State: "none"})
+		writeJSON(w, http.StatusOK, s.demoJob(name))
 		return
 	}
 	resp, err := ops.Call(r.Context(), s.conf().HelperSocket, ops.Request{Action: ops.JobStatus, Target: name})

@@ -1,10 +1,10 @@
 import { Search } from 'lucide-react'
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { Alert } from '@/components/ui/alert'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Card } from '@/components/ui/card'
-import { Input } from '@/components/ui/form'
+import { Check, Input } from '@/components/ui/form'
 import { getJSON, usePoll } from '@/lib/api'
 import { relTime } from '@/lib/format'
 import { useAdmin } from './ctx'
@@ -12,7 +12,7 @@ import { JobLog, useJob } from './steps'
 import { ActBtn, BtnRow, InlineFold, Note, SectionHead } from './ui'
 import { tr } from '@/lib/i18n'
 
-interface Pkg {
+export interface Pkg {
   name: string
   from?: string
   to?: string
@@ -33,7 +33,7 @@ interface AptState {
   busy?: string
   errors?: string[]
 }
-interface Plan {
+export interface Plan {
   op: string
   packages?: string[]
   install: Pkg[]
@@ -50,9 +50,9 @@ interface Hit {
   installed?: string
   candidate?: string
 }
-type PlanReq = { op: string; pkgs: string[]; where: 'upgrade' | 'pkg' }
+export type PlanReq = { op: string; pkgs: string[]; where: string }
 
-const OP_LABEL: Record<string, string> = { upgrade: 'Upgrade', 'full-upgrade': 'Full-upgrade', install: tr('Pasang', 'Install'), remove: tr('Hapus', 'Remove') }
+export const OP_LABEL: Record<string, string> = { upgrade: 'Upgrade', 'full-upgrade': 'Full-upgrade', 'upgrade-some': tr('Upgrade pilihan', 'Selected upgrade'), install: tr('Pasang', 'Install'), remove: tr('Hapus', 'Remove') }
 
 /* Paket (APT) — fase 10A. Semua yang mengubah paket disimulasikan dulu dan
    rencananya ditampilkan; tombol Jalankan baru muncul setelah itu. Satu job
@@ -64,6 +64,11 @@ export function SecApt() {
   const [preq, setPreq] = useState<PlanReq | null>(null)
   const [plan, setPlan] = useState<Plan | null>(null)
   const [planErr, setPlanErr] = useState('')
+  // Upgrade pilihan: bawaan semua tercentang. Daftar baru (sesudah update
+  // atau upgrade) = centang ulang semua.
+  const [sel, setSel] = useState<Set<string>>(new Set())
+  const upKey = st?.upgradable.map((p) => p.name).join(' ') ?? ''
+  useEffect(() => setSel(new Set(upKey ? upKey.split(' ') : [])), [upKey])
 
   const load = async () => {
     try {
@@ -155,7 +160,7 @@ export function SecApt() {
                     ) : null}
                     {st.new.length ? tr(` · ${st.new.length} paket baru ikut terpasang`, ` · ${st.new.length} new packages pulled in`) : ''}
                   </p>
-                  <PkgList pkgs={st.upgradable} />
+                  <PkgList pkgs={st.upgradable} sel={running ? undefined : sel} onSel={setSel} />
                 </>
               ) : (
                 <Note>{tr('Semua paket sudah versi terbaru dari daftar yang ada. Perbarui daftar untuk memeriksa lagi.', 'All packages are at the latest version in the current list. Refresh the list to check again.')}</Note>
@@ -167,8 +172,18 @@ export function SecApt() {
               ) : null}
               {!running && (st.upgradable.length || st.kept?.length) ? (
                 <BtnRow>
-                  {st.upgradable.length ? (
+                  {st.upgradable.length && sel.size === st.upgradable.length ? (
                     <ActBtn root variant="default" label="Upgrade…" k="apt upgrade" onClick={() => ask({ op: 'upgrade', pkgs: [], where: 'upgrade' })} />
+                  ) : st.upgradable.length && sel.size ? (
+                    <ActBtn
+                      root
+                      variant="default"
+                      label={tr(`Upgrade ${sel.size} terpilih…`, `Upgrade ${sel.size} selected…`)}
+                      k="apt upgrade-some"
+                      onClick={() => ask({ op: 'upgrade-some', pkgs: st.upgradable.map((p) => p.name).filter((n) => sel.has(n)), where: 'upgrade' })}
+                    />
+                  ) : st.upgradable.length ? (
+                    <Note>{tr('Centang paket yang mau di-upgrade.', 'Tick the packages to upgrade.')}</Note>
                   ) : null}
                   {st.kept?.length ? (
                     <ActBtn root label="Full-upgrade…" k="apt full-upgrade" onClick={() => ask({ op: 'full-upgrade', pkgs: [], where: 'upgrade' })} />
@@ -192,23 +207,49 @@ export function SecApt() {
   )
 }
 
-function PkgList({ pkgs }: { pkgs: Pkg[] }) {
-  const row = (p: Pkg) => (
-    <li key={p.name} className="flex flex-wrap items-baseline gap-x-2 gap-y-0.5 py-1.5 text-sm">
+function PkgList({ pkgs, sel, onSel }: { pkgs: Pkg[]; sel?: Set<string>; onSel?: (s: Set<string>) => void }) {
+  const toggle = (n: string, on: boolean) => {
+    if (!sel || !onSel) return
+    const next = new Set(sel)
+    if (on) next.add(n)
+    else next.delete(n)
+    onSel(next)
+  }
+  const text = (p: Pkg) => (
+    <span className="flex min-w-0 flex-wrap items-baseline gap-x-2 gap-y-0.5">
       <span className="font-mono font-medium">{p.name}</span>
       {p.security ? <Badge variant="warn">{tr('keamanan', 'security')}</Badge> : null}
       <span className="min-w-0 break-all font-mono text-xs text-muted-foreground">
         {p.from ? `${p.from} → ` : ''}
         {p.to}
       </span>
+    </span>
+  )
+  const row = (p: Pkg) => (
+    <li key={p.name} className="py-1 text-sm">
+      {sel ? <Check label={text(p)} checked={sel.has(p.name)} onChange={(e) => toggle(p.name, e.target.checked)} /> : <span className="block py-0.5">{text(p)}</span>}
     </li>
   )
+  const all = sel && sel.size === pkgs.length
+  const secOnly = pkgs.filter((p) => p.security).map((p) => p.name)
   // Keamanan dulu: yang paling perlu dilihat.
   const sorted = [...pkgs].sort((a, b) => Number(!!b.security) - Number(!!a.security))
   const head = sorted.slice(0, 8)
   const rest = sorted.slice(8)
   return (
     <div>
+      {sel && onSel && pkgs.length > 1 ? (
+        <div className="flex flex-wrap gap-x-3 gap-y-1 pb-1 text-xs">
+          <button type="button" className="text-muted-foreground underline-offset-2 hover:text-foreground hover:underline" onClick={() => onSel(all ? new Set() : new Set(pkgs.map((p) => p.name)))}>
+            {all ? tr('Kosongkan', 'Clear all') : tr('Pilih semua', 'Select all')}
+          </button>
+          {secOnly.length && secOnly.length < pkgs.length ? (
+            <button type="button" className="text-muted-foreground underline-offset-2 hover:text-foreground hover:underline" onClick={() => onSel(new Set(secOnly))}>
+              {tr('Keamanan saja', 'Security only')}
+            </button>
+          ) : null}
+        </div>
+      ) : null}
       <ul className="divide-y">{head.map(row)}</ul>
       {rest.length ? (
         <InlineFold label={tr(`${rest.length} lainnya`, `${rest.length} more`)}>
@@ -221,7 +262,7 @@ function PkgList({ pkgs }: { pkgs: Pkg[] }) {
 
 /* Rencana hasil simulasi: apa yang dipasang, di-upgrade, dan DIHAPUS. Paket
    yang terlindung membuat rencana ditolak — tanpa tombol Jalankan. */
-function PlanPanel({ req, plan, err, onRun, onClose }: { req: PlanReq; plan: Plan | null; err: string; onRun: () => void; onClose: () => void }) {
+export function PlanPanel({ req, plan, err, onRun, onClose }: { req: PlanReq; plan: Plan | null; err: string; onRun: () => void; onClose: () => void }) {
   const { busy } = useAdmin()
   const what = `${OP_LABEL[req.op]}${req.pkgs.length ? ' ' + req.pkgs.join(' ') : ''}`
   if (err)

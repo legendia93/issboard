@@ -109,6 +109,7 @@ func (s *Server) actAptRun(r *http.Request, actor string) (string, error) {
 		return "", bad("%v", err)
 	}
 	if s.conf().Demo {
+		s.demoAptAt.Store(time.Now().UnixMilli())
 		return demoOut(ops.AptRun, b.Op+" "+strings.Join(b.Packages, " ")), nil
 	}
 	return s.helper(r, ops.Request{Action: ops.AptRun, Target: b.Op, Packages: b.Packages, Actor: actor})
@@ -176,6 +177,20 @@ func demoPlan(op string, pkgs []string) ops.AptPlanResult {
 		} else {
 			p.Kept = []string{"linux-image-amd64"}
 		}
+	case "upgrade-some":
+		for _, u := range demoApt().Upgradable {
+			for _, n := range pkgs {
+				if n == u.Name {
+					p.Upgrade = append(p.Upgrade, u)
+				}
+			}
+		}
+		for _, n := range pkgs {
+			if n == "restic" {
+				p.Upgrade = append(p.Upgrade, ops.AptPkg{Name: n, From: "0.17.3-1", To: "0.17.3-1+deb13u1"})
+			}
+		}
+		p.Download = "1,234 kB"
 	case "install":
 		for _, n := range pkgs {
 			p.Install = append(p.Install, ops.AptPkg{Name: n, To: "1.0-1"})
@@ -190,4 +205,25 @@ func demoPlan(op string, pkgs []string) ops.AptPlanResult {
 		}
 	}
 	return p
+}
+
+// demoJob: job apt pura-pura selama 12 detik sesudah "Jalankan" di mode
+// demo — mengunduh lalu memasang — supaya bilah progres bisa dicoba.
+func (s *Server) demoJob(name string) ops.JobInfo {
+	at := s.demoAptAt.Load()
+	if name != ops.AptJob || at == 0 {
+		return ops.JobInfo{State: "none"}
+	}
+	el := time.Since(time.UnixMilli(at)).Seconds()
+	const dur = 12.0
+	if el >= dur {
+		return ops.JobInfo{State: "ok", Log: "(demo) apt selesai — tidak ada yang benar-benar dijalankan\n"}
+	}
+	p := &ops.AptProgress{Phase: "download", Percent: el / 4 * 100, Msg: "Retrieving file"}
+	if el >= 4 {
+		pkgs := []string{"libssl3t64", "openssl", "tzdata", "restic"}
+		f := (el - 4) / (dur - 4)
+		p = &ops.AptProgress{Phase: "install", Percent: f * 100, Pkg: pkgs[int(f*float64(len(pkgs)))%len(pkgs)], Msg: "Unpacking"}
+	}
+	return ops.JobInfo{State: "running", Log: "(demo) apt berjalan…\n", Progress: p}
 }

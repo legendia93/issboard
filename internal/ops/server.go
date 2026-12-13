@@ -276,6 +276,8 @@ func (e *Executor) handle(ctx context.Context, req Request) (string, error) {
 		return string(b), nil
 	case AptRun:
 		return e.aptRun(ctx, req)
+	case AptInfo:
+		return e.aptInfo(ctx, req.Packages)
 	case JobStatus:
 		return e.jobStatus(ctx, req.Target)
 	case DiskWipe:

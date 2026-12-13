@@ -1,4 +1,4 @@
-import { ArrowLeftRight, BrickWall, Box, FolderTree, Languages, ListChecks, ShieldCheck, UserCog, CalendarClock, Clock, FileCode, KeyRound, Network, Package, Ship, Camera, Container, Database, DatabaseBackup, Eraser, HardDrive, History, Layers, Layers3, LayoutDashboard, MemoryStick, Power, Settings, Wrench } from 'lucide-react'
+import { LayoutGrid, ArrowLeftRight, BrickWall, Box, FolderTree, Languages, ListChecks, ShieldCheck, UserCog, CalendarClock, Clock, FileCode, KeyRound, Network, Package, Ship, Camera, Container, Database, DatabaseBackup, Eraser, HardDrive, History, Layers, Layers3, LayoutDashboard, MemoryStick, Power, Settings, Wrench } from 'lucide-react'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { AppHeader } from '@/components/AppHeader'
 import { PageSkeleton } from '@/components/Skeleton'
@@ -12,6 +12,7 @@ import { countBySection } from '@/lib/sections'
 import type { Manage, Session, Status } from '@/lib/types'
 import { AdminCtx, type HistoryItem, makeAct, useConfirm, useSudo, useToasts } from './ctx'
 import { SecApt } from './sec-apt'
+import { SecCatalog } from './sec-catalog'
 import { CheckpointBanner, SecFirewall, SecIdentity, SecNetwork, SecSSH, SecUsers } from './sec-net'
 import { SecLocale, SecSwap } from './sec-base'
 import { SecSetup } from './sec-setup'
@@ -58,6 +59,8 @@ const SECTIONS = [
   { id: 'disk', title: 'Disk SMART', icon: HardDrive, group: 'ZFS & disk', Sec: SecDisks },
   { id: 'folder', title: tr('Disk & folder', 'Disks & folders'), icon: FolderTree, group: 'ZFS & disk', Sec: SecFolder },
   // Fase 10: menyiapkan sistem dari nol (jaringan menyusul di kelompok ini).
+  // Fase 12A: alat sistem pilihan; memasang lewat job APT yang sama.
+  { id: 'katalog', title: tr('Katalog', 'Catalog'), icon: LayoutGrid, group: tr('Sistem', 'System'), Sec: SecCatalog },
   { id: 'apt', title: tr('Paket (APT)', 'Packages (APT)'), icon: Package, group: tr('Sistem', 'System'), Sec: SecApt },
   { id: 'nama', title: tr('Nama & waktu', 'Name & time'), icon: Clock, group: tr('Sistem', 'System'), Sec: SecIdentity },
   { id: 'jaringan', title: tr('Jaringan', 'Network'), icon: Network, group: tr('Sistem', 'System'), Sec: SecNetwork },

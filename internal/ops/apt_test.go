@@ -353,3 +353,68 @@ func TestParseSearchUrutan(t *testing.T) {
 		}
 	}
 }
+
+// ---------- fase 12: upgrade pilihan, info katalog, progres ----------
+
+func TestAptUpgradeSome(t *testing.T) {
+	s, e := aptFake(t)
+	ctx := context.Background()
+	if _, err := e.aptPlan(ctx, "upgrade-some", []string{"jq"}); err == nil || !strings.Contains(err.Error(), "tidak terpasang") {
+		t.Fatalf("upgrade-some paket yang belum terpasang harus ditolak: %v", err)
+	}
+	if err := ValidatePkgs("upgrade-some", nil); err == nil {
+		t.Fatal("upgrade-some tanpa paket diterima")
+	}
+	if err := ValidatePkgs("upgrade-some", []string{"htop-"}); err == nil {
+		t.Fatal("akhiran '-' (= hapus bagi apt) diterima")
+	}
+	many := make([]string, AptMaxPkgs+5)
+	for i := range many {
+		many[i] = "p" + strings.Repeat("x", i+1)
+	}
+	if err := ValidatePkgs("upgrade-some", many); err != nil {
+		t.Fatalf("upgrade-some dibatasi seperti install: %v", err)
+	}
+	s.sim = "Inst htop [3.4] (3.5 Debian:13.2/stable [amd64])\n"
+	r := e.Handle(ctx, Request{Action: AptRun, Target: "upgrade-some", Packages: []string{"htop"}})
+	if !r.OK || !strings.Contains(s.started(), " job apt upgrade-some htop") {
+		t.Fatalf("upgrade-some: %+v / %s", r, s.started())
+	}
+	if got := strings.Join(aptArgs("upgrade-some", []string{"htop"}), " "); got != "install --only-upgrade htop" {
+		t.Fatalf("argumen: %q", got)
+	}
+}
+
+func TestAptInfo(t *testing.T) {
+	_, e := aptFake(t)
+	r := e.Handle(context.Background(), Request{Action: AptInfo, Packages: []string{"htop", "jq", "tidakada"}})
+	if !r.OK {
+		t.Fatal(r.Error)
+	}
+	var out struct{ Pkgs map[string]AptVer }
+	if err := json.Unmarshal([]byte(r.Output), &out); err != nil {
+		t.Fatal(err)
+	}
+	if out.Pkgs["htop"] != (AptVer{"3.4", "3.4"}) || out.Pkgs["jq"] != (AptVer{"", "1.7"}) || out.Pkgs["tidakada"] != (AptVer{}) {
+		t.Fatalf("info: %+v", out.Pkgs)
+	}
+	if r := e.Handle(context.Background(), Request{Action: AptInfo, Packages: []string{"-o=evil"}}); r.OK {
+		t.Fatal("nama paket tidak sah diterima")
+	}
+}
+
+func TestParseStatusLine(t *testing.T) {
+	p, ok := parseStatusLine("pmstatus:openssl:37.5:Unpacking openssl (amd64)")
+	if !ok || p.Phase != "install" || p.Pkg != "openssl" || p.Percent != 37.5 {
+		t.Fatalf("pmstatus: %+v", p)
+	}
+	p, ok = parseStatusLine("dlstatus:2:50.0:Retrieving file 2 of 4")
+	if !ok || p.Phase != "download" || p.Percent != 50 {
+		t.Fatalf("dlstatus: %+v", p)
+	}
+	for _, l := range []string{"", "pmerror:x:10:boom", "pmstatus:x:abc:y", "Reading package lists..."} {
+		if _, ok := parseStatusLine(l); ok {
+			t.Fatalf("baris %q dibaca sebagai progres", l)
+		}
+	}
+}

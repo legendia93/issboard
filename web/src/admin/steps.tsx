@@ -12,6 +12,8 @@ import { tr } from '@/lib/i18n'
 export interface Job {
   state: 'none' | 'running' | 'ok' | 'failed'
   log: string
+  /** job apt yang sedang berjalan: baris status apt-get terakhir */
+  progress?: { phase: 'download' | 'install'; percent: number; pkg?: string; msg?: string }
 }
 
 /* Kartu satu langkah: nomor (✓ bila sudah), judul, satu kalimat, lalu isi. */
@@ -71,11 +73,38 @@ export function JobLog({ job, title }: { job: Job; title: string }) {
         {title} {label}
         {job.state === 'failed' ? <Badge variant="crit">{tr('baca baris terakhir', 'read the last lines')}</Badge> : null}
       </p>
+      {job.state === 'running' && job.progress ? <JobProgress p={job.progress} /> : null}
       {job.log ? (
         <pre ref={ref} className="max-h-72 overflow-auto rounded-md border bg-muted/60 px-3 py-2.5 font-mono text-xs leading-relaxed text-foreground">
           {job.log}
         </pre>
       ) : null}
+    </div>
+  )
+}
+
+/* Bilah progres apt: "Mengunduh 37%" lalu "Memasang 52% · openssl". Persen
+   dari apt sendiri (seluruh fase, bukan per paket). */
+function JobProgress({ p }: { p: NonNullable<Job['progress']> }) {
+  const pct = Math.max(0, Math.min(100, Math.round(p.percent)))
+  const phase = p.phase === 'download' ? tr('Mengunduh', 'Downloading') : tr('Memasang', 'Installing')
+  return (
+    <div className="grid gap-1.5">
+      <p className="flex flex-wrap items-baseline gap-x-2 text-sm">
+        <span className="font-medium">{phase}</span>
+        <span className="tabular-nums text-muted-foreground">{pct}%</span>
+        {p.pkg ? <span className="min-w-0 truncate font-mono text-xs text-muted-foreground">{p.pkg}</span> : null}
+      </p>
+      <div
+        role="progressbar"
+        aria-label={phase}
+        aria-valuemin={0}
+        aria-valuemax={100}
+        aria-valuenow={pct}
+        className="h-1.5 w-full overflow-hidden rounded-full bg-muted"
+      >
+        <div className="h-full rounded-full bg-primary transition-[width] duration-500 ease-out" style={{ width: `${pct}%` }} />
+      </div>
     </div>
   )
 }

@@ -1,7 +1,7 @@
 # Fase 12 — Katalog app ala app store
 
-**Status: ⬜ diskusi, ditulis 13 Desember 2026. Belum dikerjakan; menunggu
-keputusan di bawah.**
+**Status: 🟡 12V dan 12A selesai 13 Desember 2026 (memakai usulan bawaan
+A1, A2, A4 — lihat di bawah). 12B–12D (rak App) menunggu.**
 
 ## Permintaan
 
@@ -118,7 +118,20 @@ karena rak Alat sistem (12A) memakai job APT yang sama.
   - Versi agent **tidak** perlu kartu sendiri: agent selalu dipasang dari
     paket yang sama dengan issboard di host yang sama, jadi versinya sama.
 
-## Keputusan yang ditunggu
+## Keputusan
+
+A1, A2, dan A4 dikerjakan dengan **usulan bawaannya** (pemilik: "lanjutkan",
+13 Desember 2026); masih bisa diubah:
+
+- A1 → Alat sistem dulu (12A, selesai), App menyusul (12B).
+- A2 → katalog di dalam binary: `internal/catalog/catalog.go`.
+- A3 → daftar awal = isi tabel rak Alat sistem di atas; restic, rclone,
+  sanoid, rsync, Samba, NFS, smartmontools, btop, ncdu, iperf3, fail2ban,
+  tmux. Belum dikonfirmasi pemilik.
+- A4 → sementara **inisial berwarna pastel** untuk semua (belum ada SVG merek
+  di repo; menambah Simple Icons = berkas SVG kecil + catatan lisensi).
+
+Pertanyaan asli, untuk rujukan:
 
 - **A1 — rak mana dulu.** Alat sistem saja (cepat, semua mesinnya sudah
   ada), App saja, atau keduanya? (usul: Alat sistem dulu sebagai 12A, App
@@ -138,7 +151,31 @@ karena rak Alat sistem (12A) memakai job APT yang sama.
 | Langkah | Isi |
 |---|---|
 | 12V | ✅ versi issboard ditanam di binary, tampil di sebelah judul dan kaki sidebar |
-| 12A | rak Alat sistem: data katalog, kisi kartu, lembar rincian, lencana terpasang, rak "disarankan" — memakai job APT yang ada; sekalian progres APT dan upgrade pilihan (bagian di atas), tab Terpasang untuk alat sistem |
+| 12A | ✅ rak Alat sistem: data katalog, kisi kartu, lembar rincian, lencana terpasang, rak "disarankan" — memakai job APT yang ada; sekalian progres APT dan upgrade pilihan (bagian di atas), tab Terpasang untuk alat sistem |
 | 12B | rak App: format templat, formulir pasang, rahasia dibangkitkan, cek port, dataset otomatis, label asal-katalog + versi app di tab Terpasang |
 | 12C | integrasi backup otomatis untuk app yang baru dipasang |
 | 12D | (opsional) katalog dari GitHub Pages bertanda tangan |
+
+## Catatan 12A (selesai 13 Desember 2026)
+
+- Menu **Sistem → Katalog**: tab Alat sistem (rak "Disarankan", filter
+  kategori, kisi kartu, rincian di atas kisi dengan Pasang/Perbarui/Hapus)
+  dan tab Terpasang (versi, `terpasang → kandidat`, Perbarui satu atau
+  semua).
+- Rak "Disarankan" (`hint` di katalog): `zfs` → ZFS terpasang; `disks` →
+  selalu; `backup` → ada Postgres terdeteksi. Hanya yang belum terpasang dan
+  punya kandidat.
+- `GET /api/v1/catalog` → helper `apt.info` (dpkg-query + apt-cache policy,
+  hanya baca, maks. 100 nama). Katalog divalidasi test: nama paket lolos
+  `ValidPkgName`, kategori ada, teks dua bahasa lengkap.
+- Upgrade pilihan: op `upgrade-some` → `apt-get install --only-upgrade`,
+  maks. 500 paket, paket yang belum terpasang ditolak (`pkgsInstalled`).
+  Menu Paket: kotak centang, "Pilih semua / Keamanan saja"; semua tercentang
+  = `upgrade` biasa.
+- Progres: `apt-get -o APT::Status-Fd=3`, baris terakhir ke
+  `/run/issboard-apt-progress.json` (dihapus saat apt-get selesai),
+  `job.status` apt mengirim `progress {phase, percent, pkg}` selama
+  berjalan; `JobLog` menampilkan bilahnya. Hanya untuk operasi berencana
+  (upgrade, full-upgrade, install, remove, upgrade-some), bukan `update`.
+- Mode demo: "Jalankan" memicu job apt pura-pura 12 detik supaya bilah
+  progres bisa dilihat.

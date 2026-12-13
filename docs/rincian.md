@@ -239,7 +239,14 @@ otomatis (timer systemd, cron, smartd), serta **pengaturan**: token & chat id
 Telegram, ntfy, tombol kirim tes, level notifikasi, jeda pengingat,
 `snapshot_exempt`, dan saringan pool. Menu **Docker → Image** mendaftar semua
 image beserta ukurannya, container yang memakainya, dan yang menganggur —
-hanya baca; menghapus tetap lewat **Pembersih**. Semua aksi **mati** sampai kata sandi operator diatur:
+hanya baca; menghapus tetap lewat **Pembersih**. Menu **Sistem → Katalog** berisi alat sistem pilihan
+(restic, sanoid, smartmontools, Samba, …) sebagai kartu: rak "Disarankan" dari
+keadaan host, filter kategori, rincian dengan tombol Pasang, dan tab
+**Terpasang** beserta versinya dan tombol Perbarui. Semuanya lewat job APT yang
+sama dengan menu **Paket (APT)** — simulasi dulu, rencana, baru jalankan. Di
+menu Paket, daftar "bisa di-upgrade" bisa dicentang (upgrade pilihan), dan job
+APT menampilkan bilah progres (mengunduh/memasang, paket yang sedang
+dikerjakan). Semua aksi **mati** sampai kata sandi operator diatur:
 
 ```bash
 sudo issboard -set-password              # user bawaan "admin"; -user untuk nama lain
@@ -442,6 +449,7 @@ adalah satu-satunya tempat hal itu bisa ketahuan.
 | `GET /api/v1/health` | liveness, tanpa mengumpulkan apa pun |
 | `GET /api/v1/status` | seluruh snapshot: host, pools, datasets (termasuk kebijakan snapshot per-dataset), containers, smart, plus `verdict` & `findings[]`, dan `issboard` (versi, commit, waktu build — tampil di sebelah judul); `?fresh=1` (butuh sesi) membuang cache dulu |
 | `GET /api/v1/history` | ring buffer dua lapis yang ditulis `issboard-agent`; membaca berkas, tidak mengumpulkan apa pun |
+| `GET /api/v1/catalog` | (butuh sesi) katalog alat sistem dari binary + versi terpasang/kandidat tiap paket (`apt.info` di helper, hanya baca). Memasang/memperbarui lewat `GET /api/v1/apt/plan` lalu `POST /api/v1/apt/run` (op `install`, `remove`, `upgrade-some`) |
 | `GET /api/v1/manage` | keadaan ARC, jadwal (timer, cron, smartd), apakah helper terpasang |
 | `GET /api/v1/session` | masuk atau belum, dan token CSRF kalau sudah |
 | `POST /api/v1/login`, `/logout` | sesi |
