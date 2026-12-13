@@ -1,7 +1,7 @@
 # Fase 12 — Katalog app ala app store
 
-**Status: 🟡 12V dan 12A selesai 13 Desember 2026 (memakai usulan bawaan
-A1, A2, A4 — lihat di bawah). 12B–12D (rak App) menunggu.**
+**Status: 🟡 12V, 12A, 12B selesai 13 Desember 2026. 12C (backup otomatis
+app baru) dan 12D (katalog dari GitHub Pages) belum.**
 
 ## Permintaan
 
@@ -127,7 +127,9 @@ A1, A2, dan A4 dikerjakan dengan **usulan bawaannya** (pemilik: "lanjutkan",
 - A2 → katalog di dalam binary: `internal/catalog/catalog.go`.
 - A3 → daftar awal = isi tabel rak Alat sistem di atas; restic, rclone,
   sanoid, rsync, Samba, NFS, smartmontools, btop, ncdu, iperf3, fail2ban,
-  tmux. Belum dikonfirmasi pemilik.
+  tmux. Dikonfirmasi pemilik 13 Desember 2026.
+- Rak App mulai dengan **Immich** dan **Vaultwarden** (pemilik, 13 Desember
+  2026).
 - A4 → sementara **inisial berwarna pastel** untuk semua (belum ada SVG merek
   di repo; menambah Simple Icons = berkas SVG kecil + catatan lisensi).
 
@@ -152,7 +154,7 @@ Pertanyaan asli, untuk rujukan:
 |---|---|
 | 12V | ✅ versi issboard ditanam di binary, tampil di sebelah judul dan kaki sidebar |
 | 12A | ✅ rak Alat sistem: data katalog, kisi kartu, lembar rincian, lencana terpasang, rak "disarankan" — memakai job APT yang ada; sekalian progres APT dan upgrade pilihan (bagian di atas), tab Terpasang untuk alat sistem |
-| 12B | rak App: format templat, formulir pasang, rahasia dibangkitkan, cek port, dataset otomatis, label asal-katalog + versi app di tab Terpasang |
+| 12B | ✅ rak App: format templat, formulir pasang, rahasia dibangkitkan, cek port, dataset otomatis, label asal-katalog + versi app di tab Terpasang |
 | 12C | integrasi backup otomatis untuk app yang baru dipasang |
 | 12D | (opsional) katalog dari GitHub Pages bertanda tangan |
 
@@ -179,3 +181,39 @@ Pertanyaan asli, untuk rujukan:
   (upgrade, full-upgrade, install, remove, upgrade-some), bukan `update`.
 - Mode demo: "Jalankan" memicu job apt pura-pura 12 detik supaya bilah
   progres bisa dilihat.
+
+## Catatan 12B (selesai 13 Desember 2026)
+
+- Templat di `internal/catalog/apps/<id>/{compose.yaml,env}`, metadata di
+  `internal/catalog/apps.go`. Immich **v3.4.2** (dari docker-compose.yml
+  rilis resmi; versi dipin di compose, bukan di .env; tanpa
+  `container_name`), Vaultwarden **1.37.5**. Tag diperiksa ada di registry
+  saat ditulis.
+- Penanda asal-katalog: `x-issboard-catalog: <id>@<versi>` di puncak
+  compose (bukan label service — terbaca tanpa Docker menyala).
+  `Stack.Catalog` diisi saat daftar stack dipindai.
+- Pasang (`POST /api/v1/catalog/apps/install`, kelas S): nama stack belum
+  ada (termasuk proyek compose eksternal), pool tersedia, port 1024–65535
+  dan tidak sedang LISTEN (`/proc/net/tcp{,6}`), `.env` dirender di
+  issboard dengan rahasia `crypto/rand` (A-Za-z0-9) — tidak pernah lewat
+  peramban. Lalu `stack.save` + `compose up -d` (job stack).
+- Data: `stack.save` menerima `subs` — dataset anak
+  `<pool>/stacks/<nama>/<sub>` (recordsize per sub; Immich: `library` 1M,
+  `postgres` 16K; Vaultwarden: `data`), atau folder biasa di /srv/stacks.
+  Folder biasa yang sudah ada tidak ditimpa mount.
+- Perbarui (`POST /api/v1/catalog/apps/update`, kelas S): compose ditulis
+  ulang dengan versi templat sekarang (`.issboard-bak` untuk yang lama),
+  `.env` tetap, lalu `pull` + `up`. Konfirmasi menyebut tautan catatan
+  rilis — versi besar bisa butuh langkah manual.
+- Tab Terpasang: kartu App (stack, versi terpasang → versi templat,
+  jalan/total) di atas kartu Alat sistem.
+
+### Terbuka
+
+- **Tata letak di iss**: issboard membuat `<pool>/stacks/<nama>` (+ anak),
+  sedangkan konvensi di iss adalah `tank-main/prod/<app>` dan database di
+  `tank-main/prod/db/<app>`. Keduanya dataset sendiri, tapi lokasinya beda.
+  Perlu keputusan: biarkan, atau akar stack bisa diatur (mis. `prod`).
+- Port yang dipakai stack yang sedang **mati** tidak terdeteksi (hanya yang
+  LISTEN).
+- 12C: Postgres Immich belum otomatis ditawarkan ke backup.

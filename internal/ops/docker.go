@@ -124,6 +124,9 @@ type Stack struct {
 	// Nama proyeknya ditentukan compose sendiri (name: di berkas atau nama
 	// folder), persis seperti saat dijalankan manual — tanpa -p.
 	Extra bool `json:"extra,omitempty"`
+	// Catalog: "immich@v3.4.2" — stack dibuat dari katalog issboard (fase
+	// 12B), dibaca dari x-issboard-catalog di berkas compose.
+	Catalog string `json:"catalog,omitempty"`
 }
 
 // ExternalStack: proyek compose yang jalan dari folder di luar akar stack —
@@ -170,12 +173,70 @@ func scanStacks(roots []StackRoot) []Stack {
 			dir := filepath.Join(r.Dir, en.Name())
 			if f := findCompose(dir); f != "" {
 				seen[en.Name()] = true
-				st = append(st, Stack{Name: en.Name(), Dir: dir, File: f, Pool: r.Pool})
+				st = append(st, Stack{Name: en.Name(), Dir: dir, File: f, Pool: r.Pool, Catalog: catalogMark(filepath.Join(dir, f))})
 			}
 		}
 	}
 	sort.Slice(st, func(i, j int) bool { return st[i].Name < st[j].Name })
 	return st
+}
+
+var catalogMarkRe = regexp.MustCompile(`(?m)^x-issboard-catalog:[ \t]*["']?([a-z0-9][a-z0-9-]{0,31}@[A-Za-z0-9][A-Za-z0-9._+-]{0,63})["']?[ \t]*$`)
+
+// catalogMark: id@versi app katalog dari berkas compose; kosong bila bukan.
+// Hanya 64 KiB pertama dibaca — batas yang sama dengan MaxCompose.
+func catalogMark(path string) string {
+	f, err := os.Open(path)
+	if err != nil {
+		return ""
+	}
+	defer f.Close()
+	b, _ := io.ReadAll(io.LimitReader(f, MaxCompose))
+	if m := catalogMarkRe.FindSubmatch(b); m != nil {
+		return string(m[1])
+	}
+	return ""
+}
+
+var stackSubRe = regexp.MustCompile(`^[a-z][a-z0-9_-]{0,31}$`)
+
+// StackSub: satu folder data di dalam stack.
+type StackSub struct {
+	Name       string
+	RecordSize string // kosong = warisan
+}
+
+// ParseStackSub: "postgres:16K" → {postgres 16K}. Nama huruf kecil;
+// recordsize dari daftar yang sama dengan properti dataset.
+func ParseStackSub(v string) (StackSub, error) {
+	n, rs, _ := strings.Cut(v, ":")
+	if !stackSubRe.MatchString(n) {
+		return StackSub{}, fmt.Errorf("nama folder data %q tidak sah", n)
+	}
+	if rs != "" && !contains([]string{"4K", "8K", "16K", "32K", "64K", "128K", "256K", "512K", "1M"}, rs) {
+		return StackSub{}, fmt.Errorf("recordsize %q tidak dikenal", rs)
+	}
+	return StackSub{Name: n, RecordSize: rs}, nil
+}
+
+func parseStackSubs(list []string) ([]StackSub, error) {
+	if len(list) > 8 {
+		return nil, fmt.Errorf("paling banyak 8 folder data")
+	}
+	var out []StackSub
+	seen := map[string]bool{}
+	for _, v := range list {
+		s, err := ParseStackSub(v)
+		if err != nil {
+			return nil, err
+		}
+		if seen[s.Name] {
+			return nil, fmt.Errorf("folder data %s disebut dua kali", s.Name)
+		}
+		seen[s.Name] = true
+		out = append(out, s)
+	}
+	return out, nil
 }
 
 // composeProjectName: nama proyek bawaan compose dari nama folder — huruf
@@ -449,6 +510,9 @@ func (e *Executor) stackSave(ctx context.Context, req Request) (string, error) {
 	if strings.ContainsRune(req.Compose+req.Env, 0) {
 		return "", fmt.Errorf("isi berkas memuat karakter NUL")
 	}
+	if _, err := parseStackSubs(req.Subs); err != nil {
+		return "", err
+	}
 
 	// Stack yang sudah ada: tetap di tempatnya, Pool permintaan diabaikan.
 	// Stack baru: pool harus ada di zpool list (atau kosong = /srv/stacks).
@@ -509,7 +573,11 @@ func (e *Executor) stackSave(ctx context.Context, req Request) (string, error) {
 	if p == "" {
 		p = "-"
 	}
-	out, err := e.host(ctx, "stack-install", self, "stack-install", name, p)
+	hargs := []string{self, "stack-install", name, p}
+	if len(req.Subs) > 0 {
+		hargs = append(hargs, strings.Join(req.Subs, ","))
+	}
+	out, err := e.host(ctx, "stack-install", hargs...)
 	if err != nil {
 		_ = os.RemoveAll(stage)
 		return out, err
@@ -526,8 +594,16 @@ func (e *Executor) stackSave(ctx context.Context, req Request) (string, error) {
 // StackInstall: `issboard-helper stack-install <nama> <pool|->`. Membuat
 // folder/dataset bila perlu, lalu memindahkan berkas dari staging. Nama dan
 // pool dicek ulang; jalur dirakit di sini, bukan diterima.
-func StackInstall(name, pool string) error {
+func StackInstall(name, pool, subsArg string) error {
 	if err := ValidStackName(name); err != nil {
+		return err
+	}
+	var subList []string
+	if subsArg != "" {
+		subList = strings.Split(subsArg, ",")
+	}
+	subs, err := parseStackSubs(subList)
+	if err != nil {
 		return err
 	}
 	stage := filepath.Join(StackStaging, name)
@@ -538,9 +614,12 @@ func StackInstall(name, pool string) error {
 	e := NewExecutor()
 	ctx := context.Background()
 
-	dir := ""
+	dir, dsBase := "", ""
 	if s, err := e.stack(ctx, name); err == nil {
 		dir = s.Dir
+		if s.Pool != "" {
+			dsBase = s.Pool + "/stacks/" + name
+		}
 	} else if pool == "-" {
 		dir = filepath.Join(StackRootPlain, name)
 		if err := os.MkdirAll(dir, 0o755); err != nil {
@@ -563,6 +642,37 @@ func StackInstall(name, pool string) error {
 			return fmt.Errorf("dataset %s/stacks/%s tidak punya mountpoint", pool, name)
 		}
 		dir = strings.TrimSpace(string(mp))
+		dsBase = pool + "/stacks/" + name
+	}
+
+	// Folder data: dataset anak bila stack-nya dataset (snapshot, rollback,
+	// dan recordsize sendiri — database 16K), folder biasa bila tidak. Yang
+	// sudah ada dibiarkan apa adanya.
+	for _, sb := range subs {
+		path := filepath.Join(dir, sb.Name)
+		if dsBase == "" {
+			if err := os.MkdirAll(path, 0o755); err != nil {
+				return err
+			}
+			continue
+		}
+		ds := dsBase + "/" + sb.Name
+		if _, err := e.dataset(ctx, ds); err == nil {
+			continue
+		}
+		if _, err := os.Stat(path); err == nil {
+			// Folder biasa dengan nama itu sudah ada: jangan ditimpa mount.
+			fmt.Printf("%s sudah ada sebagai folder biasa — dibiarkan\n", path)
+			continue
+		}
+		args := []string{"create"}
+		if sb.RecordSize != "" {
+			args = append(args, "-o", "recordsize="+sb.RecordSize)
+		}
+		if out, err := exec.Command("zfs", append(args, ds)...).CombinedOutput(); err != nil {
+			return fmt.Errorf("zfs create %s: %v: %s", ds, err, strings.TrimSpace(string(out)))
+		}
+		fmt.Printf("dataset %s dibuat\n", ds)
 	}
 
 	file := findCompose(dir)

@@ -1,0 +1,8 @@
+# Dibuat Katalog issboard.
+APP_PORT={{PORT}}
+# Vaultwarden hanya bisa dipakai lewat HTTPS (atau localhost): peramban
+# menolak kriptografinya di http biasa. Isi alamat HTTPS-nya di sini, lalu
+# jalankan ulang stack. Contoh: DOMAIN=https://vault.rumah.example
+# DOMAIN=
+# Sesudah akun Anda dibuat, ubah ke false supaya orang lain tidak bisa daftar.
+SIGNUPS_ALLOWED=true

@@ -1,0 +1,6 @@
+# Dibuat Katalog issboard. DB_PASSWORD dibangkitkan acak saat dipasang
+# (A-Za-z0-9 saja, sesuai syarat Immich).
+APP_PORT={{PORT}}
+DB_PASSWORD={{SECRET}}
+DB_USERNAME=postgres
+DB_DATABASE_NAME=immich

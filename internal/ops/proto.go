@@ -114,6 +114,10 @@ type Request struct {
 	// KeepEnv: stack.save memakai .env yang sudah ada (halaman tidak
 	// membukanya) — bukan menghapusnya.
 	KeepEnv bool `json:"keep_env,omitempty"`
+	// Subs: stack.save — folder data di dalam stack ("library",
+	// "postgres:16K"). Di pool: dataset anak (recordsize bila disebut); di
+	// /srv/stacks: folder biasa. Lewat ParseStackSub. Fase 12B (app katalog).
+	Subs []string `json:"subs,omitempty"`
 	// Secret: auth.totp — rahasia TOTP (base32). SENGAJA tidak ikut dicatat
 	// di log audit helper.
 	Secret string `json:"secret,omitempty"`

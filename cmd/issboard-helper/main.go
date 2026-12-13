@@ -46,8 +46,13 @@ func main() {
 	// `issboard-helper stack-install <nama> <pool|->` (fase 10C): dinyalakan
 	// helper lewat systemd-run --pipe di namespace host, untuk memindahkan
 	// berkas stack dari staging ke folder/dataset-nya.
-	if len(os.Args) == 4 && os.Args[1] == "stack-install" {
-		if err := ops.StackInstall(os.Args[2], os.Args[3]); err != nil {
+	// Argumen ke-5 (opsional): dataset/folder data, "library,postgres:16K".
+	if (len(os.Args) == 4 || len(os.Args) == 5) && os.Args[1] == "stack-install" {
+		subs := ""
+		if len(os.Args) == 5 {
+			subs = os.Args[4]
+		}
+		if err := ops.StackInstall(os.Args[2], os.Args[3], subs); err != nil {
 			log.Printf("stack-install: %v", err)
 			os.Exit(1)
 		}
