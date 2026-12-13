@@ -195,6 +195,9 @@ func (e *Executor) handle(ctx context.Context, req Request) (string, error) {
 		if _, ok := req.Props["compose_dirs"]; ok {
 			return "", fmt.Errorf("compose_dirs diubah lewat Stack → kelola dari sini")
 		}
+		if _, ok := req.Props["stack_datasets"]; ok {
+			return "", fmt.Errorf("stack_datasets diubah lewat Stack → Akar stack")
+		}
 		return e.settingsSet(req.Props)
 
 	case CleanStatus:
@@ -262,6 +265,8 @@ func (e *Executor) handle(ctx context.Context, req Request) (string, error) {
 		return e.dockerLogs(ctx)
 	case StackAdopt:
 		return e.stackAdopt(ctx, req.Target, req.Name == "on")
+	case StackRootSet:
+		return e.stackRootSet(ctx, req.Target, req.Name == "on")
 
 	case AptStatus:
 		return e.aptStatus(ctx)

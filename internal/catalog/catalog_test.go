@@ -1,10 +1,12 @@
 package catalog
 
 import (
+	"bytes"
 	"fmt"
 	"os"
 	"os/exec"
 	"path/filepath"
+	"regexp"
 	"strings"
 	"testing"
 
@@ -108,8 +110,26 @@ func TestAppTemplat(t *testing.T) {
 			if err != nil {
 				t.Errorf("%s: %v", a.ID, err)
 			}
-			if !strings.Contains(c, "./"+sb.Name+":") {
-				t.Errorf("%s: folder data %s tidak dipakai compose", a.ID, sb.Name)
+			want := "./" + sb.Name + ":"
+			if sb.Name == a.DBSub() {
+				// Database bisa dipisah ke <akar>/db/<nama>: lewat DB_DIR.
+				want = "${DB_DIR:-./" + sb.Name + "}:"
+			}
+			if !strings.Contains(c, want) {
+				t.Errorf("%s: folder data %s tidak dipakai compose sebagai %s", a.ID, sb.Name, want)
+			}
+		}
+		if a.DBSub() != ops.StackDBSub(a.Subs) {
+			t.Errorf("%s: DBSub katalog %q ≠ helper %q", a.ID, a.DBSub(), ops.StackDBSub(a.Subs))
+		}
+		if a.DBSub() != "" {
+			env, err := a.Env(EnvInput{Host: "h", DBDir: "/tank/prod/db/x"})
+			if err != nil || !strings.Contains(env, "DB_DIR=/tank/prod/db/x\n") {
+				t.Errorf("%s: DB_DIR tidak terisi: %v", a.ID, err)
+			}
+			env, _ = a.Env(EnvInput{Host: "h"})
+			if !strings.Contains(env, "DB_DIR=./"+a.DBSub()+"\n") {
+				t.Errorf("%s: DB_DIR bawaan bukan ./%s", a.ID, a.DBSub())
 			}
 		}
 		in := EnvInput{Host: "192.168.1.5", TZ: "Asia/Jakarta"}
@@ -177,6 +197,31 @@ func TestSecret(t *testing.T) {
 	for _, c := range s {
 		if !strings.ContainsRune(alnum, c) {
 			t.Fatalf("karakter di luar A-Za-z0-9: %q", s)
+		}
+	}
+}
+
+// Logo: setiap app punya, dan SVG-nya tidak membawa skrip atau muatan luar.
+func TestLogo(t *testing.T) {
+	bad := regexp.MustCompile(`(?i)<script|\son[a-z]+\s*=|<foreignObject|<image|<iframe|<use[^>]+href\s*=\s*["']https?:|(xlink:)?href\s*=\s*["'](https?:|//|javascript:|data:)|url\(\s*["']?(https?:|//)|@import`)
+	for _, a := range Apps {
+		b, typ, ok := LogoOf(a.ID)
+		if !ok || !a.Logo {
+			t.Errorf("%s: tanpa logo", a.ID)
+			continue
+		}
+		if len(b) > 32<<10 {
+			t.Errorf("%s: logo %d KiB, terlalu besar", a.ID, len(b)>>10)
+		}
+		switch typ {
+		case "image/svg+xml":
+			if m := bad.Find(b); m != nil {
+				t.Errorf("%s: logo memuat %q", a.ID, m)
+			}
+		case "image/png":
+			if !bytes.HasPrefix(b, []byte("\x89PNG\r\n\x1a\n")) {
+				t.Errorf("%s: logo.png bukan PNG", a.ID)
+			}
 		}
 	}
 }

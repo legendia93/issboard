@@ -52,8 +52,8 @@ services:
       POSTGRES_DB: ${DB_DATABASE_NAME}
       POSTGRES_INITDB_ARGS: '--data-checksums'
     volumes:
-      # database — dataset anak "postgres", recordsize 16K
-      - ./postgres:/var/lib/postgresql/data
+      # database — dataset 16K: <akar>/db/<stack> bila akarnya punya db, selain itu ./postgres
+      - ${DB_DIR:-./postgres}:/var/lib/postgresql/data
     shm_size: 128mb
     restart: always
     healthcheck:

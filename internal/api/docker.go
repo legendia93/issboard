@@ -12,6 +12,7 @@ package api
 import (
 	"net/http"
 	"strconv"
+	"strings"
 
 	"github.com/legendia93/issboard/internal/ops"
 )
@@ -50,15 +51,7 @@ func (s *Server) actDockerInstall(r *http.Request, actor string) (string, error)
 
 func (s *Server) handleStacks(w http.ResponseWriter, r *http.Request) {
 	if s.conf().Demo {
-		writeJSON(w, http.StatusOK, ops.StackListResult{
-			Stacks: []ops.Stack{
-				{Name: "app-a", Dir: "/kolam/stacks/app-a", File: "compose.yaml", Pool: "kolam", Running: 2, Total: 2},
-				{Name: "uptime", Dir: "/srv/stacks/uptime", File: "compose.yaml", Running: 0, Total: 1},
-			},
-			External: []ops.ExternalStack{{Name: "app-b", Dir: "/kolam/prod/app-b", Running: 3, Total: 3}},
-			Roots:    []ops.StackRoot{{Dir: "/srv/stacks"}, {Pool: "kolam", Dir: "/kolam/stacks"}},
-			Pools:    []string{"kolam"}, Docker: true,
-		})
+		writeJSON(w, http.StatusOK, demoStackList())
 		return
 	}
 	s.helperJSON(w, r, ops.Request{Action: ops.StackList})
@@ -166,6 +159,64 @@ func (s *Server) actStackOp(sudo bool) func(r *http.Request, actor string) (stri
 		}
 		return s.helper(r, ops.Request{Action: ops.StackOp, Target: name, Name: op, Actor: actor})
 	}
+}
+
+// validWhere: tempat stack baru — "" (/srv/stacks), nama pool
+// (<pool>/stacks), atau dataset akar pilihan (tank/prod). Helper memeriksa
+// ulang bahwa akar itu memang terdaftar.
+func validWhere(w string) error {
+	switch {
+	case w == "":
+		return nil
+	case strings.Contains(w, "/"):
+		if err := ops.ValidStackDataset(w); err != nil {
+			return bad("%v", err)
+		}
+	default:
+		if err := ops.ValidPoolName(w); err != nil {
+			return bad("%v", err)
+		}
+	}
+	return nil
+}
+
+func demoStackList() ops.StackListResult {
+	return ops.StackListResult{
+		Stacks: []ops.Stack{
+			{Name: "app-a", Dir: "/kolam/stacks/app-a", File: "compose.yaml", Pool: "kolam", Root: "kolam/stacks", Running: 2, Total: 2},
+			{Name: "uptime", Dir: "/srv/stacks/uptime", File: "compose.yaml", Running: 0, Total: 1},
+			{Name: "vault", Dir: "/kolam/prod/vault", File: "compose.yaml", Pool: "kolam", Root: "kolam/prod", Running: 1, Total: 1, Catalog: "vaultwarden@1.36.0"},
+		},
+		External: []ops.ExternalStack{{Name: "app-b", Dir: "/kolam/lama/app-b", Running: 3, Total: 3}},
+		Roots: []ops.StackRoot{{Dir: "/srv/stacks"}, {Pool: "kolam", Dir: "/kolam/stacks", Dataset: "kolam/stacks"},
+			{Pool: "kolam", Dir: "/kolam/prod", Dataset: "kolam/prod", Custom: true, DBDir: "/kolam/prod/db"}},
+		Pools:      []string{"kolam"},
+		Candidates: []string{"kolam/lama", "kolam/media"},
+		Docker:     true,
+	}
+}
+
+// actStackRoot: {"dataset": "tank/prod", "on": true} — jadikan dataset akar
+// stack (atau lepas). Isinya tidak disentuh.
+func (s *Server) actStackRoot(r *http.Request, actor string) (string, error) {
+	var b struct {
+		Dataset string `json:"dataset"`
+		On      bool   `json:"on"`
+	}
+	if err := decode(r, &b); err != nil {
+		return "", err
+	}
+	if err := ops.ValidStackDataset(b.Dataset); err != nil {
+		return "", bad("%v", err)
+	}
+	on := "off"
+	if b.On {
+		on = "on"
+	}
+	if s.conf().Demo {
+		return demoOut(ops.StackRootSet, b.Dataset+" "+on), nil
+	}
+	return s.helper(r, ops.Request{Action: ops.StackRootSet, Target: b.Dataset, Name: on, Actor: actor})
 }
 
 // actStackAdopt: {"dir": "/jalur/proyek", "on": true} — ambil alih proyek

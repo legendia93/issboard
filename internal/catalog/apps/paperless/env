@@ -9,3 +9,6 @@ PAPERLESS_TIME_ZONE={{TZ}}
 # OCR: Indonesia + Inggris (paket ind diunduh saat container pertama jalan).
 PAPERLESS_OCR_LANGUAGES=ind
 PAPERLESS_OCR_LANGUAGE=ind+eng
+
+# Folder database (diisi issboard saat pasang)
+DB_DIR={{DB_DIR}}

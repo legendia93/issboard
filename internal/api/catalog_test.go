@@ -40,6 +40,9 @@ func TestAppInstallDitolak(t *testing.T) {
 		`{"app":"nextcloud","name":"awan","host":"x;rm -rf"}`:      "host tidak sah",
 		`{"app":"vaultwarden","name":"vault"}`:                     "sudah ada",
 		`{"app":"immich","name":"foto","pool":"lain"}`:             "tidak tersedia",
+		`{"app":"immich","name":"foto","where":"kolam/media"}`:     "bukan akar stack",
+		`{"app":"immich","name":"db","where":"kolam/prod"}`:        "nama db",
+		`{"app":"immich","name":"foto","where":"kolam/../x"}`:      "bukan nama dataset",
 	} {
 		if err := call(body); err == nil || !strings.Contains(err.Error(), want) {
 			t.Errorf("%s: galat %v, mau %q", body, err, want)
@@ -47,6 +50,9 @@ func TestAppInstallDitolak(t *testing.T) {
 	}
 	if err := call(`{"app":"nextcloud","name":"awan","pool":"kolam","host":"192.168.1.5","ports":{"APP_PORT":8443}}`); err != nil {
 		t.Fatalf("pemasangan sah ditolak: %v", err)
+	}
+	if err := call(`{"app":"immich","name":"foto","where":"kolam/prod"}`); err != nil {
+		t.Fatalf("pemasangan ke akar pilihan ditolak: %v", err)
 	}
 }
 

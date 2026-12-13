@@ -211,10 +211,7 @@ Pertanyaan asli, untuk rujukan:
 
 ### Terbuka
 
-- **Tata letak di iss**: issboard membuat `<pool>/stacks/<nama>` (+ anak),
-  sedangkan konvensi di iss adalah `tank-main/prod/<app>` dan database di
-  `tank-main/prod/db/<app>`. Keduanya dataset sendiri, tapi lokasinya beda.
-  Perlu keputusan: biarkan, atau akar stack bisa diatur (mis. `prod`).
+- ~~Tata letak di iss~~ → akar stack bisa diatur (lihat di bawah).
 - Port yang dipakai stack yang sedang **mati** tidak terdeteksi (hanya yang
   LISTEN).
 - 12C: Postgres Immich belum otomatis ditawarkan ke backup.
@@ -253,3 +250,34 @@ tampil di halaman), tag image diperiksa ada di registry, dan semuanya lolos
 - **Tidak masuk dulu**: Stirling-PDF v3 (compose resminya membangun dari
   sumber, image siap pakainya belum jelas), wg-easy v15 (jaringan IPv6
   khusus; Tailscale mungkin lebih cocok), *arr/unduhan.
+
+### Akar stack pilihan dan logo (13 Desember 2026)
+
+Keputusan pemilik: akar stack **bisa diatur**, supaya app katalog di iss
+ikut pola `tank-main/prod/<app>` + `tank-main/prod/db/<app>`.
+
+- Stack → **Akar stack**: daftar akar (`/srv/stacks`, `<pool>/stacks`, dan
+  pilihan), tombol "Jadikan akar stack" untuk dataset `<pool>/<x>` yang
+  ter-mount, dan "Lepas". Disimpan sebagai `stack_datasets` di
+  settings.conf, hanya lewat `stack.root` (helper memeriksa dataset ada dan
+  ter-mount; maks 8). Melepas tidak menyentuh isinya.
+- Stack di akar pilihan terbaca seperti stack lain (`-p` = nama folder),
+  jadi proyek compose yang sudah ada di `tank-main/prod/*` ikut terkelola
+  begitu akarnya didaftarkan. Folder `db` di akar yang punya `<akar>/db`
+  tidak dianggap stack, dan nama stack `db` ditolak di sana.
+- Stack baru di akar pilihan: dataset `<akar>/<nama>` dibuat (atau dataset
+  kosong yang sudah dibuat lebih dulu dipakai — pola "buat dataset dulu");
+  folder/dataset yang sudah berisi ditolak.
+- **Database terpisah**: bila `<akar>/db` ada, folder data 16K app
+  (satu-satunya, `StackDBSub`) dibuat sebagai `<akar>/db/<nama>` dan path
+  absolutnya ditulis ke `.env` sebagai `DB_DIR`; templat memakai
+  `${DB_DIR:-./postgres}`. Helper memastikan mountpoint dataset itu sama
+  dengan `DB_DIR`. Stack lama yang DB-nya di `./postgres` tetap di sana.
+- Pasang app: pilihan Tempat = akar pilihan → `<pool>/stacks` → `/srv/stacks`,
+  pratinjau dataset menyebut `<akar>/db/<nama>` untuk database.
+- **Logo**: `apps/<id>/logo.svg` (Homepage: `logo.png` 128 px) dari
+  homarr-labs/dashboard-icons (Apache-2.0, `apps/LOGO.md`), ditanam di
+  binary dan disajikan `GET /api/v1/catalog/logo/{id}` (CSP sendiri
+  `default-src 'none'; sandbox`, nosniff). Test menolak skrip, `on*`,
+  `<foreignObject>`, `<image>`, dan tautan luar di SVG. Tanpa logo → inisial
+  pastel.

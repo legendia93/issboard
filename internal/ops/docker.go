@@ -42,6 +42,7 @@ const (
 	StackOp       = "stack.op"
 	StackLogs     = "stack.logs"
 	StackAdopt    = "stack.adopt"
+	StackRootSet  = "stack.root"
 	// DockerLogs: batasi log container di Docker yang sudah terpasang.
 	DockerLogs = "docker.logs"
 
@@ -90,27 +91,182 @@ var composeFiles = []string{"compose.yaml", "compose.yml", "docker-compose.yaml"
 type StackRoot struct {
 	Pool string `json:"pool,omitempty"`
 	Dir  string `json:"dir"`
+	// Dataset: dataset akar — <pool>/stacks, atau akar pilihan (Custom) dari
+	// stack_datasets, mis. tank-main/prod.
+	Dataset string `json:"dataset,omitempty"`
+	Custom  bool   `json:"custom,omitempty"`
+	// DBDir: mountpoint <akar>/db bila dataset itu ada (hanya akar pilihan).
+	// Database app baru (folder data 16K) lalu dibuat di <akar>/db/<nama>,
+	// bukan di dalam folder stack — pola host yang memisahkan DB.
+	DBDir string `json:"db_dir,omitempty"`
+}
+
+// mounts: dataset filesystem yang ter-mount → mountpoint, urut zfs list.
+func (e *Executor) mounts(ctx context.Context) ([]string, map[string]string) {
+	out, err := e.Run(ctx, "zfs", "list", "-H", "-o", "name,mountpoint", "-t", "filesystem")
+	if err != nil {
+		return nil, nil
+	}
+	var order []string
+	mp := map[string]string{}
+	for _, l := range strings.Split(out, "\n") {
+		f := strings.Split(l, "\t")
+		if len(f) == 2 && strings.HasPrefix(f[1], "/") {
+			order = append(order, f[0])
+			mp[f[0]] = f[1]
+		}
+	}
+	return order, mp
 }
 
 // stackRoots: /srv/stacks (selalu, walau belum ada) + dataset <pool>/stacks
-// yang ter-mount. Semua dari sistem.
+// yang ter-mount + akar pilihan dari stack_datasets. Semua dari sistem.
 func (e *Executor) stackRoots(ctx context.Context) []StackRoot {
 	roots := []StackRoot{{Dir: StackRootPlain}}
-	out, err := e.Run(ctx, "zfs", "list", "-H", "-o", "name,mountpoint", "-t", "filesystem")
-	if err != nil {
-		return roots
+	order, mp := e.mounts(ctx)
+	seen := map[string]bool{}
+	for _, ds := range order {
+		pool, rest, ok := strings.Cut(ds, "/")
+		if ok && rest == "stacks" {
+			seen[ds] = true
+			roots = append(roots, StackRoot{Pool: pool, Dir: mp[ds], Dataset: ds})
+		}
 	}
-	for _, l := range strings.Split(out, "\n") {
-		f := strings.Split(l, "\t")
-		if len(f) != 2 {
+	for _, ds := range e.stackDatasets() {
+		dir, ok := mp[ds]
+		if !ok || seen[ds] {
 			continue
 		}
-		pool, rest, ok := strings.Cut(f[0], "/")
-		if ok && rest == "stacks" && strings.HasPrefix(f[1], "/") {
-			roots = append(roots, StackRoot{Pool: pool, Dir: f[1]})
+		seen[ds] = true
+		pool, _, _ := strings.Cut(ds, "/")
+		r := StackRoot{Pool: pool, Dir: dir, Dataset: ds, Custom: true}
+		if db, ok := mp[ds+"/db"]; ok {
+			r.DBDir = db
 		}
+		roots = append(roots, r)
 	}
 	return roots
+}
+
+// stackDatasets: akar stack pilihan, dari settings.conf yang ditulis helper
+// sendiri lewat stack.root.
+func (e *Executor) stackDatasets() []string {
+	b, err := e.ReadFile(e.SettingsFile)
+	if err != nil {
+		return nil
+	}
+	var out []string
+	for _, p := range strings.Split(readSettings(b)["stack_datasets"], ",") {
+		if p = strings.TrimSpace(p); p != "" && ValidStackDataset(p) == nil {
+			out = append(out, p)
+		}
+	}
+	return out
+}
+
+const MaxStackDatasets = 8
+
+var stackDatasetRe = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9_.:-]{0,63}(/[A-Za-z0-9][A-Za-z0-9_.:-]{0,63}){1,4}$`)
+
+// ValidStackDataset: dataset di bawah pool (bukan pool itu sendiri), bukan
+// <pool>/stacks (yang sudah akar dengan sendirinya).
+func ValidStackDataset(ds string) error {
+	if !stackDatasetRe.MatchString(ds) || strings.Contains(ds, "..") {
+		return fmt.Errorf("%q bukan nama dataset di bawah pool (mis. tank/prod)", ds)
+	}
+	if _, rest, _ := strings.Cut(ds, "/"); rest == "stacks" {
+		return fmt.Errorf("%s sudah jadi akar stack dengan sendirinya", ds)
+	}
+	return nil
+}
+
+// stackTarget: tempat stack BARU — "" = /srv/stacks, "<pool>" =
+// <pool>/stacks (dibuat bila belum ada), "<pool>/<...>" = akar pilihan yang
+// terdaftar dan ter-mount.
+func (e *Executor) stackTarget(ctx context.Context, where string) (StackRoot, error) {
+	if where == "" || where == "-" {
+		return StackRoot{Dir: StackRootPlain}, nil
+	}
+	roots := e.stackRoots(ctx)
+	if strings.Contains(where, "/") {
+		for _, r := range roots {
+			if r.Custom && r.Dataset == where {
+				return r, nil
+			}
+		}
+		return StackRoot{}, fmt.Errorf("%s bukan akar stack (daftarkan dulu di Stack → Akar stack)", where)
+	}
+	if _, err := e.pool(ctx, where); err != nil {
+		return StackRoot{}, err
+	}
+	for _, r := range roots {
+		if !r.Custom && r.Pool == where {
+			return r, nil
+		}
+	}
+	return StackRoot{Pool: where, Dataset: where + "/stacks", Dir: "/" + where + "/stacks"}, nil
+}
+
+// StackDBSub: folder data database stack — satu-satunya yang recordsize-nya
+// 16K. Lebih dari satu (atau tidak ada) = tidak ada yang dipisah ke <akar>/db.
+func StackDBSub(list []string) string {
+	subs, err := parseStackSubs(list)
+	if err != nil {
+		return ""
+	}
+	db := ""
+	for _, s := range subs {
+		if s.RecordSize == "16K" {
+			if db != "" {
+				return ""
+			}
+			db = s.Name
+		}
+	}
+	return db
+}
+
+// stackRootSet: daftarkan (on) atau lepas akar stack pilihan. Hanya dataset
+// yang ada dan ter-mount; melepas tidak menyentuh isinya.
+func (e *Executor) stackRootSet(ctx context.Context, ds string, on bool) (string, error) {
+	if err := ValidStackDataset(ds); err != nil {
+		return "", err
+	}
+	cur := e.stackDatasets()
+	if !on {
+		var keep []string
+		for _, d := range cur {
+			if d != ds {
+				keep = append(keep, d)
+			}
+		}
+		if len(keep) == len(cur) {
+			return "", fmt.Errorf("%s bukan akar stack", ds)
+		}
+		if _, err := e.settingsSet(map[string]string{"stack_datasets": strings.Join(keep, ",")}); err != nil {
+			return "", err
+		}
+		return "akar dilepas: " + ds + " (stack di dalamnya tetap jalan, tapi tidak tampil lagi)", nil
+	}
+	if contains(cur, ds) {
+		return "", fmt.Errorf("%s sudah jadi akar stack", ds)
+	}
+	if len(cur) >= MaxStackDatasets {
+		return "", fmt.Errorf("paling banyak %d akar stack", MaxStackDatasets)
+	}
+	_, mp := e.mounts(ctx)
+	if _, ok := mp[ds]; !ok {
+		return "", fmt.Errorf("dataset %s tidak ada atau tidak ter-mount", ds)
+	}
+	for _, s := range e.allStacks(ctx) {
+		if !s.Extra && (s.Root == ds+"/"+s.Name || strings.HasPrefix(ds+"/", s.Root+"/"+s.Name+"/")) {
+			return "", fmt.Errorf("%s ada di dalam stack %s", ds, s.Name)
+		}
+	}
+	if _, err := e.settingsSet(map[string]string{"stack_datasets": strings.Join(append(cur, ds), ",")}); err != nil {
+		return "", err
+	}
+	return "akar stack ditambah: " + ds, nil
 }
 
 type Stack struct {
@@ -127,6 +283,8 @@ type Stack struct {
 	// Catalog: "immich@v3.4.2" — stack dibuat dari katalog issboard (fase
 	// 12B), dibaca dari x-issboard-catalog di berkas compose.
 	Catalog string `json:"catalog,omitempty"`
+	// Root: dataset akar tempat stack ini (kosong = /srv/stacks / diambil alih).
+	Root string `json:"root,omitempty"`
 }
 
 // ExternalStack: proyek compose yang jalan dari folder di luar akar stack —
@@ -143,9 +301,11 @@ type StackListResult struct {
 	External []ExternalStack `json:"external"`
 	Roots    []StackRoot     `json:"roots"`
 	// Pools: pool tempat stack baru boleh dibuat (dataset <pool>/stacks/<nama>).
-	Pools  []string `json:"pools"`
-	Docker bool     `json:"docker"`
-	Error  string   `json:"error,omitempty"`
+	Pools []string `json:"pools"`
+	// Candidates: dataset <pool>/<x> ter-mount yang bisa dijadikan akar stack.
+	Candidates []string `json:"candidates"`
+	Docker     bool     `json:"docker"`
+	Error      string   `json:"error,omitempty"`
 }
 
 func findCompose(dir string) string {
@@ -167,13 +327,13 @@ func scanStacks(roots []StackRoot) []Stack {
 			continue
 		}
 		for _, en := range ents {
-			if !en.IsDir() || ValidStackName(en.Name()) != nil || seen[en.Name()] {
+			if !en.IsDir() || ValidStackName(en.Name()) != nil || seen[en.Name()] || (r.DBDir != "" && en.Name() == "db") {
 				continue
 			}
 			dir := filepath.Join(r.Dir, en.Name())
 			if f := findCompose(dir); f != "" {
 				seen[en.Name()] = true
-				st = append(st, Stack{Name: en.Name(), Dir: dir, File: f, Pool: r.Pool, Catalog: catalogMark(filepath.Join(dir, f))})
+				st = append(st, Stack{Name: en.Name(), Dir: dir, File: f, Pool: r.Pool, Root: r.Dataset, Catalog: catalogMark(filepath.Join(dir, f))})
 			}
 		}
 	}
@@ -366,8 +526,18 @@ func (e *Executor) stack(ctx context.Context, name string) (Stack, error) {
 }
 
 func (e *Executor) stackList(ctx context.Context) (string, error) {
-	res := StackListResult{Stacks: []Stack{}, External: []ExternalStack{}, Pools: []string{}}
+	res := StackListResult{Stacks: []Stack{}, External: []ExternalStack{}, Pools: []string{}, Candidates: []string{}}
 	res.Roots = e.stackRoots(ctx)
+	isRoot := map[string]bool{}
+	for _, r := range res.Roots {
+		isRoot[r.Dataset] = true
+	}
+	order, _ := e.mounts(ctx)
+	for _, ds := range order {
+		if strings.Count(ds, "/") == 1 && !isRoot[ds] && ValidStackDataset(ds) == nil {
+			res.Candidates = append(res.Candidates, ds)
+		}
+	}
 	res.Stacks = e.allStacks(ctx)
 	if res.Stacks == nil {
 		res.Stacks = []Stack{}
@@ -528,18 +698,16 @@ func (e *Executor) stackSave(ctx context.Context, req Request) (string, error) {
 		}
 	} else {
 		isNew = true
-		if pool != "" {
-			if _, err := e.pool(ctx, pool); err != nil {
-				return "", err
-			}
-			dir = "/" + pool + "/stacks/" + name // perkiraan; stack-install memakai mountpoint sebenarnya
-			for _, r := range e.stackRoots(ctx) {
-				if r.Pool == pool {
-					dir = filepath.Join(r.Dir, name)
-				}
-			}
-		} else {
-			dir = filepath.Join(StackRootPlain, name)
+		root, err := e.stackTarget(ctx, pool)
+		if err != nil {
+			return "", err
+		}
+		if root.DBDir != "" && name == "db" {
+			return "", fmt.Errorf("nama db dipakai untuk dataset database di %s", root.Dataset)
+		}
+		dir = filepath.Join(root.Dir, name)
+		if ents, err := os.ReadDir(dir); err == nil && len(ents) > 0 {
+			return "", fmt.Errorf("%s sudah ada dan berisi — pilih nama lain", dir)
 		}
 	}
 
@@ -591,6 +759,41 @@ func (e *Executor) stackSave(ctx context.Context, req Request) (string, error) {
 
 // ---------- stack-install (systemd-run, namespace host, root) ----------
 
+func mountpointOf(ds string) (string, error) {
+	mp, err := exec.Command("zfs", "get", "-H", "-o", "value", "mountpoint", ds).Output()
+	if err != nil || !strings.HasPrefix(strings.TrimSpace(string(mp)), "/") {
+		return "", fmt.Errorf("dataset %s tidak punya mountpoint", ds)
+	}
+	return strings.TrimSpace(string(mp)), nil
+}
+
+// ensureDBDataset: <akar>/db/<nama> untuk database stack. Mountpoint-nya
+// harus tempat yang sudah ditulis ke .env (DB_DIR); yang sudah ada dan
+// berisi untuk stack BARU ditolak — itu data app lain.
+func ensureDBDataset(ds, want, rs string, exists, isNew bool) error {
+	if !exists {
+		args := []string{"create"}
+		if rs != "" {
+			args = append(args, "-o", "recordsize="+rs)
+		}
+		if out, err := exec.Command("zfs", append(args, ds)...).CombinedOutput(); err != nil {
+			return fmt.Errorf("zfs create %s: %v: %s", ds, err, strings.TrimSpace(string(out)))
+		}
+		fmt.Printf("dataset %s dibuat\n", ds)
+	}
+	mp, err := mountpointOf(ds)
+	if err != nil {
+		return err
+	}
+	if mp != want {
+		return fmt.Errorf("dataset %s ter-mount di %s, bukan %s", ds, mp, want)
+	}
+	if ents, _ := os.ReadDir(mp); exists && isNew && len(ents) > 0 {
+		return fmt.Errorf("%s sudah berisi data lain — pilih nama stack lain", mp)
+	}
+	return nil
+}
+
 // StackInstall: `issboard-helper stack-install <nama> <pool|->`. Membuat
 // folder/dataset bila perlu, lalu memindahkan berkas dari staging. Nama dan
 // pool dicek ulang; jalur dirakit di sini, bukan diterima.
@@ -614,40 +817,67 @@ func StackInstall(name, pool, subsArg string) error {
 	e := NewExecutor()
 	ctx := context.Background()
 
-	dir, dsBase := "", ""
+	// dbBase/dbDir: <akar>/db dan mountpoint-nya, bila database stack ini
+	// dipisah ke sana (akar pilihan yang punya anak db).
+	dir, dsBase, dbBase, dbDir, isNew := "", "", "", "", false
 	if s, err := e.stack(ctx, name); err == nil {
 		dir = s.Dir
-		if s.Pool != "" {
-			dsBase = s.Pool + "/stacks/" + name
-		}
-	} else if pool == "-" {
-		dir = filepath.Join(StackRootPlain, name)
-		if err := os.MkdirAll(dir, 0o755); err != nil {
-			return err
+		if s.Root != "" {
+			dsBase = s.Root + "/" + name
+			for _, r := range e.stackRoots(ctx) {
+				if r.Dataset == s.Root && r.DBDir != "" {
+					dbBase, dbDir = r.Dataset+"/db", r.DBDir
+				}
+			}
 		}
 	} else {
-		if _, err := e.pool(ctx, pool); err != nil {
+		isNew = true
+		root, err := e.stackTarget(ctx, pool)
+		if err != nil {
 			return err
 		}
-		for _, ds := range []string{pool + "/stacks", pool + "/stacks/" + name} {
-			if _, err := e.dataset(ctx, ds); err == nil {
-				continue
+		if root.Dataset == "" {
+			dir = filepath.Join(StackRootPlain, name)
+			if err := os.MkdirAll(dir, 0o755); err != nil {
+				return err
 			}
-			if out, err := exec.Command("zfs", "create", ds).CombinedOutput(); err != nil {
-				return fmt.Errorf("zfs create %s: %v: %s", ds, err, strings.TrimSpace(string(out)))
+		} else {
+			if root.DBDir != "" && name == "db" {
+				return fmt.Errorf("nama db dipakai untuk dataset database di %s", root.Dataset)
+			}
+			need := []string{root.Dataset + "/" + name}
+			if !root.Custom {
+				need = append([]string{root.Dataset}, need...)
+			}
+			for _, ds := range need {
+				if _, err := e.dataset(ctx, ds); err == nil {
+					continue
+				}
+				if out, err := exec.Command("zfs", "create", ds).CombinedOutput(); err != nil {
+					return fmt.Errorf("zfs create %s: %v: %s", ds, err, strings.TrimSpace(string(out)))
+				}
+			}
+			dsBase = root.Dataset + "/" + name
+			if dir, err = mountpointOf(dsBase); err != nil {
+				return err
+			}
+			// Dataset yang dibuat lebih dulu (pola "buat dataset dulu") boleh,
+			// asal kosong: isi orang lain tidak ditimpa.
+			if ents, _ := os.ReadDir(dir); len(ents) > 0 && findCompose(dir) == "" {
+				return fmt.Errorf("%s sudah berisi — pilih nama lain", dir)
+			}
+			if root.DBDir != "" {
+				dbBase, dbDir = root.Dataset+"/db", root.DBDir
 			}
 		}
-		mp, err := exec.Command("zfs", "get", "-H", "-o", "value", "mountpoint", pool+"/stacks/"+name).Output()
-		if err != nil || !strings.HasPrefix(strings.TrimSpace(string(mp)), "/") {
-			return fmt.Errorf("dataset %s/stacks/%s tidak punya mountpoint", pool, name)
-		}
-		dir = strings.TrimSpace(string(mp))
-		dsBase = pool + "/stacks/" + name
 	}
 
 	// Folder data: dataset anak bila stack-nya dataset (snapshot, rollback,
 	// dan recordsize sendiri — database 16K), folder biasa bila tidak. Yang
-	// sudah ada dibiarkan apa adanya.
+	// sudah ada dibiarkan apa adanya. Database (satu-satunya folder 16K) ke
+	// <akar>/db/<nama> bila akarnya punya db: untuk stack baru, atau stack
+	// lama yang DB-nya memang sudah di sana.
+	dbSub := StackDBSub(subList)
 	for _, sb := range subs {
 		path := filepath.Join(dir, sb.Name)
 		if dsBase == "" {
@@ -657,6 +887,16 @@ func StackInstall(name, pool, subsArg string) error {
 			continue
 		}
 		ds := dsBase + "/" + sb.Name
+		if sb.Name == dbSub && dbBase != "" {
+			dbDs := dbBase + "/" + name
+			_, derr := e.dataset(ctx, dbDs)
+			if isNew || derr == nil {
+				if err := ensureDBDataset(dbDs, filepath.Join(dbDir, name), sb.RecordSize, derr == nil, isNew); err != nil {
+					return err
+				}
+				continue
+			}
+		}
 		if _, err := e.dataset(ctx, ds); err == nil {
 			continue
 		}

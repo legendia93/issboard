@@ -4,3 +4,6 @@ APP_PORT={{APP_PORT}}
 DB_PASSWORD={{SECRET}}
 DB_USERNAME=postgres
 DB_DATABASE_NAME=immich
+
+# Folder database (diisi issboard saat pasang)
+DB_DIR={{DB_DIR}}

@@ -243,6 +243,9 @@ var settingsKeys = map[string]func(string) error{
 	// compose_dirs: proyek compose di luar akar stack yang diambil alih.
 	// Ditulis lewat stack.adopt (yang memeriksa Docker), tidak lewat form.
 	"compose_dirs": dirList,
+	// stack_datasets: akar stack pilihan (mis. tank-main/prod). Ditulis
+	// lewat stack.root (yang memeriksa dataset-nya), tidak lewat form.
+	"stack_datasets": listOf(func(p string) bool { return ValidStackDataset(p) == nil }),
 }
 
 func dirList(v string) error {
@@ -382,7 +385,7 @@ func (e *Executor) settingsSet(changes map[string]string) (string, error) {
 		cur = readSettings(b)
 	}
 	for k, v := range changes {
-		if k == "snapshot_exempt" || k == "pools" || k == "clean_keep" || k == "setup_skip" || k == "watch_dirs" || k == "compose_dirs" {
+		if k == "snapshot_exempt" || k == "pools" || k == "clean_keep" || k == "setup_skip" || k == "watch_dirs" || k == "compose_dirs" || k == "stack_datasets" {
 			v = normList(v)
 		}
 		if v == "" {

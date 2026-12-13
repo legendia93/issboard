@@ -136,6 +136,9 @@ func (s *Server) actSettingsSet(r *http.Request, actor string) (string, error) {
 	if _, ok := b.Values["compose_dirs"]; ok {
 		return "", bad("compose_dirs diubah lewat Stack, bukan di sini")
 	}
+	if _, ok := b.Values["stack_datasets"]; ok {
+		return "", bad("stack_datasets diubah lewat Stack → Akar stack, bukan di sini")
+	}
 	for k, v := range b.Values {
 		if err := ops.ValidateSetting(k, strings.TrimSpace(v)); err != nil {
 			return "", bad("%v", err)

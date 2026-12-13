@@ -249,8 +249,10 @@ APT menampilkan bilah progres (mengunduh/memasang, paket yang sedang
 dikerjakan). Tab **App** memasang 17 app homelab populer (Immich, Jellyfin, Nextcloud,
 Paperless-ngx, Pi-hole, AdGuard Home, Nginx Proxy Manager, Vaultwarden, Home
 Assistant, …) sebagai stack Docker biasa — halaman menyebut container yang
-akan dibuat: pilih nama, pool (dataset `<pool>/stacks/<nama>` dengan dataset anak
-untuk data dan database, recordsize 16K untuk Postgres) atau folder biasa,
+akan dibuat: pilih nama, tempat (dataset `<pool>/stacks/<nama>`, atau akar
+stack pilihan seperti `tank/prod/<nama>`, dengan dataset anak untuk data dan
+database, recordsize 16K untuk Postgres — di akar yang punya `<akar>/db`,
+database masuk ke `<akar>/db/<nama>`) atau folder biasa,
 dan port (dicek tidak bentrok). Kata sandi di `.env` dibangkitkan acak dan
 tidak ditampilkan; versi image dipin, dan **Perbarui** di tab Terpasang
 menulis ulang compose ke versi katalog yang lebih baru. Semua aksi **mati** sampai kata sandi operator diatur:
@@ -457,7 +459,8 @@ adalah satu-satunya tempat hal itu bisa ketahuan.
 | `GET /api/v1/status` | seluruh snapshot: host, pools, datasets (termasuk kebijakan snapshot per-dataset), containers, smart, plus `verdict` & `findings[]`, dan `issboard` (versi, commit, waktu build — tampil di sebelah judul); `?fresh=1` (butuh sesi) membuang cache dulu |
 | `GET /api/v1/history` | ring buffer dua lapis yang ditulis `issboard-agent`; membaca berkas, tidak mengumpulkan apa pun |
 | `GET /api/v1/catalog` | (butuh sesi) katalog alat sistem dari binary + versi terpasang/kandidat tiap paket (`apt.info` di helper, hanya baca). Memasang/memperbarui lewat `GET /api/v1/apt/plan` lalu `POST /api/v1/apt/run` (op `install`, `remove`, `upgrade-some`) |
-| `POST /api/v1/catalog/apps/install` | (sesi + kata sandi) `{"app","name","pool","ports":{"APP_PORT":…},"host"}` — stack baru dari templat katalog, rahasia `.env` dibangkitkan di server, lalu `compose up -d` |
+| `POST /api/v1/catalog/apps/install` | (sesi + kata sandi) `{"app","name","where","ports":{"APP_PORT":…},"host"}` (`where`: pool, dataset akar pilihan, atau kosong = /srv/stacks) — stack baru dari templat katalog, rahasia `.env` dibangkitkan di server, lalu `compose up -d` |
+| `GET /api/v1/catalog/logo/{id}` | (butuh sesi) logo app katalog dari binary (SVG/PNG, CSP sendiri) |
 | `POST /api/v1/catalog/apps/update` | (sesi + kata sandi) `{"name"}` — compose stack katalog ditulis ulang ke versi templat sekarang (`.env` tetap), lalu pull + up |
 | `GET /api/v1/manage` | keadaan ARC, jadwal (timer, cron, smartd), apakah helper terpasang |
 | `GET /api/v1/session` | masuk atau belum, dan token CSRF kalau sudah |
@@ -496,6 +499,7 @@ adalah satu-satunya tempat hal itu bisa ketahuan.
 | `POST /api/v1/system/users` · `POST /api/v1/system/users/sudo` | `{"name", "password", "sudo", "key"}` buat pengguna Linux; `{"user", "sudo"}` beri/cabut sudo (kelas S) |
 | `POST /api/v1/system/net` | `{"iface", "mode": "dhcp\|static", "address", "gateway", "dns", "mode6": "\|auto\|static", "address6", "gateway6"}` — ifupdown, NetworkManager, atau netplan; pulih sendiri 2 menit (kelas S) |
 | `POST /api/v1/stacks/adopt` | `{"dir", "on"}` kelola/lepas proyek compose di folder lain (kelas S) |
+| `POST /api/v1/stacks/roots` | `{"dataset", "on"}` jadikan dataset (mis. `tank/prod`) akar stack, atau lepas; anak `<akar>/db` jadi tempat database app katalog (kelas S) |
 | `POST /api/v1/docker/logs` | batasi log container di daemon.json + restart Docker (job, kelas S) |
 | `GET /api/v1/docker/images` | semua image beserta ukuran, ukuran bersama (`shared`), umur, container pemakainya, dan kelasnya (dipakai/terkunci/rollback/dangling) — hanya baca; menghapus tetap lewat Pembersih |
 

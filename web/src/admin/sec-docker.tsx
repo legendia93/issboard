@@ -36,11 +36,19 @@ interface Stack {
   total: number
   extra?: boolean
 }
+interface StackRoot {
+  pool?: string
+  dir: string
+  dataset?: string
+  custom?: boolean
+  db_dir?: string
+}
 interface StackList {
   stacks: Stack[]
   external: { name: string; dir?: string; running: number; total: number }[]
-  roots: { pool?: string; dir: string }[]
+  roots: StackRoot[]
   pools: string[]
+  candidates?: string[]
   docker: boolean
   error?: string
 }
@@ -233,7 +241,7 @@ export function SecStacks() {
           <StackFold key={s.name} s={s} running={running} onDone={after} />
         ))}
         {d && !d.stacks.length && d.docker ? <Note>{tr('Belum ada stack di', 'No stacks yet in')} {d.roots.map((r) => r.dir).join(tr(' atau ', ' or '))}.</Note> : null}
-        {d?.docker ? <NewStack pools={d.pools} taken={d.stacks.map((s) => s.name)} onDone={after} /> : null}
+        {d?.docker ? <NewStack pools={d.pools} roots={d.roots.filter((r) => r.custom)} taken={d.stacks.map((s) => s.name)} onDone={after} /> : null}
         {d?.external.length ? (
           <InlineFold label={tr(`${d.external.length} proyek compose dari folder lain`, `${d.external.length} compose projects from other folders`)}>
             <Card className="p-4">
@@ -265,8 +273,82 @@ export function SecStacks() {
             </Card>
           </InlineFold>
         ) : null}
+        {d?.docker ? <StackRoots d={d} onDone={load} /> : null}
       </div>
     </>
+  )
+}
+
+/* Akar stack: tempat issboard mencari dan membuat stack. <pool>/stacks dan
+   /srv/stacks selalu; dataset lain (mis. tank/prod) bisa ditambah supaya
+   app baru ikut pola host. Anak "db" di akar itu jadi tempat database. */
+function StackRoots({ d, onDone }: { d: StackList; onDone: () => Promise<void> }) {
+  const { act } = useAdmin()
+  const cands = d.candidates ?? []
+  const [pick, setPick] = useState('')
+  const sel = pick || cands[0] || ''
+  const custom = d.roots.filter((r) => r.custom)
+  return (
+    <InlineFold label={tr(`Akar stack (${d.roots.length})`, `Stack roots (${d.roots.length})`)}>
+      <Card className="grid gap-3 p-4">
+        <Note>
+          {tr(
+            'Folder tempat stack dicari dan dibuat. Tambah dataset seperti tank/prod supaya app baru jadi tank/prod/<app>; bila ada tank/prod/db, database app masuk ke tank/prod/db/<app>.',
+            'Folders where stacks are found and created. Add a dataset such as tank/prod so new apps become tank/prod/<app>; if tank/prod/db exists, app databases go to tank/prod/db/<app>.',
+          )}
+        </Note>
+        <ul className="divide-y text-sm">
+          {d.roots.map((r) => (
+            <li key={r.dataset || r.dir} className="flex flex-wrap items-center gap-x-2 gap-y-1 py-2">
+              <span className="font-mono font-medium">{r.dataset || r.dir}</span>
+              <span className="min-w-0 break-all font-mono text-xs text-muted-foreground">{r.dataset ? r.dir : tr('folder biasa', 'plain folder')}</span>
+              {r.db_dir ? <span className="text-xs text-muted-foreground">· DB → {r.dataset}/db/&lt;app&gt;</span> : null}
+              {r.custom ? (
+                <span className="ml-auto">
+                  <ActBtn
+                    root
+                    variant="outline"
+                    label={tr('Lepas', 'Remove')}
+                    k={`stack.root ${r.dataset}`}
+                    onClick={async () => {
+                      await act(`stack.root ${r.dataset}`, 'api/v1/stacks/roots', { dataset: r.dataset, on: false }, {
+                        title: tr(`Lepas akar ${r.dataset}?`, `Remove root ${r.dataset}?`),
+                        text: tr('Stack di dalamnya tetap jalan dan tidak disentuh, hanya tidak tampil lagi di sini.', 'Stacks inside keep running and are untouched; they just no longer show here.'),
+                        okLabel: tr('Lepas', 'Remove'),
+                      })
+                      await onDone()
+                    }}
+                  />
+                </span>
+              ) : null}
+            </li>
+          ))}
+        </ul>
+        {cands.length && custom.length < 8 ? (
+          <div className="flex flex-wrap items-end gap-2">
+            <Field label={tr('Tambah dataset sebagai akar', 'Add a dataset as a root')} htmlFor="stack-root-pick">
+              <Select id="stack-root-pick" value={sel} onChange={(e) => setPick(e.target.value)}>
+                {cands.map((c) => (
+                  <option key={c} value={c}>
+                    {c}
+                  </option>
+                ))}
+              </Select>
+            </Field>
+            <ActBtn
+              root
+              label={tr('Jadikan akar stack', 'Make it a stack root')}
+              k={`stack.root ${sel}`}
+              onClick={async () => {
+                await act(`stack.root ${sel}`, 'api/v1/stacks/roots', { dataset: sel, on: true })
+                setPick('')
+                await onDone()
+              }}
+            />
+          </div>
+        ) : null}
+      </Card>
+    </InlineFold>
   )
 }
 
@@ -431,10 +513,10 @@ function StackLogs({ name }: { name: string }) {
   )
 }
 
-function NewStack({ pools, taken, onDone }: { pools: string[]; taken: string[]; onDone: () => Promise<void> }) {
+function NewStack({ pools, roots, taken, onDone }: { pools: string[]; roots: StackRoot[]; taken: string[]; onDone: () => Promise<void> }) {
   const { act, guard } = useAdmin()
   const [name, setName] = useState('')
-  const [pool, setPool] = useState(pools[0] || '')
+  const [pool, setPool] = useState(roots[0]?.dataset || pools[0] || '')
   const [compose, setCompose] = useState(TEMPLATE)
   const [env, setEnv] = useState('')
   const [miss, setMiss] = useState('')
@@ -473,6 +555,11 @@ function NewStack({ pools, taken, onDone }: { pools: string[]; taken: string[]; 
             </Field>
             <Field label={tr('Tempat', 'Location')} htmlFor="stack-pool" help={pool ? tr('Dataset sendiri: bisa di-snapshot per app.', 'Own dataset: can be snapshotted per app.') : tr('Folder biasa di disk sistem.', 'Plain folder on the system disk.')}>
               <Select id="stack-pool" value={pool} onChange={(e) => setPool(e.target.value)}>
+                {roots.map((r) => (
+                  <option key={r.dataset} value={r.dataset}>
+                    {r.dataset}/{name || tr('<nama>', '<name>')}
+                  </option>
+                ))}
                 {pools.map((p) => (
                   <option key={p} value={p}>
                     {p}/stacks/{name || tr('<nama>', '<name>')}

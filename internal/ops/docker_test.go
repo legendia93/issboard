@@ -341,3 +341,107 @@ func TestBoundLogs(t *testing.T) {
 		t.Fatal("logBounded")
 	}
 }
+
+// Akar stack pilihan (mis. tank-main/prod): didaftarkan lewat stack.root,
+// stack di dalamnya ikut terbaca, dan <akar>/db jadi tempat database.
+func TestStackRootCustom(t *testing.T) {
+	f, e, root := stackFake(t)
+	e.SettingsFile = "/etc/issboard/settings.conf"
+	ctx := context.Background()
+	prod := filepath.Join(root, "prod")
+	_ = os.RemoveAll(filepath.Join(root, "kolam-stacks", "db")) // stack "db" di akar lain
+	for _, p := range []string{"panoto/compose.yml", "db/compose.yaml", "isi/README"} {
+		_ = os.MkdirAll(filepath.Dir(filepath.Join(prod, p)), 0o755)
+		_ = os.WriteFile(filepath.Join(prod, p), []byte("services: {}\n"), 0o644)
+	}
+	base := e.Run
+	e.Run = func(ctx context.Context, name string, args ...string) (string, error) {
+		if name == "zfs" && args[0] == "list" && args[3] == "name,mountpoint" {
+			out, _ := base(ctx, name, args...)
+			return out + "kolam/prod\t" + prod + "\nkolam/prod/db\t" + prod + "/db\n", nil
+		}
+		return base(ctx, name, args...)
+	}
+
+	for _, r := range []Request{
+		{Action: StackRootSet, Target: "kolam", Name: "on"},          // pool itu sendiri
+		{Action: StackRootSet, Target: "kolam/stacks", Name: "on"},   // sudah akar
+		{Action: StackRootSet, Target: "kolam/tidakada", Name: "on"}, // tidak ter-mount
+		{Action: StackRootSet, Target: "kolam/../x", Name: "on"},
+		{Action: StackRootSet, Target: "kolam/prod", Name: "off"}, // belum terdaftar
+		{Action: SettingsSet, Props: map[string]string{"stack_datasets": "kolam/prod"}},
+		{Action: StackSave, Target: "baru", Name: "kolam/prod", Compose: "services: {}\n"}, // belum terdaftar
+	} {
+		if res := e.Handle(ctx, r); res.OK {
+			t.Errorf("lolos: %+v", r)
+		}
+	}
+	if r := e.Handle(ctx, Request{Action: StackRootSet, Target: "kolam/prod", Name: "on"}); !r.OK {
+		t.Fatal(r.Error)
+	}
+	if !strings.Contains(f.files[e.SettingsFile], "stack_datasets: kolam/prod") {
+		t.Fatalf("settings: %q", f.files[e.SettingsFile])
+	}
+
+	var res StackListResult
+	_ = json.Unmarshal([]byte(e.Handle(ctx, Request{Action: StackList}).Output), &res)
+	var got *Stack
+	for i := range res.Stacks {
+		if res.Stacks[i].Name == "panoto" {
+			got = &res.Stacks[i]
+		}
+		if res.Stacks[i].Root == "kolam/prod" && res.Stacks[i].Name == "db" {
+			t.Fatal("dataset db terbaca sebagai stack")
+		}
+	}
+	if got == nil || got.Root != "kolam/prod" || got.Pool != "kolam" || got.Extra {
+		t.Fatalf("stack di akar pilihan: %+v", got)
+	}
+	var custom *StackRoot
+	for i := range res.Roots {
+		if res.Roots[i].Custom {
+			custom = &res.Roots[i]
+		}
+	}
+	if custom == nil || custom.Dataset != "kolam/prod" || custom.DBDir != prod+"/db" {
+		t.Fatalf("akar: %+v", res.Roots)
+	}
+	if !contains(res.Candidates, "kolam/data") || contains(res.Candidates, "kolam/prod") || contains(res.Candidates, "kolam/stacks") {
+		t.Fatalf("kandidat: %v", res.Candidates)
+	}
+
+	for _, r := range []Request{
+		{Action: StackSave, Target: "db", Name: "kolam/prod", Compose: "services: {}\n"},  // nama dataset DB
+		{Action: StackSave, Target: "isi", Name: "kolam/prod", Compose: "services: {}\n"}, // folder berisi
+	} {
+		if res := e.Handle(ctx, r); res.OK {
+			t.Errorf("lolos: %+v", r)
+		}
+	}
+	if r := e.Handle(ctx, Request{Action: StackSave, Target: "foto", Name: "kolam/prod", Compose: "services: {}\n", Subs: []string{"library:1M", "postgres:16K"}}); !r.OK {
+		t.Fatal(r.Error)
+	}
+	if !strings.HasSuffix(f.last(), "stack-install foto kolam/prod library:1M,postgres:16K") {
+		t.Fatalf("stack-install: %s", f.last())
+	}
+	if r := e.Handle(ctx, Request{Action: StackRootSet, Target: "kolam/prod", Name: "off"}); !r.OK || strings.Contains(f.files[e.SettingsFile], "stack_datasets") {
+		t.Fatalf("lepas: %v %q", r.Error, f.files[e.SettingsFile])
+	}
+}
+
+func TestStackDBSub(t *testing.T) {
+	for in, want := range map[string]string{
+		"library:1M,postgres:16K": "postgres",
+		"data,media:1M":           "",
+		"a:16K,b:16K":             "",
+		"":                        "",
+	} {
+		var l []string
+		if in != "" {
+			l = strings.Split(in, ",")
+		}
+		if got := StackDBSub(l); got != want {
+			t.Errorf("%s: %q ≠ %q", in, got, want)
+		}
+	}
+}

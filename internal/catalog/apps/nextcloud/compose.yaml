@@ -9,8 +9,8 @@ services:
     image: docker.io/library/postgres:17
     restart: always
     volumes:
-      # database — dataset anak "postgres", recordsize 16K
-      - ./postgres:/var/lib/postgresql/data
+      # database — dataset 16K: <akar>/db/<stack> bila akarnya punya db, selain itu ./postgres
+      - ${DB_DIR:-./postgres}:/var/lib/postgresql/data
     environment:
       POSTGRES_DB: nextcloud
       POSTGRES_USER: nextcloud

@@ -63,6 +63,9 @@ type App struct {
 	Privileged bool     `json:"privileged,omitempty"`
 	// NeedsHost: templat memakai alamat host (domain tepercaya dsb.).
 	NeedsHost bool `json:"needs_host,omitempty"`
+	// Logo: apps/<id>/logo.svg atau logo.png ada (lihat apps/LOGO.md),
+	// disajikan /api/v1/catalog/logo/<id>.
+	Logo bool `json:"logo,omitempty"`
 }
 
 var AppCategories = []Category{
@@ -259,7 +262,18 @@ func init() {
 		a.Privileged = strings.Contains(c, "privileged: true")
 		e, _ := appFS.ReadFile("apps/" + a.ID + "/env")
 		a.NeedsHost = strings.Contains(string(e), "{{HOST}}")
+		_, _, a.Logo = LogoOf(a.ID)
 	}
+}
+
+// LogoOf: berkas logo app dan jenisnya. SVG diutamakan.
+func LogoOf(id string) ([]byte, string, bool) {
+	for _, f := range []struct{ name, typ string }{{"logo.svg", "image/svg+xml"}, {"logo.png", "image/png"}} {
+		if b, err := appFS.ReadFile("apps/" + id + "/" + f.name); err == nil {
+			return b, f.typ, true
+		}
+	}
+	return nil, "", false
 }
 
 // composeServices: nama service di bawah "services:" (indentasi 2 spasi).
@@ -303,6 +317,24 @@ type EnvInput struct {
 	Ports map[string]int // Env port → nilai
 	Host  string         // alamat host seperti di peramban (tanpa port)
 	TZ    string
+	// DBDir: path absolut database bila dipisah ke <akar>/db/<nama>.
+	// Kosong = folder data 16K di dalam stack (./postgres).
+	DBDir string
+}
+
+// DBSub: folder data database app — satu-satunya yang 16K (sama dengan
+// ops.StackDBSub).
+func (a App) DBSub() string {
+	db := ""
+	for _, s := range a.Subs {
+		if n, rs, _ := strings.Cut(s, ":"); rs == "16K" {
+			if db != "" {
+				return ""
+			}
+			db = n
+		}
+	}
+	return db
 }
 
 var placeholderRe = regexp.MustCompile(`\{\{[A-Z_]+\}\}`)
@@ -337,6 +369,16 @@ func (a App) Env(in EnvInput) (string, error) {
 		tz = "UTC"
 	}
 	s = strings.ReplaceAll(s, "{{TZ}}", tz)
+	if strings.Contains(s, "{{DB_DIR}}") {
+		d := in.DBDir
+		if d == "" {
+			if a.DBSub() == "" {
+				return "", fmt.Errorf("templat %s: DB_DIR tanpa folder data 16K", a.ID)
+			}
+			d = "./" + a.DBSub()
+		}
+		s = strings.ReplaceAll(s, "{{DB_DIR}}", d)
+	}
 	for strings.Contains(s, "{{SECRET}}") {
 		sec, err := Secret(32)
 		if err != nil {

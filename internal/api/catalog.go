@@ -10,6 +10,7 @@ import (
 	"fmt"
 	"net/http"
 	"os"
+	"path/filepath"
 	"strconv"
 	"strings"
 
@@ -33,6 +34,8 @@ type installedApp struct {
 	Stack   string `json:"stack"`
 	Version string `json:"version"`
 	Pool    string `json:"pool,omitempty"`
+	Root    string `json:"root,omitempty"`
+	Dir     string `json:"dir,omitempty"`
 	Running int    `json:"running"`
 	Total   int    `json:"total"`
 }
@@ -46,7 +49,9 @@ type catalogResponse struct {
 	Apps          []catalogApp       `json:"apps"`
 	Docker        bool               `json:"docker"`
 	Pools         []string           `json:"pools"`
-	AppError      string             `json:"app_error,omitempty"`
+	// Roots: akar stack pilihan (tank/prod) — tempat lain untuk app baru.
+	Roots    []ops.StackRoot `json:"roots"`
+	AppError string          `json:"app_error,omitempty"`
 	// Error: versi gagal dibaca (helper mati, dsb.). Kartu tetap tampil,
 	// hanya tanpa lencana terpasang.
 	Error string `json:"error,omitempty"`
@@ -81,11 +86,17 @@ func (s *Server) handleCatalog(w http.ResponseWriter, r *http.Request) {
 	if st.Pools != nil {
 		resp.Pools = st.Pools
 	}
+	resp.Roots = []ops.StackRoot{}
+	for _, rt := range st.Roots {
+		if rt.Custom {
+			resp.Roots = append(resp.Roots, rt)
+		}
+	}
 	for _, a := range catalog.Apps {
 		ca := catalogApp{App: a, Installed: []installedApp{}}
 		for _, x := range st.Stacks {
 			if id, ver, ok := catalog.ParseMark(x.Catalog); ok && id == a.ID {
-				ca.Installed = append(ca.Installed, installedApp{Stack: x.Name, Version: ver, Pool: x.Pool, Running: x.Running, Total: x.Total})
+				ca.Installed = append(ca.Installed, installedApp{Stack: x.Name, Version: ver, Pool: x.Pool, Root: x.Root, Dir: x.Dir, Running: x.Running, Total: x.Total})
 			}
 		}
 		resp.Apps = append(resp.Apps, ca)
@@ -93,13 +104,31 @@ func (s *Server) handleCatalog(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, resp)
 }
 
+// handleCatalogLogo: logo app dari binary. SVG dikunci CSP-nya sendiri
+// (tanpa skrip, tanpa muatan luar) walau dibuka langsung, bukan lewat <img>.
+func (s *Server) handleCatalogLogo(w http.ResponseWriter, r *http.Request) {
+	a, ok := catalog.FindApp(r.PathValue("id"))
+	if !ok {
+		http.NotFound(w, r)
+		return
+	}
+	b, typ, ok := catalog.LogoOf(a.ID)
+	if !ok {
+		http.NotFound(w, r)
+		return
+	}
+	w.Header().Set("Content-Type", typ)
+	w.Header().Set("Content-Security-Policy", "default-src 'none'; style-src 'unsafe-inline'; sandbox")
+	w.Header().Set("X-Content-Type-Options", "nosniff")
+	// Logo ikut binary: URL-nya membawa ?v=<versi>, jadi boleh lama di cache.
+	w.Header().Set("Cache-Control", "private, max-age=604800")
+	_, _ = w.Write(b)
+}
+
 // stackList: daftar stack dari helper (atau demo).
 func (s *Server) stackList(r *http.Request) (ops.StackListResult, error) {
 	if s.conf().Demo {
-		return ops.StackListResult{Docker: true, Pools: []string{"kolam"}, Stacks: []ops.Stack{
-			{Name: "app-a", Dir: "/kolam/stacks/app-a", Pool: "kolam", Running: 2, Total: 2},
-			{Name: "vault", Dir: "/kolam/stacks/vault", Pool: "kolam", Running: 1, Total: 1, Catalog: "vaultwarden@1.36.0"},
-		}}, nil
+		return demoStackList(), nil
 	}
 	out, err := s.helper(r, ops.Request{Action: ops.StackList})
 	if err != nil {
@@ -118,8 +147,11 @@ func (s *Server) stackList(r *http.Request) (ops.StackListResult, error) {
 // rahasia .env dibangkitkan di sini, lalu `compose up -d` sebagai job.
 func (s *Server) actAppInstall(r *http.Request, actor string) (string, error) {
 	var b struct {
-		App   string         `json:"app"`
-		Name  string         `json:"name"`
+		App  string `json:"app"`
+		Name string `json:"name"`
+		// Where: "" (/srv/stacks), pool (<pool>/stacks), atau akar pilihan
+		// (tank/prod). Pool: nama lama untuk hal yang sama.
+		Where string         `json:"where"`
 		Pool  string         `json:"pool"`
 		Ports map[string]int `json:"ports"`
 		// Host: location.hostname peramban — untuk app yang perlu tahu
@@ -136,10 +168,11 @@ func (s *Server) actAppInstall(r *http.Request, actor string) (string, error) {
 	if err := ops.ValidStackName(b.Name); err != nil {
 		return "", bad("%v", err)
 	}
-	if b.Pool != "" {
-		if err := ops.ValidPoolName(b.Pool); err != nil {
-			return "", bad("%v", err)
-		}
+	if b.Where == "" {
+		b.Where = b.Pool
+	}
+	if err := validWhere(b.Where); err != nil {
+		return "", err
 	}
 	// Port: yang bisa diubah dari formulir (Env), sisanya tetap dari templat.
 	type want struct {
@@ -194,8 +227,29 @@ func (s *Server) actAppInstall(r *http.Request, actor string) (string, error) {
 			return "", bad("proyek compose %s sudah berjalan dari %s — pilih nama lain", b.Name, x.Dir)
 		}
 	}
-	if b.Pool != "" && !contains(st.Pools, b.Pool) {
-		return "", bad("pool %s tidak tersedia untuk stack", b.Pool)
+	// DB terpisah: akar pilihan yang punya <akar>/db → database app di
+	// <akar>/db/<nama>, path absolutnya ditulis ke .env (DB_DIR). Helper
+	// membuat dataset itu dan memastikan mountpoint-nya sama.
+	dbDir := ""
+	switch {
+	case strings.Contains(b.Where, "/"):
+		found := false
+		for _, rt := range st.Roots {
+			if rt.Custom && rt.Dataset == b.Where {
+				found = true
+				if sub := ops.StackDBSub(a.Subs); rt.DBDir != "" && sub != "" {
+					dbDir = filepath.Join(rt.DBDir, b.Name)
+				}
+				if rt.DBDir != "" && b.Name == "db" {
+					return "", bad("nama db dipakai untuk dataset database di %s", rt.Dataset)
+				}
+			}
+		}
+		if !found {
+			return "", bad("%s bukan akar stack — daftarkan dulu di Stack → Akar stack", b.Where)
+		}
+	case b.Where != "" && !contains(st.Pools, b.Where):
+		return "", bad("pool %s tidak tersedia untuk stack", b.Where)
 	}
 	if !s.conf().Demo {
 		tcp, udp := listening()
@@ -213,14 +267,14 @@ func (s *Server) actAppInstall(r *http.Request, actor string) (string, error) {
 	if err != nil {
 		return "", err
 	}
-	env, err := a.Env(catalog.EnvInput{Ports: b.Ports, Host: b.Host, TZ: catalog.HostTZ()})
+	env, err := a.Env(catalog.EnvInput{Ports: b.Ports, Host: b.Host, TZ: catalog.HostTZ(), DBDir: dbDir})
 	if err != nil {
 		return "", err
 	}
 	if s.conf().Demo {
 		return demoOut("app.install", a.ID+" → "+b.Name), nil
 	}
-	out, err := s.helper(r, ops.Request{Action: ops.StackSave, Target: b.Name, Name: b.Pool, Compose: compose, Env: env, Subs: a.Subs, Actor: actor})
+	out, err := s.helper(r, ops.Request{Action: ops.StackSave, Target: b.Name, Name: b.Where, Compose: compose, Env: env, Subs: a.Subs, Actor: actor})
 	if err != nil {
 		return out, err
 	}

@@ -35,6 +35,8 @@ interface InstalledApp {
   stack: string
   version: string
   pool?: string
+  root?: string
+  dir?: string
   running: number
   total: number
 }
@@ -63,7 +65,16 @@ interface App {
   host_net?: boolean
   privileged?: boolean
   needs_host?: boolean
+  logo?: boolean
   installed: InstalledApp[]
+}
+/* Akar stack pilihan (mis. tank-main/prod) — lihat Stack → Akar stack. */
+interface StackRoot {
+  pool?: string
+  dir: string
+  dataset?: string
+  custom?: boolean
+  db_dir?: string
 }
 interface Catalog {
   categories: { id: string; title: Text }[]
@@ -73,6 +84,7 @@ interface Catalog {
   apps: App[]
   docker: boolean
   pools: string[]
+  roots: StackRoot[]
   app_error?: string
 }
 
@@ -301,18 +313,20 @@ function Grid({ children }: { children: React.ReactNode }) {
   return <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-3">{children}</div>
 }
 
-/* Ikon: inisial berwarna pastel (A4). Tidak ada gambar dari luar — CSP tetap
-   default-src 'self'. */
-function Avatar({ tool, big }: { tool: { id: string; name: string }; big?: boolean }) {
+/* Ikon: logo app (dari binary issboard sendiri, jadi CSP tetap
+   default-src 'self'), selain itu inisial berwarna pastel (A4). */
+function Avatar({ tool, big }: { tool: { id: string; name: string; logo?: boolean; version?: string }; big?: boolean }) {
+  const [broken, setBroken] = useState(false)
+  const box = cn('flex shrink-0 items-center justify-center rounded-xl border border-[var(--line)]', big ? 'size-12' : 'size-10')
+  if (tool.logo && !broken) {
+    return (
+      <span aria-hidden className={cn(box, 'bg-white p-1.5 dark:bg-neutral-100')}>
+        <img src={`api/v1/catalog/logo/${encodeURIComponent(tool.id)}?v=${encodeURIComponent(tool.version || '')}`} alt="" className="size-full object-contain" loading="lazy" onError={() => setBroken(true)} />
+      </span>
+    )
+  }
   return (
-    <span
-      aria-hidden
-      style={pastelFor(tool.id)}
-      className={cn(
-        'flex shrink-0 items-center justify-center rounded-xl border border-[var(--line)] bg-[var(--fill)] font-semibold text-neutral-900',
-        big ? 'size-12 text-lg' : 'size-10 text-base',
-      )}
-    >
+    <span aria-hidden style={pastelFor(tool.id)} className={cn(box, 'bg-[var(--fill)] font-semibold text-neutral-900', big ? 'text-lg' : 'text-base')}>
       {tool.name.slice(0, 1).toUpperCase()}
     </span>
   )
@@ -612,15 +626,23 @@ function AppDetail({
   const taken = new Set(cat.apps.flatMap((a) => a.installed.map((i) => i.stack)))
   const defName = taken.has(app.id) ? `${app.id}-2` : app.id
   const [name, setName] = useState(defName)
-  const [pool, setPool] = useState(cat.pools[0] ?? '')
+  // Tempat: akar pilihan dulu (pola host), lalu <pool>/stacks, lalu /srv/stacks.
+  const roots = cat.roots ?? []
+  const [where, setWhere] = useState(roots[0]?.dataset ?? cat.pools[0] ?? '')
+  const root = roots.find((r) => r.dataset === where)
   const [ports, setPorts] = useState<Record<string, string>>(() => Object.fromEntries(app.ports.filter((p) => p.env).map((p) => [p.env!, String(p.port)])))
   const [done, setDone] = useState<{ name: string; port: number } | null>(null)
   const k = `app.install ${app.id}`
-  const base = pool ? `${pool}/stacks/${name || '…'}` : `/srv/stacks/${name || '…'}`
+  const nm = name || '…'
+  const base = root ? `${root.dataset}/${nm}` : where ? `${where}/stacks/${nm}` : `/srv/stacks/${nm}`
+  // Database (satu-satunya folder 16K) pindah ke <akar>/db/<nama> bila akarnya punya db.
+  const dbs = app.subs.filter((sb) => sb.endsWith(':16K'))
+  const dbSub = dbs.length === 1 && root?.db_dir ? dbs[0] : ''
+  const subPath = (sb: string) => (sb === dbSub ? `${root!.dataset}/db/${nm} (recordsize 16K)` : `${base}/${subLabel(sb)}`)
   const webPort = (p = app.ports.find((x) => x.web)) => (p?.env ? Number(ports[p.env]) : p?.port) || 0
   const install = async (e: React.FormEvent) => {
     e.preventDefault()
-    const body = { app: app.id, name: name.trim(), pool, ports: Object.fromEntries(Object.entries(ports).map(([k2, v]) => [k2, Number(v)])), host: location.hostname }
+    const body = { app: app.id, name: name.trim(), where, ports: Object.fromEntries(Object.entries(ports).map(([k2, v]) => [k2, Number(v)])), host: location.hostname }
     const ok = await act(k, 'api/v1/catalog/apps/install', body)
     if (ok) setDone({ name: name.trim(), port: webPort() })
     await onStarted()
@@ -717,10 +739,15 @@ function AppDetail({
               <Input id={`an-${app.id}`} value={name} onChange={(e) => setName(e.target.value.toLowerCase())} autoCapitalize="off" spellCheck={false} required pattern="[a-z0-9][a-z0-9_\-]{0,47}" />
             </Field>
             <Field label={tr('Tempat', 'Location')} htmlFor={`ap-${app.id}`}>
-              <Select id={`ap-${app.id}`} value={pool} onChange={(e) => setPool(e.target.value)}>
+              <Select id={`ap-${app.id}`} value={where} onChange={(e) => setWhere(e.target.value)}>
+                {roots.map((r) => (
+                  <option key={r.dataset} value={r.dataset}>
+                    {r.dataset}/…{r.db_dir ? tr(' (DB ke db/)', ' (DB in db/)') : ''}
+                  </option>
+                ))}
                 {cat.pools.map((p) => (
                   <option key={p} value={p}>
-                    {tr(`pool ${p} (dataset)`, `pool ${p} (dataset)`)}
+                    {p}/stacks/…
                   </option>
                 ))}
                 <option value="">{tr('folder biasa /srv/stacks', 'plain folder /srv/stacks')}</option>
@@ -758,14 +785,14 @@ function AppDetail({
             </p>
           ) : null}
           <div className="grid gap-1 text-xs text-muted-foreground">
-            {pool ? (
+            {where ? (
               <>
                 <p>
                   {tr('Dataset baru', 'New datasets')}: <span className="font-mono">{base}</span>
                 </p>
                 {app.subs.map((sb) => (
                   <p key={sb} className="pl-3 font-mono">
-                    └ {base}/{subLabel(sb)}
+                    └ {subPath(sb)}
                   </p>
                 ))}
               </>
@@ -775,7 +802,7 @@ function AppDetail({
               </p>
             )}
           </div>
-          {!pool && cat.pools.length ? (
+          {!where && cat.pools.length ? (
             <Alert tone="warn">{tr('Ada pool ZFS: lebih baik dipasang di dataset, supaya app ini punya snapshot dan rollback sendiri.', 'A ZFS pool exists: installing into a dataset gives this app its own snapshots and rollback.')}</Alert>
           ) : null}
           <BtnRow>
@@ -821,7 +848,7 @@ function InstalledApps({ items, running, onStarted }: { items: { app: App; inst:
                   <span className="font-semibold">{i.stack}</span>
                   <span className="text-xs text-muted-foreground">
                     {a.name}
-                    {i.pool ? ` · ${i.pool}` : ''} · {i.running}/{i.total} {tr('jalan', 'running')}
+                    {i.root ? ` · ${i.root}` : i.pool ? ` · ${i.pool}` : ''} · {i.running}/{i.total} {tr('jalan', 'running')}
                   </span>
                 </span>
                 <span className="flex flex-wrap items-center gap-x-1.5 font-mono text-xs text-muted-foreground">
