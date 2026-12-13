@@ -131,6 +131,16 @@ var Apps = []App{
 		Notes: []Text{{"Butuh RAM minimal 4 GB (6 GB lebih nyaman) — pencarian wajah dan isi foto berjalan di server.", "Needs at least 4 GB of RAM (6 GB is more comfortable) — face and content search run on the server."}},
 		Login: wizard},
 	{ID: "jellyfin", Name: "Jellyfin", Cat: "media", Version: "12.4", Size: "± 1 GB",
+		Upgrade: "https://github.com/jellyfin/jellyfin/releases/tag/v12.0",
+		// Dari "Notes on Updating" rilis 12.0: 10.10.7 dan 10.11.x boleh
+		// langsung; database berubah dan tidak bisa turun tanpa restore penuh
+		// (snapshot sebelum pembaruan menutup itu).
+		Checks: []UpgradeCheck{
+			{Major: 12, Msg: Text{"Hapus plugin non-bawaan sebelum memperbarui (Dasbor → Plugin); pasang lagi sesudahnya, dan pastikan repo plugin kembali ke yang stabil.", "Remove non-built-in plugins before updating (Dashboard → Plugins); reinstall them afterwards, and make sure the plugin repository is back on stable."}},
+			{Major: 12, Msg: Text{"Nama pengguna yang hanya beda huruf besar/kecil harus dibetulkan dulu — 12 menyimpannya dengan indeks unik.", "Usernames that differ only by letter case must be fixed first — 12 stores them with a unique index."}},
+			{Major: 12, Msg: Text{"Sesudah pembaruan wajib pindai ulang seluruh pustaka (Dasbor → Pustaka → Pindai). Pindaian pertama lama.", "After updating, a full library scan is required (Dashboard → Libraries → Scan). The first scan takes a while."}},
+			{Major: 12, Msg: Text{"Klien lama yang memakai alamat /emby/* berhenti bekerja; perbarui aplikasi Jellyfin di TV/HP.", "Old clients using /emby/* addresses stop working; update the Jellyfin apps on TVs and phones."}},
+		},
 		Ports:   []Port{web("APP_PORT", 8096), {Port: 7359, Proto: "udp", Label: Text{"penemuan lokal", "local discovery"}}},
 		Subs:    []string{"config", "cache", "media:1M"},
 		Release: "https://github.com/jellyfin/jellyfin/releases/tag/v12.4",
@@ -311,8 +321,9 @@ func SplitImage(img string) (repo, tag string) { return ops.SplitImage(img) }
 // UpgradeCheck: satu pemeriksaan sebelum memperbarui app manual, berlaku
 // bila pembaruannya melewati versi mayor Major (dari < Major ke >= Major).
 // Env+Value: variabel .env bernilai itu (Value kosong = asal ada); ImageHas:
-// ada image (pendamping) yang memuat teks ini. Block: menolak, selain itu
-// hanya peringatan.
+// ada image (pendamping) yang memuat teks ini; keduanya kosong = selalu
+// ditampilkan (langkah manual dari catatan rilis). Block: menolak, selain
+// itu hanya peringatan.
 type UpgradeCheck struct {
 	Major    int
 	Env      string

@@ -340,3 +340,13 @@ Temuan di iss: database Immich ada di **folder** `/tank-main/self/db/immich`
 di dalam dataset bersama `tank-main/self/db`, jadi tidak ikut snapshot.
 Jadikan dataset dulu (Dataset → tank-main/self/db → Jadikan dataset) sebelum
 memperbarui Immich ke v3.
+- Bind mount **hanya-baca** (mis. Jellyfin `/tank-main/media:ro`) tidak
+  pernah di-snapshot atau diputar balik — sebelumnya Kembalikan bisa
+  memutar balik seluruh koleksi media. Tetap dihitung "dipakai" bila
+  proyek lain memasangnya.
+- Jellyfin 10.11 → 12: langsung (didukung rilis 12.0); langkah manual dari
+  catatan rilis tampil sebagai peringatan (plugin non-bawaan, nama pengguna
+  beda huruf besar/kecil, pindai ulang pustaka, klien /emby lama).
+- Diuji baca-saja di iss: Jellyfin → baris 3 compose, snapshot
+  `tank-main/self/jellyfin`; Immich → `IMMICH_VERSION`, database di folder
+  `tank-main/self/db/immich` tidak ikut (perlu Jadikan dataset).

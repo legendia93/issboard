@@ -101,11 +101,11 @@ func TestStackImagePlan(t *testing.T) {
 		switch {
 		case name == "zfs" && args[0] == "list" && args[3] == "name,mountpoint":
 			out, _ := f(ctx, name, args...)
-			return out + "kolam/self\t" + self + "\nkolam/self/immich\t" + dir + "\nkolam/self/db\t" + self + "/db\nkolam/self/db/immich\t" + self + "/db/immich\nkolam/media\t/kolam/media\n", nil
+			return out + "kolam/self\t" + self + "\nkolam/self/immich\t" + dir + "\nkolam/arsip\t/kolam/arsip\nkolam/self/db\t" + self + "/db\nkolam/self/db/immich\t" + self + "/db/immich\nkolam/media\t/kolam/media\n", nil
 		case name == "docker" && args[0] == "ps" && args[1] == "-aq":
 			return "a1\nb2\n", nil
 		case name == "docker" && args[0] == "inspect":
-			return "immich|" + dir + "/data;" + self + "/db/immich;/etc/localtime;/kolam/media/foto;\njellyfin|/kolam/media/film;\n", nil
+			return "immich|" + dir + "/data=true;" + self + "/db/immich=true;/etc/localtime=false;/kolam/media/foto=true;/kolam/arsip=false;\njellyfin|/kolam/media/film=false;\n", nil
 		}
 		return f(ctx, name, args...)
 	}

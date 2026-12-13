@@ -399,7 +399,7 @@ func (e *Executor) stackSnapDatasets(ctx context.Context, s Stack) ([]string, []
 		add(s.Name, s.Dir)
 	}
 	if out, err := e.Run(ctx, "docker", "ps", "-aq"); err == nil && strings.TrimSpace(out) != "" {
-		args := append([]string{"inspect", "-f", `{{index .Config.Labels "com.docker.compose.project"}}|{{range .Mounts}}{{if eq .Type "bind"}}{{.Source}};{{end}}{{end}}`}, strings.Fields(out)...)
+		args := append([]string{"inspect", "-f", `{{index .Config.Labels "com.docker.compose.project"}}|{{range .Mounts}}{{if eq .Type "bind"}}{{.Source}}={{.RW}};{{end}}{{end}}`}, strings.Fields(out)...)
 		if ins, err := e.Run(ctx, "docker", args...); err == nil {
 			for _, l := range strings.Split(ins, "\n") {
 				proj, srcs, ok := strings.Cut(strings.TrimSpace(l), "|")
@@ -409,10 +409,21 @@ func (e *Executor) stackSnapDatasets(ctx context.Context, s Stack) ([]string, []
 				if proj == "" {
 					proj = "(tanpa compose)"
 				}
-				for _, src := range strings.Split(srcs, ";") {
-					if src != "" {
-						add(proj, src)
+				for _, m := range strings.Split(srcs, ";") {
+					src, rw, _ := strings.Cut(m, "=")
+					if src == "" {
+						continue
 					}
+					// Hanya-baca (mis. koleksi media :ro) bukan data yang diubah
+					// app — tidak di-snapshot, apalagi diputar balik. Tetap
+					// dihitung sebagai "dipakai" proyek lain.
+					if rw == "false" {
+						if proj != s.Name {
+							add(proj, src)
+						}
+						continue
+					}
+					add(proj, src)
 				}
 			}
 		}

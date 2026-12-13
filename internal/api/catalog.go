@@ -568,7 +568,7 @@ func (s *Server) manualPlanFor(r *http.Request, stack, appID string) (manualPlan
 		if !applies {
 			continue
 		}
-		hit := false
+		hit := c.Env == "" && c.ImageHas == "" // langkah manual: selalu tampil
 		if c.Env != "" && contains(p.EnvKeys, c.Env) && (c.Value == "" || p.Env[c.Env] == c.Value) {
 			hit = true
 		}
