@@ -228,7 +228,12 @@ Tombol **kelola** di header membuka **halaman kelola** (`/admin.html`) — halam
 dashboard tetap halaman baca tanpa satu pun tombol yang mengubah host. Isinya:
 start/stop/restart/hapus container, scrub mulai/jeda/hentikan, SMART tes
 singkat/panjang, batas ARC, buat/hapus snapshot, buat dataset anak, ubah
-properti dataset, jalankan sanoid (plus potongan `sanoid.conf` untuk dataset
+properti dataset, **folder biasa** di dalam dataset (ukur, hapus, dan
+**Jadikan dataset**: folder app yang terlanjur dibuat sebagai folder diubah jadi
+dataset anak di path yang sama — container pemakainya dihentikan, isinya
+disalin dan dibandingkan, database dinyalakan dan ditunggu siap lebih dulu,
+gagal di tengah dikembalikan; folder lama disimpan sebagai
+`*.issboard-lama-*`), jalankan sanoid (plus potongan `sanoid.conf` untuk dataset
 yang belum tercakup — issboard tidak menulis berkas itu), dan daftar jadwal
 otomatis (timer systemd, cron, smartd), serta **pengaturan**: token & chat id
 Telegram, ntfy, tombol kirim tes, level notifikasi, jeda pengingat,
@@ -429,7 +434,7 @@ adalah satu-satunya tempat hal itu bisa ketahuan.
 | Endpoint | Isi |
 |---|---|
 | `GET /api/v1/health` | liveness, tanpa mengumpulkan apa pun |
-| `GET /api/v1/status` | seluruh snapshot: host, pools, datasets (termasuk kebijakan snapshot per-dataset), containers, smart, plus `verdict` & `findings[]` |
+| `GET /api/v1/status` | seluruh snapshot: host, pools, datasets (termasuk kebijakan snapshot per-dataset), containers, smart, plus `verdict` & `findings[]`; `?fresh=1` (butuh sesi) membuang cache dulu |
 | `GET /api/v1/history` | ring buffer dua lapis yang ditulis `issboard-agent`; membaca berkas, tidak mengumpulkan apa pun |
 | `GET /api/v1/manage` | keadaan ARC, jadwal (timer, cron, smartd), apakah helper terpasang |
 | `GET /api/v1/session` | masuk atau belum, dan token CSRF kalau sudah |
@@ -438,7 +443,10 @@ adalah satu-satunya tempat hal itu bisa ketahuan.
 | `POST /api/v1/pools/{nama}/scrub/{start\|pause\|stop}` | scrub, lewat helper |
 | `POST /api/v1/smart/{short\|long\|abort\|refresh}` | SMART, body `{"device": "/dev/sda"}` |
 | `POST /api/v1/arc` | batas ARC, body `{"max_bytes": n, "persist": true}`; 0 = bawaan |
-| `GET /api/v1/dataset?name=` | properti yang bisa diubah + snapshot satu dataset |
+| `GET /api/v1/dataset?name=` | properti yang bisa diubah + snapshot + folder biasa (bukan dataset anak) satu dataset, dengan container pemakainya |
+| `GET /api/v1/dataset/folder-size?dataset=&name=` | ukuran satu folder biasa (`du` lewat helper); butuh sesi |
+| `POST /api/v1/folders/destroy` | `{"dataset", "name"}` — hapus folder biasa; ditolak bila dipakai container (jalan/berhenti) |
+| `POST /api/v1/folders/convert` · `GET /api/v1/jobs?name=dir-convert` | `{"dataset", "name"}` — jadikan folder dataset sebagai job (kelas S) |
 | `POST /api/v1/snapshots` | `{"dataset", "tag", "recursive"}` |
 | `POST /api/v1/snapshots/destroy` | `{"snapshot": "pool/ds@nama"}` — satu snapshot, tanpa `-r` |
 | `POST /api/v1/datasets` | `{"parent", "name", "props": {...}}` |

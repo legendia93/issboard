@@ -17,7 +17,7 @@ Telegram atau ntfy.
 
 | Lihat | Kelola (setelah login) |
 |---|---|
-| Pool, umur scrub, redundan atau tidak | Scrub, snapshot, dataset, zvol, batas ARC |
+| Pool, umur scrub, redundan atau tidak | Scrub, snapshot, dataset, zvol, batas ARC; jadikan folder biasa dataset |
 | Dataset tanpa kebijakan snapshot / snapshot yang berhenti | Jalankan sanoid, buat & impor pool |
 | SMART tiap disk | Tes SMART singkat/panjang |
 | Container, port yang terbuka, dan image Docker beserta ukurannya | Start/stop container, stack compose, pasang Docker |

@@ -17,7 +17,7 @@ phone through Telegram or ntfy.
 
 | Look | Manage (after login) |
 |---|---|
-| Pools, scrub age, real redundancy | Scrub, snapshots, datasets, zvols, ARC limit |
+| Pools, scrub age, real redundancy | Scrub, snapshots, datasets, zvols, ARC limit; turn a plain folder into a dataset |
 | Datasets with no snapshot policy, or with snapshots that stopped | Run sanoid, create pools, import pools |
 | SMART summary for each disk | SMART short/long tests |
 | Containers, published ports, and Docker images with their sizes | Start/stop containers, compose stacks, install Docker |
