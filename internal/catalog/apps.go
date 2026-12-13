@@ -238,7 +238,7 @@ var Apps = []App{
 		More:    Text{"Cocok dengan aplikasi pembaca di HP (API Google Reader/Fever).", "Works with phone reader apps (Google Reader/Fever API)."},
 		Login:   wizard},
 	{ID: "forgejo", Name: "Forgejo", Cat: "dev", Version: "17.0.3", Size: "± 150 MB",
-		Ports: []Port{web("APP_PORT", 3000), {Env: "SSH_PORT", Port: 2222, Proto: "tcp", Label: Text{"git SSH", "git SSH"}}},
+		Ports:   []Port{web("APP_PORT", 3000), {Env: "SSH_PORT", Port: 2222, Proto: "tcp", Label: Text{"git SSH", "git SSH"}}},
 		Subs:    []string{"data"},
 		Release: "https://codeberg.org/forgejo/forgejo/releases/tag/v17.0.3",
 		Source:  "https://forgejo.org/docs/latest/admin/installation/docker/",
