@@ -1,5 +1,5 @@
 import { ArrowUpCircle, Check as CheckIcon, ExternalLink, X } from 'lucide-react'
-import { useRef, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { Alert } from '@/components/ui/alert'
 import { Badge } from '@/components/ui/badge'
 import { Card } from '@/components/ui/card'
@@ -11,7 +11,7 @@ import { cn, pastelFor } from '@/lib/format'
 import { isEN, tr } from '@/lib/i18n'
 import type { Status } from '@/lib/types'
 import { useAdmin } from './ctx'
-import { PlanPanel, type Plan, type PlanReq } from './sec-apt'
+import { AptSearch, AptUpdates, useApt, type PlanReq } from './sec-apt'
 import { JobLog, useJob } from './steps'
 import { ActBtn, BtnRow, Note, SectionHead } from './ui'
 
@@ -105,18 +105,34 @@ function suggested(x: Tool, st: Status | null): boolean {
   return false
 }
 
-/* Katalog — fase 12A. Alat sistem pilihan dari paket APT; memasang dan
-   memperbarui memakai jalur APT yang sama (simulasi → rencana → jalankan). */
+type Tab = 'updates' | 'tools' | 'apps' | 'installed' | 'search'
+const TAB_HASH: Record<Tab, string> = { updates: 'pembaruan', tools: 'alat', apps: 'app', installed: 'terpasang', search: 'cari' }
+
+/* Tab dari hash: #katalog/pembaruan, #katalog/cari, … — dan #apt lama
+   (menu Paket sebelum digabung) = Pembaruan. */
+function tabFromHash(): Tab | '' {
+  const [sec, sub] = location.hash.slice(1).split('/')
+  if (sec === 'apt') return 'updates'
+  return ((Object.keys(TAB_HASH) as Tab[]).find((k) => TAB_HASH[k] === sub) as Tab) || ''
+}
+
+/* Katalog — fase 12, dan sejak 13 Desember 2026 juga menu Paket (APT):
+   Pembaruan · Alat sistem · App · Terpasang · Cari paket. Semua yang
+   menyentuh paket memakai jalur APT yang sama (simulasi → rencana →
+   jalankan), satu job "apt". */
 export function SecCatalog() {
-  const { act, status } = useAdmin()
+  const { status } = useAdmin()
   const [cat, setCat] = useState<Catalog | null>(null)
   const [err, setErr] = useState('')
-  const [tab, setTab] = useState<'tools' | 'apps' | 'installed'>('tools')
+  const [tab, setTabState] = useState<Tab>(() => tabFromHash() || 'tools')
+  const picked = useRef(!!tabFromHash())
+  const setTab = (x: Tab) => {
+    picked.current = true
+    setTabState(x)
+    history.replaceState(null, '', `#katalog/${TAB_HASH[x]}`)
+  }
   const [filter, setFilter] = useState('')
   const [open, setOpen] = useState<string>('')
-  const [preq, setPreq] = useState<PlanReq | null>(null)
-  const [plan, setPlan] = useState<Plan | null>(null)
-  const [planErr, setPlanErr] = useState('')
   const detailRef = useRef<HTMLDivElement>(null)
 
   const load = async () => {
@@ -128,40 +144,24 @@ export function SecCatalog() {
     }
   }
   usePoll(load, 60000)
-  const { job, reload: reloadJob } = useJob('apt', load)
-  const running = job?.state === 'running'
+  const apt = useApt(load)
+  const { job, running, ask, planView } = apt
   // Pasang/perbarui app = job stack (compose up / pull).
   const { job: sjob, reload: reloadStackJob } = useJob('stack', load)
   const sRunning = sjob?.state === 'running'
+  // Ada pembaruan keamanan dan belum memilih tab: buka Pembaruan.
+  const sec = apt.st?.security ?? 0
+  useEffect(() => {
+    if (sec > 0 && !picked.current) setTabState('updates')
+  }, [sec])
+  const aptUp = apt.st?.upgradable.length ?? 0
 
-  const ask = async (r: PlanReq) => {
-    setPreq(r)
-    setPlan(null)
-    setPlanErr('')
-    try {
-      setPlan(await getJSON<Plan>(`api/v1/apt/plan?op=${r.op}&pkgs=${encodeURIComponent(r.pkgs.join(','))}`))
-    } catch (e) {
-      setPlanErr((e as Error).message)
-    }
-  }
-  const close = () => {
-    setPreq(null)
-    setPlan(null)
-    setPlanErr('')
-  }
-  const run = async () => {
-    if (!preq) return
-    const ok = await act(`apt ${preq.op}`, 'api/v1/apt/run', { op: preq.op, packages: preq.pkgs })
-    if (ok) close()
-    await reloadJob()
-  }
   const show = (id: string) => {
     setOpen(id)
-    close()
+    apt.close()
     // Rincian tampil di atas kisi: di HP, gulung ke sana.
     requestAnimationFrame(() => detailRef.current?.scrollIntoView({ block: 'nearest', behavior: 'smooth' }))
   }
-  const planView = (where: string) => (preq?.where === where ? <PlanPanel req={preq} plan={plan} err={planErr} onRun={run} onClose={close} /> : null)
 
   const tools = cat?.tools ?? []
   const installed = tools.filter((x) => x.installed)
@@ -176,8 +176,8 @@ export function SecCatalog() {
 
   return (
     <>
-      <SectionHead title={tr('Katalog', 'Catalog')}>
-        {tr('Alat sistem dan app pilihan yang tinggal dipasang. Alat sistem lewat APT (disimulasikan dulu); app jadi stack Docker di dataset sendiri.', 'Hand-picked system tools and apps, ready to install. Tools go through APT (simulated first); apps become Docker stacks in their own datasets.')}
+      <SectionHead title={tr('Katalog & paket', 'Catalog & packages')}>
+        {tr('Pembaruan sistem, alat dan app pilihan yang tinggal dipasang, dan paket lain. Semua perubahan paket disimulasikan dulu; app jadi stack Docker di dataset sendiri.', 'System updates, hand-picked tools and apps ready to install, and other packages. Every package change is simulated first; apps become Docker stacks in their own datasets.')}
       </SectionHead>
       <div className="grid gap-4">
         {job && job.state !== 'none' && tab !== 'apps' ? (
@@ -199,7 +199,12 @@ export function SecCatalog() {
 
         {cat ? (
           <>
-            <div role="tablist" aria-label={tr('Rak katalog', 'Catalog shelves')} className="flex gap-1 border-b">
+            <div role="tablist" aria-label={tr('Rak katalog', 'Catalog shelves')} className="-mx-1 flex gap-1 overflow-x-auto border-b px-1 [scrollbar-width:none]">
+              <TabBtn on={tab === 'updates'} onClick={() => setTab('updates')}>
+                {tr('Pembaruan', 'Updates')}
+                {aptUp ? <span className="ml-1.5 tabular-nums text-muted-foreground">{aptUp}</span> : null}
+                {sec ? <span className="ml-1.5 inline-block size-2 rounded-full bg-warn" aria-label={tr(`${sec} pembaruan keamanan`, `${sec} security updates`)} /> : null}
+              </TabBtn>
               <TabBtn on={tab === 'tools'} onClick={() => setTab('tools')}>
                 {tr('Alat sistem', 'System tools')}
               </TabBtn>
@@ -211,9 +216,16 @@ export function SecCatalog() {
                 <span className="ml-1.5 tabular-nums text-muted-foreground">{installed.length + appInst.length}</span>
                 {updates.length + appUpdates.length ? <span className="ml-1.5 inline-block size-2 rounded-full bg-warn" aria-label={tr(`${updates.length + appUpdates.length} pembaruan`, `${updates.length + appUpdates.length} updates`)} /> : null}
               </TabBtn>
+              <TabBtn on={tab === 'search'} onClick={() => setTab('search')}>
+                {tr('Cari paket', 'Find packages')}
+              </TabBtn>
             </div>
 
-            {tab === 'tools' ? (
+            {tab === 'updates' ? (
+              <AptUpdates a={apt} />
+            ) : tab === 'search' ? (
+              <AptSearch a={apt} />
+            ) : tab === 'tools' ? (
               <>
                 {cur ? (
                   <div ref={detailRef} className="scroll-mt-20">
@@ -252,10 +264,10 @@ export function SecCatalog() {
                   </Grid>
                 </div>
                 <Note>
-                  {tr('Paket lain dicari di', 'Other packages: search in')}{' '}
-                  <a href="#apt" className="underline">
-                    {tr('Paket (APT)', 'Packages (APT)')}
-                  </a>
+                  {tr('Paket lain:', 'Other packages:')}{' '}
+                  <button type="button" className="underline" onClick={() => setTab('search')}>
+                    {tr('cari paket', 'find packages')}
+                  </button>
                   .
                 </Note>
               </>
@@ -284,7 +296,7 @@ function TabBtn({ on, onClick, children }: { on: boolean; onClick: () => void; c
       aria-selected={on}
       onClick={onClick}
       className={cn(
-        '-mb-px inline-flex h-10 items-center border-b-2 px-3 text-sm',
+        'inline-flex h-10 shrink-0 items-center whitespace-nowrap border-b-2 px-3 text-sm',
         on ? 'border-primary font-medium text-foreground' : 'border-transparent text-muted-foreground hover:text-foreground',
       )}
     >
@@ -420,8 +432,8 @@ function Detail({
           {!tool.installed && !tool.candidate ? (
             <Note>
               {tr('Tidak ada di daftar paket host ini. Perbarui daftar di', "Not in this host's package list. Refresh the list in")}{' '}
-              <a href="#apt" className="underline">
-                {tr('Paket (APT)', 'Packages (APT)')}
+              <a href="#katalog/pembaruan" className="underline">
+                {tr('Pembaruan', 'Updates')}
               </a>
               .
             </Note>
@@ -450,7 +462,7 @@ function VersionLine({ tool }: { tool: Tool }) {
 }
 
 /* Tab Terpasang: alat dari katalog yang sudah ada di host, dengan versinya.
-   Paket di luar katalog tetap di menu Paket (APT). */
+   Paket di luar katalog: tab Cari paket. */
 function Installed({
   tools,
   updates,

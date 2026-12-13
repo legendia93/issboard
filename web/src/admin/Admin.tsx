@@ -1,4 +1,4 @@
-import { LayoutGrid, ArrowLeftRight, BrickWall, Box, FolderTree, Languages, ListChecks, ShieldCheck, UserCog, CalendarClock, Clock, FileCode, KeyRound, Network, Package, Ship, Camera, Container, Database, DatabaseBackup, Eraser, HardDrive, History, Layers, Layers3, LayoutDashboard, MemoryStick, Power, Settings, Wrench } from 'lucide-react'
+import { LayoutGrid, ArrowLeftRight, BrickWall, Box, FolderTree, Languages, ListChecks, ShieldCheck, UserCog, CalendarClock, Clock, FileCode, KeyRound, Network, Ship, Camera, Container, Database, DatabaseBackup, Eraser, HardDrive, History, Layers, Layers3, LayoutDashboard, MemoryStick, Power, Settings, Wrench } from 'lucide-react'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { AppHeader } from '@/components/AppHeader'
 import { PageSkeleton } from '@/components/Skeleton'
@@ -11,7 +11,6 @@ import { relTime } from '@/lib/format'
 import { countBySection } from '@/lib/sections'
 import type { Manage, Session, Status } from '@/lib/types'
 import { AdminCtx, type HistoryItem, makeAct, useConfirm, useSudo, useToasts } from './ctx'
-import { SecApt } from './sec-apt'
 import { SecCatalog } from './sec-catalog'
 import { CheckpointBanner, SecFirewall, SecIdentity, SecNetwork, SecSSH, SecUsers } from './sec-net'
 import { SecLocale, SecSwap } from './sec-base'
@@ -60,8 +59,7 @@ const SECTIONS = [
   { id: 'folder', title: tr('Disk & folder', 'Disks & folders'), icon: FolderTree, group: 'ZFS & disk', Sec: SecFolder },
   // Fase 10: menyiapkan sistem dari nol (jaringan menyusul di kelompok ini).
   // Fase 12A: alat sistem pilihan; memasang lewat job APT yang sama.
-  { id: 'katalog', title: tr('Katalog', 'Catalog'), icon: LayoutGrid, group: tr('Sistem', 'System'), Sec: SecCatalog },
-  { id: 'apt', title: tr('Paket (APT)', 'Packages (APT)'), icon: Package, group: tr('Sistem', 'System'), Sec: SecApt },
+  { id: 'katalog', title: tr('Katalog & paket', 'Catalog & packages'), icon: LayoutGrid, group: tr('Sistem', 'System'), Sec: SecCatalog },
   { id: 'nama', title: tr('Nama & waktu', 'Name & time'), icon: Clock, group: tr('Sistem', 'System'), Sec: SecIdentity },
   { id: 'jaringan', title: tr('Jaringan', 'Network'), icon: Network, group: tr('Sistem', 'System'), Sec: SecNetwork },
   { id: 'ssh', title: 'SSH', icon: KeyRound, group: tr('Sistem', 'System'), Sec: SecSSH },
@@ -99,7 +97,9 @@ function hiddenSections(c?: Status['components']): Set<string> {
 function useHash(): SecId {
   const read = () => {
     // #dataset/kolam/prod → bagian "dataset"; sisanya milik bagian itu.
-    const h = location.hash.slice(1).split('/')[0]
+    let h = location.hash.slice(1).split('/')[0]
+    // Menu Paket (APT) lama sekarang tab di Katalog.
+    if (h === 'apt') h = 'katalog'
     return (SECTIONS.find((x) => x.id === h)?.id || 'dashboard') as SecId
   }
   const [cur, setCur] = useState(read)

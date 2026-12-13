@@ -239,13 +239,15 @@ otomatis (timer systemd, cron, smartd), serta **pengaturan**: token & chat id
 Telegram, ntfy, tombol kirim tes, level notifikasi, jeda pengingat,
 `snapshot_exempt`, dan saringan pool. Menu **Docker → Image** mendaftar semua
 image beserta ukurannya, container yang memakainya, dan yang menganggur —
-hanya baca; menghapus tetap lewat **Pembersih**. Menu **Sistem → Katalog** berisi alat sistem pilihan
-(restic, sanoid, smartmontools, Samba, …) sebagai kartu: rak "Disarankan" dari
-keadaan host, filter kategori, rincian dengan tombol Pasang, dan tab
-**Terpasang** beserta versinya dan tombol Perbarui. Semuanya lewat job APT yang
-sama dengan menu **Paket (APT)** — simulasi dulu, rencana, baru jalankan. Di
-menu Paket, daftar "bisa di-upgrade" bisa dicentang (upgrade pilihan), dan job
-APT menampilkan bilah progres (mengunduh/memasang, paket yang sedang
+hanya baca; menghapus tetap lewat **Pembersih**. Menu **Sistem → Katalog & paket** (dulu dua menu,
+Katalog dan Paket (APT); `#apt` lama tetap mengarah ke sini) punya lima tab:
+**Pembaruan** (daftar "bisa di-upgrade" yang bisa dicentang, Full-upgrade,
+pembaruan otomatis, komponen repo Debian — tab ini terbuka sendiri bila ada
+pembaruan keamanan), **Alat sistem** (restic, sanoid, smartmontools, Samba, …
+sebagai kartu: rak "Disarankan" dari keadaan host, filter kategori, rincian
+dengan tombol Pasang), **App**, **Terpasang** (versi dan tombol Perbarui), dan
+**Cari paket** (paket lain dari repo). Semua perubahan paket lewat satu job
+APT — simulasi dulu, rencana, baru jalankan — dan job itu menampilkan bilah progres (mengunduh/memasang, paket yang sedang
 dikerjakan). Tab **App** memasang 17 app homelab populer (Immich, Jellyfin, Nextcloud,
 Paperless-ngx, Pi-hole, AdGuard Home, Nginx Proxy Manager, Vaultwarden, Home
 Assistant, …) sebagai stack Docker biasa — halaman menyebut container yang

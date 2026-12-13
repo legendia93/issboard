@@ -215,8 +215,8 @@ export function SecIdentity() {
               {!st.can_ntp ? (
                 <Note>
                   {tr('Butuh paket systemd-timesyncd —', 'Needs the systemd-timesyncd package —')}{' '}
-                  <a href="#apt" className="underline">
-                    {tr('pasang lewat Paket', 'install via Packages')}
+                  <a href="#katalog/cari" className="underline">
+                    {tr('pasang lewat Katalog → Cari paket', 'install via Catalog → Find packages')}
                   </a>
                   .
                 </Note>
@@ -512,8 +512,8 @@ export function SecFirewall() {
         {fw && !fw.installed ? (
           <Alert tone="warn">
             {tr('nftables belum terpasang —', 'nftables is not installed —')}{' '}
-            <a href="#apt" className="underline">
-              {tr('pasang lewat Paket', 'install via Packages')}
+            <a href="#katalog/cari" className="underline">
+              {tr('pasang lewat Katalog → Cari paket', 'install via Catalog → Find packages')}
             </a>
             .
           </Alert>

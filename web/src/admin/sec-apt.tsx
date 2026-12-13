@@ -8,8 +8,8 @@ import { Check, Input } from '@/components/ui/form'
 import { getJSON, usePoll } from '@/lib/api'
 import { relTime } from '@/lib/format'
 import { useAdmin } from './ctx'
-import { JobLog, useJob } from './steps'
-import { ActBtn, BtnRow, InlineFold, Note, SectionHead } from './ui'
+import { useJob } from './steps'
+import { ActBtn, BtnRow, InlineFold, Note } from './ui'
 import { tr } from '@/lib/i18n'
 
 export interface Pkg {
@@ -54,21 +54,20 @@ export type PlanReq = { op: string; pkgs: string[]; where: string }
 
 export const OP_LABEL: Record<string, string> = { upgrade: 'Upgrade', 'full-upgrade': 'Full-upgrade', 'upgrade-some': tr('Upgrade pilihan', 'Selected upgrade'), install: tr('Pasang', 'Install'), remove: tr('Hapus', 'Remove') }
 
-/* Paket (APT) — fase 10A. Semua yang mengubah paket disimulasikan dulu dan
+/* Paket (APT) — fase 10A; sejak 13 Desember 2026 bagian dari Katalog (tab
+   Pembaruan dan Cari paket). Semua yang mengubah paket disimulasikan dulu dan
    rencananya ditampilkan; tombol Jalankan baru muncul setelah itu. Satu job
-   apt pada satu waktu; lognya tampil di atas selama/sesudah berjalan. */
-export function SecApt() {
+   apt pada satu waktu — useApt memegang keadaan, rencana, dan job itu untuk
+   seluruh Katalog (alat sistem memakai jalur yang sama). */
+export type AptCtl = ReturnType<typeof useApt>
+
+export function useApt(onDone?: () => void) {
   const { act } = useAdmin()
   const [st, setSt] = useState<AptState | null>(null)
   const [err, setErr] = useState('')
   const [preq, setPreq] = useState<PlanReq | null>(null)
   const [plan, setPlan] = useState<Plan | null>(null)
   const [planErr, setPlanErr] = useState('')
-  // Upgrade pilihan: bawaan semua tercentang. Daftar baru (sesudah update
-  // atau upgrade) = centang ulang semua.
-  const [sel, setSel] = useState<Set<string>>(new Set())
-  const upKey = st?.upgradable.map((p) => p.name).join(' ') ?? ''
-  useEffect(() => setSel(new Set(upKey ? upKey.split(' ') : [])), [upKey])
 
   const load = async () => {
     try {
@@ -79,7 +78,10 @@ export function SecApt() {
     }
   }
   usePoll(load, 60000)
-  const { job, reload: reloadJob } = useJob('apt', load)
+  const { job, reload: reloadJob } = useJob('apt', () => {
+    void load()
+    onDone?.()
+  })
   const running = job?.state === 'running'
 
   const ask = async (r: PlanReq) => {
@@ -103,33 +105,28 @@ export function SecApt() {
     if (ok) close()
     await reloadJob()
   }
+  const planView = (where: string) => (preq?.where === where ? <PlanPanel req={preq} plan={plan} err={planErr} onRun={run} onClose={close} /> : null)
+  return { st, err, load, job, reloadJob, running, ask, close, planView }
+}
+
+/* Tab Pembaruan: daftar upgrade (dicentang), pembaruan otomatis, komponen repo. */
+export function AptUpdates({ a }: { a: AptCtl }) {
+  const { act } = useAdmin()
+  const { st, err, running, ask, planView, reloadJob } = a
+  // Upgrade pilihan: bawaan semua tercentang. Daftar baru (sesudah update
+  // atau upgrade) = centang ulang semua.
+  const [sel, setSel] = useState<Set<string>>(new Set())
+  const upKey = st?.upgradable.map((p) => p.name).join(' ') ?? ''
+  useEffect(() => setSel(new Set(upKey ? upKey.split(' ') : [])), [upKey])
   const update = async () => {
     await act('apt.update', 'api/v1/apt/update', null)
     await reloadJob()
   }
-
-  const planView = (where: PlanReq['where']) =>
-    preq?.where === where ? <PlanPanel req={preq} plan={plan} err={planErr} onRun={run} onClose={close} /> : null
-
   return (
     <>
-      <SectionHead title={tr('Paket (APT)', 'Packages (APT)')}>{tr('Perbarui, pasang, dan hapus paket. Tiap perubahan disimulasikan dulu, lalu dijalankan setelah Anda melihat rencananya.', 'Update, install and remove packages. Every change is simulated first, and runs only after you have seen the plan.')}</SectionHead>
-      <div className="grid gap-4">
-        {job && job.state !== 'none' ? (
-          <Card className="p-4 md:p-5">
-            <JobLog job={job} title={tr('Pekerjaan APT', 'APT job')} />
-          </Card>
-        ) : null}
-        {st?.busy && !running ? <Alert tone="warn">{st.busy} — {tr('tombol APT menunggu sampai selesai.', 'APT buttons wait until it finishes.')}</Alert> : null}
-        {err ? <Alert tone="warn">{tr('Keadaan APT gagal dimuat', 'Failed to load APT state')}: {err}</Alert> : !st ? <Note>{tr('Memuat…', 'Loading…')}</Note> : null}
-        {st?.errors?.map((e) => (
-          <Alert key={e} tone="warn">
-            {e}
-          </Alert>
-        ))}
-
-        {st ? (
-          <>
+      <AptAlerts a={a} />
+      {err || !st ? null : (
+        <>
             <Card className="grid gap-4 p-4 md:p-5">
               <div className="flex flex-wrap items-start justify-between gap-3">
                 <div className="grid gap-0.5">
@@ -193,16 +190,38 @@ export function SecApt() {
               {planView('upgrade')}
             </Card>
 
-            <PkgSearch onPlan={(op, name) => ask({ op, pkgs: [name], where: 'pkg' })} disabled={running}>
-              {planView('pkg')}
-            </PkgSearch>
-
             <AutoUpdate st={st} running={running} onStart={reloadJob} />
 
             {st.components?.length ? <Components st={st} running={running} onStart={reloadJob} /> : null}
-          </>
-        ) : null}
-      </div>
+        </>
+      )}
+    </>
+  )
+}
+
+/* Tab Cari paket: paket di luar rak Alat sistem. */
+export function AptSearch({ a }: { a: AptCtl }) {
+  return (
+    <>
+      <AptAlerts a={a} />
+      <PkgSearch onPlan={(op, name) => a.ask({ op, pkgs: [name], where: 'pkg' })} disabled={a.running}>
+        {a.planView('pkg')}
+      </PkgSearch>
+    </>
+  )
+}
+
+function AptAlerts({ a }: { a: AptCtl }) {
+  const { st, err, running } = a
+  return (
+    <>
+      {st?.busy && !running ? <Alert tone="warn">{st.busy} — {tr('tombol APT menunggu sampai selesai.', 'APT buttons wait until it finishes.')}</Alert> : null}
+      {err ? <Alert tone="warn">{tr('Keadaan APT gagal dimuat', 'Failed to load APT state')}: {err}</Alert> : !st ? <Note>{tr('Memuat…', 'Loading…')}</Note> : null}
+      {st?.errors?.map((e) => (
+        <Alert key={e} tone="warn">
+          {e}
+        </Alert>
+      ))}
     </>
   )
 }

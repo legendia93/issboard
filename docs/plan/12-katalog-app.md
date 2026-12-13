@@ -281,3 +281,13 @@ ikut pola `tank-main/prod/<app>` + `tank-main/prod/db/<app>`.
   `default-src 'none'; sandbox`, nosniff). Test menolak skrip, `on*`,
   `<foreignObject>`, `<image>`, dan tautan luar di SVG. Tanpa logo → inisial
   pastel.
+
+### Katalog dan Paket (APT) jadi satu menu (13 Desember 2026)
+
+Keputusan pemilik: dua menu digabung jadi **Katalog & paket** dengan tab
+Pembaruan · Alat sistem · App · Terpasang · Cari paket. `useApt` (sec-apt.tsx)
+memegang keadaan APT, rencana, dan job "apt" untuk seluruh halaman, jadi alat
+sistem, pembaruan, dan cari paket berbagi satu log dan satu bilah progres.
+Tab tercermin di hash (`#katalog/pembaruan`, `#katalog/cari`, …); `#apt`
+lama dialihkan ke tab Pembaruan. Tanpa tab di hash, Pembaruan terbuka
+sendiri bila ada pembaruan keamanan, selain itu Alat sistem.
