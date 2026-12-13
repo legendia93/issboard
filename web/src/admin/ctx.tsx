@@ -101,7 +101,7 @@ function ConfirmDialog({ opts, onClose }: { opts: ConfirmOpts | null; onClose: (
           <h2 id="confirm-title" className="text-lg font-semibold">
             {opts.title}
           </h2>
-          <p className="text-sm text-muted-foreground">{opts.text}</p>
+          <p className="whitespace-pre-line break-words text-sm text-muted-foreground">{opts.text}</p>
           {opts.typeName ? (
             <div className="grid gap-2">
               <Label htmlFor="confirm-input">
@@ -312,7 +312,7 @@ export function useToasts() {
           )}
           <div className="min-w-0 flex-1">
             <p className="font-medium">{t.ok ? tr('Berhasil', 'Done') : tr('Gagal', 'Failed')}: <span className="font-mono text-sm">{t.key}</span></p>
-            <p className="break-words text-sm text-muted-foreground">{t.text}</p>
+            <p className="whitespace-pre-line break-words text-sm text-muted-foreground">{t.text}</p>
           </div>
           <Button variant="ghost" size="icon" className="-m-2" aria-label={tr('Tutup pesan', 'Close message')} onClick={() => remove(t.id)}>
             <X />

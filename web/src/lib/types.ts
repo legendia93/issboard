@@ -310,11 +310,20 @@ export interface DatasetDetail {
   folders?: DatasetFolder[] | null
 }
 
+/* Jenis folder biasa (ops.Folder*): shared = app menumpang di dataset yang
+   bukan miliknya (perlu dijadikan dataset); app = data app di dataset-nya
+   sendiri; inner = isi folder data container; old = sisa konversi. */
+export type FolderKind = 'shared' | 'app' | 'inner' | 'old' | 'unused'
+
 export interface DatasetFolder {
   name: string
   modified: string
   compose?: boolean
   used_by?: string[]
+  kind?: FolderKind
+  projects?: string[]
+  /** sisa konversi: dataset penggantinya ada */
+  converted?: boolean
 }
 
 export interface Settings {

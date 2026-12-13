@@ -246,8 +246,14 @@ func (s *Server) handleDataset(w http.ResponseWriter, r *http.Request) {
 		mps, _ := ops.MountpointsAll(r.Context())
 		if fs, err := ops.ListFolders(mp, mps); err == nil {
 			cs, _ := collector.CollectContainers(r.Context(), s.conf().DockerSocket)
+			dsSet := map[string]bool{}
+			if names, err := ops.DatasetNames(r.Context()); err == nil {
+				for _, n := range names {
+					dsSet[n] = true
+				}
+			}
 			for i := range fs {
-				fs[i].UsedBy = folderUsers(cs, filepath.Join(mp, fs[i].Name))
+				classifyFolder(&fs[i], name, filepath.Clean(mp), cs, dsSet)
 			}
 			resp.Folders = fs
 		}

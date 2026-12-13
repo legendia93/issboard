@@ -59,13 +59,25 @@ func DemoSnapshots(dataset string) []Snapshot {
 // DemoFolders: di pool-cepat/app mode demo ada satu app lama yang tertinggal
 // sebagai folder dan satu yang masih dipakai.
 func DemoFolders(dataset string) []Folder {
-	if dataset != "pool-cepat/app" {
-		return []Folder{}
+	switch dataset {
+	case "pool-cepat/app":
+		return []Folder{
+			{Name: "app-lama", Modified: time.Date(2026, 10, 8, 7, 58, 0, 0, time.Local), Compose: true, Kind: FolderShared},
+			{Name: "app-baru", Modified: time.Now().Add(-3 * time.Hour), Compose: true, UsedBy: []string{"app-baru", "app-baru-db"}, Projects: []string{"app-baru"}, Kind: FolderShared},
+			{Name: "unggahan.issboard-lama-20261213-231939", Modified: time.Now().Add(-20 * time.Hour), Kind: FolderOld, Converted: true},
+		}
+	case "pool-cepat/app/unggahan":
+		return []Folder{
+			{Name: "foto", Modified: time.Now().Add(-1 * time.Hour), UsedBy: []string{"galeri"}, Projects: []string{"galeri"}, Kind: FolderApp},
+			{Name: "cache", Modified: time.Now().Add(-2 * time.Hour), Kind: FolderUnused},
+		}
+	case "pool-cepat/basis-data":
+		return []Folder{
+			{Name: "18", Modified: time.Now().Add(-5 * time.Minute), Kind: FolderInner},
+			{Name: "galeri.issboard-lama-20261213-163755", Modified: time.Now().Add(-26 * time.Hour), Kind: FolderOld, Converted: true},
+		}
 	}
-	return []Folder{
-		{Name: "app-lama", Modified: time.Date(2026, 10, 8, 7, 58, 0, 0, time.Local), Compose: true},
-		{Name: "app-baru", Modified: time.Now().Add(-3 * time.Hour), Compose: true, UsedBy: []string{"app-baru", "app-baru-db"}},
-	}
+	return []Folder{}
 }
 
 func DemoProps() []Prop {

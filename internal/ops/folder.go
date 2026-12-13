@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"regexp"
 	"sort"
 	"strconv"
 	"strings"
@@ -24,6 +25,42 @@ type Folder struct {
 	// UsedBy: container yang me-mount folder ini atau proyek compose-nya
 	// berada di sini. Diisi server issboard, bukan helper.
 	UsedBy []string `json:"used_by,omitempty"`
+	// Kind (diisi server): seberapa penting folder ini dijadikan dataset —
+	// lihat FolderShared dkk.
+	Kind string `json:"kind,omitempty"`
+	// Projects: proyek compose (atau container tanpa proyek) yang memakainya.
+	Projects []string `json:"projects,omitempty"`
+	// Converted: untuk sisa konversi — dataset penggantinya memang ada.
+	Converted bool `json:"converted,omitempty"`
+}
+
+// Jenis folder biasa, dari yang perlu ditindak sampai yang wajar.
+const (
+	// FolderShared: app (atau datanya) menumpang di dataset yang bukan
+	// miliknya — akar stack, <akar>/db, pool, atau dataset app lain.
+	// Rollback dataset itu ikut memutar balik app lain.
+	FolderShared = "shared"
+	// FolderApp: data app di dalam dataset app-nya sendiri — ikut snapshot
+	// app-nya; dataset sendiri hanya bila perlu rollback/recordsize terpisah.
+	FolderApp = "app"
+	// FolderInner: di dalam folder data container (dataset ini sendiri
+	// di-mount ke container, mis. isi Postgres) — bukan urusan pemilik.
+	FolderInner = "inner"
+	// FolderOld: sisa "Jadikan dataset" (<nama>.issboard-lama-<waktu>).
+	FolderOld = "old"
+	// FolderUnused: tidak dipakai container mana pun.
+	FolderUnused = "unused"
+)
+
+var leftoverRe = regexp.MustCompile(`^(.+)\.issboard-lama-\d{8}-\d{6}$`)
+
+// LeftoverBase: "data.issboard-lama-20261213-231939" → ("data", true).
+func LeftoverBase(name string) (string, bool) {
+	m := leftoverRe.FindStringSubmatch(name)
+	if m == nil {
+		return "", false
+	}
+	return m[1], true
 }
 
 // ValidFolderName: satu komponen path, tanpa pemisah. Nama folder di host

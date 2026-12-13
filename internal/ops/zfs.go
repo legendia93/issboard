@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"os/exec"
+	"path/filepath"
 	"regexp"
 	"sort"
 	"strconv"
@@ -156,6 +157,22 @@ func DatasetNames(ctx context.Context) ([]string, error) {
 		return nil, err
 	}
 	return strings.Fields(out), nil
+}
+
+// DatasetMounts: nama filesystem → mountpoint (hanya yang berupa path).
+func DatasetMounts(ctx context.Context) (map[string]string, error) {
+	out, err := runOut(ctx, "zfs", "list", "-H", "-o", "name,mountpoint", "-t", "filesystem")
+	if err != nil {
+		return nil, err
+	}
+	m := map[string]string{}
+	for _, l := range strings.Split(out, "\n") {
+		f := strings.Split(l, "\t")
+		if len(f) == 2 && strings.HasPrefix(f[1], "/") {
+			m[f[0]] = filepath.Clean(f[1])
+		}
+	}
+	return m, nil
 }
 
 // Mountpoint dataset ("none"/"legacy"/"-" bila tidak di-mount ke path).

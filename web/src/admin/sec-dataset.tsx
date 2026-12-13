@@ -1,5 +1,6 @@
 import { ArrowLeft, ChevronRight } from 'lucide-react'
 import { useCallback, useEffect, useMemo, useState } from 'react'
+import { Alert } from '@/components/ui/alert'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Card } from '@/components/ui/card'
@@ -221,6 +222,7 @@ export function SecDatasets() {
               <StatusDot level="warn" /> {tr('bermasalah', 'has problems')}
             </span>
           </p>
+          <FolderSummary run={run} onChanged={() => load(cur)} />
         </div>
 
         {/* ---------- rincian (HP: hanya saat dataset dipilih) ---------- */}
@@ -485,19 +487,26 @@ function Folders({ det, cur, d, kids, run, reload }: { det: DatasetDetail | null
     }
   }
   const snaps = d?.snapshot_count || 0
+  const shared = folders.filter((f) => f.kind === 'shared').length
   return (
     <Card className="p-4 md:p-5">
       <h3 className="text-sm font-semibold">
         {tr('Folder biasa', 'Plain folders')} ({folders.length})
       </h3>
-      <p className="mt-1 text-sm text-muted-foreground">
-        {kids
-          ? tr(
-              'Folder di sini bukan dataset: tidak punya snapshot, kuota, atau properti sendiri — ikut induknya. Untuk app, buat dataset anak.',
-              'These are not datasets: no snapshots, quota or properties of their own — they follow the parent. For an app, create a child dataset.',
-            )
-          : tr('Isi dataset ini yang berupa folder, bukan dataset anak.', 'Contents of this dataset that are folders, not child datasets.')}
-      </p>
+      {shared ? (
+        <Alert tone="warn" className="mt-2">
+          {tr(
+            `${shared} folder milik app menumpang di dataset ini. Rollback ${cur} ikut memutar balik app itu — jadikan dataset sendiri.`,
+            `${shared} app folder${shared > 1 ? 's live' : ' lives'} in this dataset. Rolling back ${cur} also rolls back that app — make ${shared > 1 ? 'them datasets' : 'it a dataset'} of its own.`,
+          )}
+        </Alert>
+      ) : (
+        <p className="mt-1 text-sm text-muted-foreground">
+          {kids
+            ? tr('Folder di sini ikut snapshot dataset ini. Data app di dalam dataset app-nya sendiri tidak wajib dijadikan dataset.', "These folders follow this dataset's snapshots. App data inside the app's own dataset does not have to be a dataset.")
+            : tr('Isi dataset ini yang berupa folder, bukan dataset anak.', 'Contents of this dataset that are folders, not child datasets.')}
+        </p>
+      )}
       {jobOn ? (
         <div className="mt-3">
           <JobLog job={job!} title={tr('Jadikan dataset', 'Convert to dataset')} />
@@ -510,11 +519,12 @@ function Folders({ det, cur, d, kids, run, reload }: { det: DatasetDetail | null
           const sz = size[f.name]
           const used = f.used_by || []
           return (
-            <li key={f.name} className="grid gap-2 px-3 py-2.5 sm:grid-cols-[minmax(0,1fr)_auto] sm:items-center sm:gap-3 sm:px-4">
+            <li key={f.name} className="grid gap-2 px-3 py-2.5 sm:grid-cols-[minmax(0,1fr)_auto] sm:items-center sm:gap-3 sm:px-4 lg:grid-cols-1 2xl:grid-cols-[minmax(0,1fr)_auto]">
               <div className="min-w-0">
                 <p className="flex flex-wrap items-center gap-x-2 gap-y-1">
                   <span className="break-all font-mono text-sm font-medium">{f.name}</span>
                   {f.compose ? <Badge>compose</Badge> : null}
+                  <KindBadge f={f} />
                 </p>
                 <p className="text-xs text-muted-foreground">
                   {tr('diubah', 'modified')} {relTime(f.modified)}
@@ -527,8 +537,8 @@ function Folders({ det, cur, d, kids, run, reload }: { det: DatasetDetail | null
                   ) : null}
                 </p>
               </div>
-              <div className="flex flex-wrap gap-2 sm:justify-end">
-                {DS_NAME.test(f.name) && !f.name.includes('.issboard-lama-') && !running ? (
+              <div className="flex flex-wrap gap-2 sm:justify-end lg:justify-start 2xl:justify-end">
+                {DS_NAME.test(f.name) && f.kind !== 'old' && f.kind !== 'inner' && !f.name.includes('.issboard-lama-') && !running ? (
                   <ActBtn
                     root
                     label={tr('Jadikan dataset', 'Make dataset')}
@@ -604,6 +614,189 @@ function Folders({ det, cur, d, kids, run, reload }: { det: DatasetDetail | null
       ) : null}
     </Card>
   )
+}
+
+interface FolderEntry extends DatasetFolder {
+  dataset: string
+}
+
+/* Ringkasan folder biasa di semua dataset: yang menumpang (perlu dataset
+   sendiri) di atas, lalu sisa konversi yang bisa dihapus sekaligus. Folder
+   data app di dataset-nya sendiri dan isi folder data container hanya
+   dihitung — itu wajar. */
+function FolderSummary({ run, onChanged }: { run: Run; onChanged: () => void }) {
+  const [list, setList] = useState<FolderEntry[] | null>(null)
+  const [size, setSize] = useState<Record<string, number | string>>({})
+  const [off, setOff] = useState<Set<string>>(new Set())
+  const key = (f: FolderEntry) => f.dataset + '/' + f.name
+  const load = useCallback(async () => {
+    try {
+      const r = await getJSON<{ folders?: FolderEntry[] }>('api/v1/folders')
+      setList(r.folders || [])
+    } catch {
+      setList([])
+    }
+  }, [])
+  useEffect(() => {
+    void load()
+  }, [load])
+  const old = useMemo(() => (list || []).filter((f) => f.kind === 'old' && f.converted && !f.used_by?.length), [list])
+  // Ukuran sisa konversi diukur satu per satu (du lewat helper).
+  useEffect(() => {
+    let stop = false
+    void (async () => {
+      for (const f of old) {
+        if (stop) return
+        try {
+          const r = await getJSON<{ bytes?: number; error?: string }>(
+            `api/v1/dataset/folder-size?dataset=${encodeURIComponent(f.dataset)}&name=${encodeURIComponent(f.name)}`,
+          )
+          setSize((x) => ({ ...x, [key(f)]: r.error ? r.error : (r.bytes ?? 0) }))
+        } catch (e) {
+          setSize((x) => ({ ...x, [key(f)]: (e as Error).message }))
+        }
+      }
+    })()
+    return () => {
+      stop = true
+    }
+  }, [old])
+  if (!list) return null
+  const shared = list.filter((f) => f.kind === 'shared')
+  const app = list.filter((f) => f.kind === 'app')
+  if (!shared.length && !old.length && !app.length) return null
+  const pick = old.filter((f) => !off.has(key(f)))
+  const total = pick.reduce((n, f) => n + (typeof size[key(f)] === 'number' ? (size[key(f)] as number) : 0), 0)
+  const k = 'folder.destroy-old'
+  return (
+    <Card className="grid gap-3 p-4 md:p-5">
+      <h3 className="text-sm font-semibold">{tr('Folder biasa di semua dataset', 'Plain folders across datasets')}</h3>
+      {shared.length ? (
+        <Alert tone="warn" className="grid gap-1.5">
+          <p>
+            {tr(
+              `${shared.length} folder app menumpang di dataset yang bukan miliknya — rollback dataset itu ikut memutar balik app ini. Buka lalu Jadikan dataset:`,
+              `${shared.length} app folder${shared.length > 1 ? 's live' : ' lives'} in a dataset that is not the app's own — rolling that dataset back also rolls back the app. Open and Make dataset:`,
+            )}
+          </p>
+          <ul className="grid gap-0.5">
+            {shared.map((f) => (
+              <li key={key(f)} className="text-xs">
+                <a href={'#dataset/' + f.dataset} className="break-all font-mono underline">
+                  {key(f)}
+                </a>
+                {f.projects?.length ? <span className="text-muted-foreground"> — {f.projects.join(', ')}</span> : null}
+              </li>
+            ))}
+          </ul>
+        </Alert>
+      ) : (
+        <p className="text-sm text-muted-foreground">{tr('Tidak ada app yang menumpang di dataset bersama.', 'No app lives in a shared dataset.')}</p>
+      )}
+      {app.length ? (
+        <p className="text-sm text-muted-foreground">
+          {tr(
+            `${app.length} folder data app ada di dalam dataset app-nya sendiri dan ikut snapshot app itu — wajar. Jadikan dataset hanya bila perlu rollback atau recordsize terpisah.`,
+            `${app.length} app data folder${app.length > 1 ? 's are' : ' is'} inside the app's own dataset and follow its snapshots — that is fine. Make one a dataset only if it needs its own rollback or recordsize.`,
+          )}
+        </p>
+      ) : null}
+      {old.length ? (
+        <div className="grid gap-1.5 rounded-md border p-3">
+          <p className="text-sm font-medium">
+            {tr('Sisa konversi', 'Conversion leftovers')} ({old.length})
+          </p>
+          <p className="text-xs text-muted-foreground">
+            {tr(
+              'Folder lama dari "Jadikan dataset". Dataset penggantinya ada dan tidak ada container yang memakainya.',
+              'Old folders from "Make dataset". Their replacement datasets exist and no container uses them.',
+            )}
+          </p>
+          {old.map((f) => {
+            const sz = size[key(f)]
+            return (
+              <Check
+                key={key(f)}
+                checked={!off.has(key(f))}
+                onChange={(e) => {
+                  const n = new Set(off)
+                  if (e.target.checked) n.delete(key(f))
+                  else n.add(key(f))
+                  setOff(n)
+                }}
+                label={
+                  <span className="break-all">
+                    <span className="font-mono text-xs">{key(f)}</span>{' '}
+                    <span className="text-xs text-muted-foreground">
+                      {typeof sz === 'number' ? bytes(sz) : sz === undefined ? '…' : sz} · {relTime(f.modified)}
+                    </span>
+                  </span>
+                }
+              />
+            )
+          })}
+          <BtnRow>
+            {pick.length ? (
+              <ActBtn
+                root
+                danger
+                k={k}
+                label={tr(`Hapus ${pick.length} folder${total ? ` (${bytes(total)})` : ''}`, `Delete ${pick.length} folder${pick.length > 1 ? 's' : ''}${total ? ` (${bytes(total)})` : ''}`)}
+                onClick={async () => {
+                  const ok = await run(
+                    k,
+                    'api/v1/folders/destroy-old',
+                    { items: pick.map((f) => ({ dataset: f.dataset, name: f.name })) },
+                    {
+                      title: tr(`Hapus ${pick.length} sisa konversi?`, `Delete ${pick.length} conversion leftover${pick.length > 1 ? 's' : ''}?`),
+                      text:
+                        pick.map(key).join('\n') +
+                        '\n\n' +
+                        tr(
+                          'Salinannya masih ada di snapshot induknya (termasuk snapshot pra-konversi) — ruang disk baru lega setelah snapshot itu kedaluwarsa atau dihapus.',
+                          "Copies remain in the parents' snapshots (including the pre-conversion snapshot) — disk space is only freed once those expire or are deleted.",
+                        ),
+                      okLabel: tr('Hapus folder', 'Delete folders'),
+                      danger: true,
+                    },
+                  )
+                  if (ok) {
+                    setOff(new Set())
+                    await load()
+                    onChanged()
+                  }
+                }}
+              />
+            ) : (
+              <Button size="sm" variant="destructive-outline" disabled>
+                {tr('Pilih folder', 'Pick folders')}
+              </Button>
+            )}
+          </BtnRow>
+        </div>
+      ) : null}
+    </Card>
+  )
+}
+
+/* Label jenis folder — hanya "menumpang" yang berwarna. */
+function KindBadge({ f }: { f: DatasetFolder }) {
+  switch (f.kind) {
+    case 'shared':
+      return (
+        <Badge variant="warn" className="shrink-0">
+          {tr('menumpang', 'shared dataset')}
+        </Badge>
+      )
+    case 'app':
+      return <Badge>{tr('data app', 'app data')}</Badge>
+    case 'inner':
+      return <Badge>{tr('isi data container', 'container data')}</Badge>
+    case 'old':
+      return <Badge>{f.converted ? tr('sisa konversi', 'conversion leftover') : tr('sisa konversi — dataset pengganti tidak ada', 'leftover — no replacement dataset')}</Badge>
+    default:
+      return null
+  }
 }
 
 interface FormProps {
