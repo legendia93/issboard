@@ -96,6 +96,24 @@ func convertUsers(cs []collector.Container, p string) []collector.Container {
 	return out
 }
 
+var dbImages = []string{"postgres", "postgis", "timescale", "mysql", "mariadb", "redis", "valkey", "mongo", "pgvecto", "pgvector"}
+
+// isDBImage: image database yang umum, dari nama repo (tanpa registry/tag).
+func isDBImage(image string) bool {
+	name := image
+	if i := strings.LastIndex(name, "/"); i >= 0 {
+		name = name[i+1:]
+	}
+	name, _, _ = strings.Cut(name, ":")
+	name, _, _ = strings.Cut(name, "@")
+	for _, d := range dbImages {
+		if strings.Contains(name, d) {
+			return true
+		}
+	}
+	return false
+}
+
 // treeSum: jumlah entri dan total ukuran berkas biasa, tanpa mengikuti
 // symlink. Dipakai untuk membandingkan salinan dengan aslinya.
 func treeSum(root string) (n int, size int64, err error) {
@@ -162,6 +180,9 @@ func runConvertJob(args []string) error {
 			running = append(running, c)
 		}
 	}
+	// Database dinyalakan dulu (app yang menyala lebih dulu langsung gagal
+	// "database system is starting up"); dihentikan dengan urutan terbalik.
+	sort.SliceStable(running, func(i, j int) bool { return isDBImage(running[i].Image) && !isDBImage(running[j].Image) })
 
 	step("snapshot titik aman")
 	snap := SnapName(dataset, "pra-konversi", time.Now())
@@ -182,7 +203,8 @@ func runConvertJob(args []string) error {
 
 	if len(running) > 0 {
 		step("menghentikan container")
-		for _, c := range running {
+		for i := len(running) - 1; i >= 0; i-- {
+			c := running[i]
 			if _, err := collector.ContainerAction(ctx, convertSocket, c.ID, "stop"); err != nil {
 				startAll()
 				return fmt.Errorf("gagal menghentikan %s: %w", c.Name, err)

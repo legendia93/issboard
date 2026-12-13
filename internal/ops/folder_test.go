@@ -173,3 +173,15 @@ func TestConvertCheck(t *testing.T) {
 		}
 	}
 }
+
+func TestIsDBImage(t *testing.T) {
+	for img, want := range map[string]bool{
+		"postgres:16-alpine": true, "docker.io/library/postgres@sha256:ab": true,
+		"ghcr.io/immich-app/postgres:14-vectorchord": true, "redis:7": true, "mariadb:11": true,
+		"ghcr.io/x/panoto:v1": false, "nginx:alpine": false, "local/postgres-backup-ui:1": true,
+	} {
+		if isDBImage(img) != want {
+			t.Errorf("%s: %v", img, !want)
+		}
+	}
+}
