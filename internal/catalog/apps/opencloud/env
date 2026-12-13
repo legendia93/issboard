@@ -1,0 +1,12 @@
+# Dibuat Katalog issboard. IDM_ADMIN_PASSWORD dibangkitkan acak saat dipasang.
+APP_PORT={{APP_PORT}}
+TZ={{TZ}}
+IDM_ADMIN_PASSWORD={{SECRET}}
+
+# Bawaan: https dengan sertifikat buatan sendiri, dibuka lewat alamat ini.
+# Di belakang reverse proxy / Cloudflare Tunnel yang memegang HTTPS:
+#   OC_URL=https://cloud.rumah.example  PROXY_TLS=false  OC_INSECURE=false
+# lalu jalankan ulang stack.
+OC_URL=https://{{HOST}}:{{APP_PORT}}
+PROXY_TLS=true
+OC_INSECURE=true

@@ -364,11 +364,24 @@ var stackSubRe = regexp.MustCompile(`^[a-z][a-z0-9_-]{0,31}$`)
 type StackSub struct {
 	Name       string
 	RecordSize string // kosong = warisan
+	// Owner: uid (= gid) pemilik folder yang baru dibuat, untuk image yang
+	// berjalan bukan sebagai root (OpenCloud: 1000). 0 = root, dibiarkan.
+	Owner int
 }
 
-// ParseStackSub: "postgres:16K" → {postgres 16K}. Nama huruf kecil;
-// recordsize dari daftar yang sama dengan properti dataset.
+// ParseStackSub: "postgres:16K" → {postgres 16K}, "data@1000" → {data,
+// pemilik 1000}. Nama huruf kecil; recordsize dari daftar yang sama dengan
+// properti dataset; pemilik 1–65534.
 func ParseStackSub(v string) (StackSub, error) {
+	v, own, hasOwn := strings.Cut(v, "@")
+	owner := 0
+	if hasOwn {
+		n, err := strconv.Atoi(own)
+		if err != nil || n < 1 || n > 65534 || strconv.Itoa(n) != own {
+			return StackSub{}, fmt.Errorf("pemilik folder data %q tidak sah", own)
+		}
+		owner = n
+	}
 	n, rs, _ := strings.Cut(v, ":")
 	if !stackSubRe.MatchString(n) {
 		return StackSub{}, fmt.Errorf("nama folder data %q tidak sah", n)
@@ -376,7 +389,7 @@ func ParseStackSub(v string) (StackSub, error) {
 	if rs != "" && !contains([]string{"4K", "8K", "16K", "32K", "64K", "128K", "256K", "512K", "1M"}, rs) {
 		return StackSub{}, fmt.Errorf("recordsize %q tidak dikenal", rs)
 	}
-	return StackSub{Name: n, RecordSize: rs}, nil
+	return StackSub{Name: n, RecordSize: rs, Owner: owner}, nil
 }
 
 func parseStackSubs(list []string) ([]StackSub, error) {
@@ -794,6 +807,19 @@ func ensureDBDataset(ds, want, rs string, exists, isNew bool) error {
 	return nil
 }
 
+// chownSub: folder data yang BARU dibuat diserahkan ke uid image-nya —
+// yang sudah ada tidak pernah disentuh.
+func chownSub(path string, owner int) error {
+	if owner == 0 {
+		return nil
+	}
+	if err := os.Chown(path, owner, owner); err != nil {
+		return fmt.Errorf("chown %s: %w", path, err)
+	}
+	fmt.Printf("%s milik uid %d\n", path, owner)
+	return nil
+}
+
 // StackInstall: `issboard-helper stack-install <nama> <pool|->`. Membuat
 // folder/dataset bila perlu, lalu memindahkan berkas dari staging. Nama dan
 // pool dicek ulang; jalur dirakit di sini, bukan diterima.
@@ -881,8 +907,14 @@ func StackInstall(name, pool, subsArg string) error {
 	for _, sb := range subs {
 		path := filepath.Join(dir, sb.Name)
 		if dsBase == "" {
+			_, serr := os.Stat(path)
 			if err := os.MkdirAll(path, 0o755); err != nil {
 				return err
+			}
+			if os.IsNotExist(serr) {
+				if err := chownSub(path, sb.Owner); err != nil {
+					return err
+				}
 			}
 			continue
 		}
@@ -913,6 +945,9 @@ func StackInstall(name, pool, subsArg string) error {
 			return fmt.Errorf("zfs create %s: %v: %s", ds, err, strings.TrimSpace(string(out)))
 		}
 		fmt.Printf("dataset %s dibuat\n", ds)
+		if err := chownSub(path, sb.Owner); err != nil {
+			return err
+		}
 	}
 
 	file := findCompose(dir)

@@ -9,3 +9,5 @@ masing-masing; di sini dipakai hanya untuk mengenali app-nya.
   `<image>`, dan tautan luar.
 - `homepage/logo.png`: hanya ada PNG di sumber, diperkecil ke 128 px.
 - App tanpa logo memakai inisial berwarna pastel.
+- `opencloud/logo.svg` = `open-cloud.svg`, `cloudflared/logo.svg` =
+  `cloudflared.svg` di sumber (nama berbeda dengan id app).

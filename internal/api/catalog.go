@@ -260,6 +260,9 @@ func (s *Server) actAppInstall(r *http.Request, actor string) (string, error) {
 		// Host: location.hostname peramban — untuk app yang perlu tahu
 		// alamatnya (domain tepercaya Nextcloud, Homepage, Mealie).
 		Host string `json:"host"`
+		// Inputs: isian app (token tunnel dsb.) — langsung ke .env lewat
+		// helper; tidak dicatat dan tidak dikembalikan.
+		Inputs map[string]string `json:"inputs"`
 	}
 	if err := decode(r, &b); err != nil {
 		return "", err
@@ -267,6 +270,20 @@ func (s *Server) actAppInstall(r *http.Request, actor string) (string, error) {
 	a, ok := catalog.FindApp(b.App)
 	if !ok {
 		return "", bad("app tidak dikenal: %q", b.App)
+	}
+	for k := range b.Inputs {
+		known := false
+		for _, x := range a.Inputs {
+			known = known || x.Env == k
+		}
+		if !known {
+			return "", bad("isian %q tidak dikenal untuk %s", k, a.Name)
+		}
+	}
+	for _, x := range a.Inputs {
+		if err := x.Check(b.Inputs[x.Env]); err != nil {
+			return "", bad("%v", err)
+		}
 	}
 	if err := ops.ValidStackName(b.Name); err != nil {
 		return "", bad("%v", err)
@@ -370,7 +387,7 @@ func (s *Server) actAppInstall(r *http.Request, actor string) (string, error) {
 	if err != nil {
 		return "", err
 	}
-	env, err := a.Env(catalog.EnvInput{Ports: b.Ports, Host: b.Host, TZ: catalog.HostTZ(), DBDir: dbDir})
+	env, err := a.Env(catalog.EnvInput{Ports: b.Ports, Host: b.Host, TZ: catalog.HostTZ(), DBDir: dbDir, Values: b.Inputs})
 	if err != nil {
 		return "", err
 	}
@@ -556,6 +573,15 @@ func (s *Server) manualPlanFor(r *http.Request, stack, appID string) (manualPlan
 		}
 		if fm >= 0 && to >= 0 && to < fm {
 			mp.Blocked = fmt.Sprintf("versi katalog %s lebih lama dari yang terpasang (%s) — turun versi tidak didukung.", p.To, f)
+		}
+	}
+	// Tag mengambang (lts, latest): versi yang jalan tidak terbaca dari
+	// compose, jadi turun versi tidak bisa dicegah otomatis.
+	for _, f := range p.From {
+		if catalog.MajorOf(f) < 0 {
+			mp.Checks = append(mp.Checks, checkResult{Msg: catalog.Text{
+				ID: fmt.Sprintf("Tag %q mengambang — versi yang sedang jalan tidak terbaca dari compose. Pastikan %s tidak lebih lama (lihat versinya di antarmuka app); sesudah ini tag-nya dipin.", f, p.To),
+				EN: fmt.Sprintf("Tag %q floats — the running version cannot be read from the compose file. Make sure %s is not older (check the version in the app's interface); afterwards the tag is pinned.", f, p.To)}})
 		}
 	}
 	for _, c := range a.Checks {

@@ -34,6 +34,20 @@ type Port struct {
 	Label Text   `json:"label"`
 	// Web: port antarmuka web — tautan "Buka" sesudah dipasang.
 	Web bool `json:"web,omitempty"`
+	// HTTPS: antarmukanya https (sertifikat buatan sendiri), bukan http.
+	HTTPS bool `json:"https,omitempty"`
+}
+
+// Input: isian formulir pasang yang masuk ke .env sebagai {{ENV}} — mis.
+// token tunnel Cloudflare. Secret: tidak pernah dikembalikan ke peramban
+// dan tidak dicatat; nilainya hanya lewat sekali ke helper.
+type Input struct {
+	Env    string `json:"env"`
+	Label  Text   `json:"label"`
+	Hint   Text   `json:"hint"`
+	Secret bool   `json:"secret,omitempty"`
+	// Pattern: bentuk nilai yang diterima (regexp penuh).
+	Pattern string `json:"-"`
 }
 
 // App: satu kartu rak App. Version = tag image yang dipin di templat.
@@ -79,6 +93,12 @@ type App struct {
 	MajorStep bool `json:"major_step,omitempty"`
 	// Upgrade: panduan resmi untuk lompat versi mayor.
 	Upgrade string `json:"upgrade,omitempty"`
+	// DockerSock: templat memasang socket Docker (Portainer) — siapa pun
+	// yang masuk ke app itu setara root di host. Harus dinyatakan di sini;
+	// tes menolak docker.sock di templat lain.
+	DockerSock bool `json:"docker_sock,omitempty"`
+	// Inputs: isian wajib di formulir pasang (lihat Input).
+	Inputs []Input `json:"inputs,omitempty"`
 }
 
 var AppCategories = []Category{
@@ -181,6 +201,20 @@ var Apps = []App{
 		More: Text{"Berkas yang ditaruh di dataset consume dipindai otomatis. OCR bahasa Indonesia + Inggris sudah disetel.",
 			"Files dropped into the consume dataset are processed automatically. Indonesian + English OCR is preconfigured."},
 		Login: adminFromEnv("PAPERLESS_ADMIN_PASSWORD")},
+	{ID: "opencloud", Name: "OpenCloud", Cat: "files", Version: "9.1.2", Size: "± 300 MB",
+		Ports: []Port{{Env: "APP_PORT", Port: 9200, Proto: "tcp", Label: Text{"web", "web"}, Web: true, HTTPS: true}},
+		// Image berjalan sebagai uid 1000: folder datanya dibuat milik uid itu.
+		Subs:    []string{"config@1000", "data:1M@1000"},
+		Release: "https://github.com/opencloud-eu/opencloud/releases/tag/v9.1.2",
+		Source:  "https://github.com/opencloud-eu/opencloud-compose/tree/stable-9.1",
+		Desc:    Text{"Awan berkas pribadi yang ringan, penerus ownCloud Infinite Scale.", "Lightweight personal file cloud, the successor of ownCloud Infinite Scale."},
+		More: Text{"Satu container tanpa database terpisah: berkas dan metadata di dataset data, konfigurasi di dataset config. Aplikasi desktop dan HP tersedia.",
+			"One container with no separate database: files and metadata in the data dataset, configuration in the config dataset. Desktop and phone apps are available."},
+		Notes: []Text{
+			{"Login terikat ke alamat OC_URL di .env (bawaan https://<alamat-ini>:<port>, sertifikat buatan sendiri — peramban akan memperingatkan). Buka OpenCloud persis lewat alamat itu.", "Sign-in is tied to OC_URL in .env (by default https://<this-address>:<port>, self-signed certificate — the browser will warn). Open OpenCloud at exactly that address."},
+			{"Untuk domain sendiri di belakang reverse proxy atau Cloudflare Tunnel: ubah OC_URL, PROXY_TLS=false, OC_INSECURE=false di .env, lalu jalankan ulang stack.", "For your own domain behind a reverse proxy or Cloudflare Tunnel: change OC_URL, PROXY_TLS=false and OC_INSECURE=false in .env, then restart the stack."},
+		},
+		Login: adminFromEnv("IDM_ADMIN_PASSWORD")},
 	{ID: "syncthing", Name: "Syncthing", Cat: "files", Version: "2.2.0", Size: "± 50 MB",
 		Ports: []Port{
 			{Port: 8384, Proto: "tcp", Label: Text{"web", "web"}, Web: true},
@@ -227,6 +261,19 @@ var Apps = []App{
 			"Map domains to your other apps (e.g. photos.home.example → Immich) with Let's Encrypt certificates."},
 		Notes: []Text{{"Memakai port 80 dan 443 — pastikan tidak ada web server lain di host.", "Uses ports 80 and 443 — make sure no other web server runs on the host."}},
 		Login: Text{"Buka port admin; ikuti petunjuk masuk pertama di layar.", "Open the admin port; follow the first sign-in instructions on screen."}},
+	{ID: "cloudflared", Name: "Cloudflare Tunnel", Cat: "network", Version: "2026.12.0", Size: "± 40 MB",
+		Ports: []Port{}, Subs: []string{},
+		Inputs: []Input{{Env: "TUNNEL_TOKEN", Secret: true, Pattern: `[A-Za-z0-9+/_-]{40,}={0,2}`,
+			Label: Text{"Token tunnel", "Tunnel token"},
+			Hint: Text{"Dari dasbor Cloudflare Zero Trust → Networks → Tunnels → buat tunnel (Cloudflared) → salin token panjang di perintah pemasangannya (diawali eyJ).",
+				"From the Cloudflare Zero Trust dashboard → Networks → Tunnels → create a tunnel (Cloudflared) → copy the long token in its install command (starting with eyJ)."}}},
+		Release: "https://github.com/cloudflare/cloudflared/releases/tag/2026.12.0",
+		Source:  "https://developers.cloudflare.com/cloudflare-one/networks/connectors/cloudflare-tunnel/",
+		Desc:    Text{"Buka app di server ke internet lewat Cloudflare, tanpa membuka port router.", "Expose apps on this server to the internet through Cloudflare, without opening router ports."},
+		More: Text{"cloudflared hanya menyambung keluar ke Cloudflare; HTTPS dipegang Cloudflare. Rute domain → app diatur di dasbor Cloudflare, ke http://localhost:<port app>.",
+			"cloudflared only connects out to Cloudflare; Cloudflare handles HTTPS. Domain → app routes are set in the Cloudflare dashboard, to http://localhost:<app port>."},
+		Notes: []Text{{"Butuh akun Cloudflare dan domain yang DNS-nya di Cloudflare. Apa pun yang Anda rutekan bisa dijangkau dari internet — lindungi dengan login app atau Cloudflare Access.", "Needs a Cloudflare account and a domain whose DNS is on Cloudflare. Anything you route becomes reachable from the internet — protect it with the app's login or Cloudflare Access."}},
+		Login: Text{"Tanpa antarmuka web. Tunnel tampil \"Healthy\" di dasbor Cloudflare; tambahkan Public Hostname di sana.", "No web interface. The tunnel shows \"Healthy\" in the Cloudflare dashboard; add Public Hostnames there."}},
 	{ID: "uptime-kuma", Name: "Uptime Kuma", Cat: "monitor", Version: "2.5.13", Size: "± 200 MB",
 		Ports: []Port{web("APP_PORT", 3001)}, Subs: []string{"data"},
 		Release: "https://github.com/louislam/uptime-kuma/releases/tag/2.5.13",
@@ -278,6 +325,19 @@ var Apps = []App{
 		Desc:    Text{"Pembaca RSS: ikuti situs dan blog di satu tempat.", "RSS reader: follow sites and blogs in one place."},
 		More:    Text{"Cocok dengan aplikasi pembaca di HP (API Google Reader/Fever).", "Works with phone reader apps (Google Reader/Fever API)."},
 		Login:   wizard},
+	{ID: "portainer", Name: "Portainer CE", Cat: "dev", Version: "2.45.5", Size: "± 200 MB",
+		DockerSock: true,
+		Ports:      []Port{{Env: "APP_PORT", Port: 9443, Proto: "tcp", Label: Text{"web", "web"}, Web: true, HTTPS: true}},
+		Subs:       []string{"data"},
+		Release:    "https://github.com/portainer/portainer/releases/tag/2.45.5",
+		Source:     "https://docs.portainer.io/start/install-ce/server/docker/linux",
+		Desc:       Text{"Kelola container, image, volume, dan stack Docker lewat web.", "Manage Docker containers, images, volumes and stacks from the web."},
+		More: Text{"Rilis LTS. Data Portainer (pengguna, setelan) di dataset data.",
+			"LTS release. Portainer's data (users, settings) lives in the data dataset."},
+		Notes: []Text{
+			{"Buat akun admin dalam 5 menit sesudah dipasang. Lewat dari itu Portainer mengunci penyiapan — jalankan ulang stack lalu coba lagi.", "Create the admin account within 5 minutes of installing. After that Portainer locks setup — restart the stack and try again."},
+		},
+		Login: Text{"Buka alamat https-nya (sertifikat buatan sendiri) dan buat akun admin.", "Open its https address (self-signed certificate) and create an admin account."}},
 	{ID: "forgejo", Name: "Forgejo", Cat: "dev", Version: "17.0.3", Size: "± 150 MB",
 		Ports:   []Port{web("APP_PORT", 3000), {Env: "SSH_PORT", Port: 2222, Proto: "tcp", Label: Text{"git SSH", "git SSH"}}},
 		Subs:    []string{"data"},
@@ -406,24 +466,28 @@ type EnvInput struct {
 	Ports map[string]int // Env port → nilai
 	Host  string         // alamat host seperti di peramban (tanpa port)
 	TZ    string
+	// Values: nilai Inputs, menurut Env.
+	Values map[string]string
 	// DBDir: path absolut database bila dipisah ke <akar>/db/<nama>.
 	// Kosong = folder data 16K di dalam stack (./postgres).
 	DBDir string
 }
 
-// DBSub: folder data database app — satu-satunya yang 16K (sama dengan
-// ops.StackDBSub).
-func (a App) DBSub() string {
-	db := ""
-	for _, s := range a.Subs {
-		if n, rs, _ := strings.Cut(s, ":"); rs == "16K" {
-			if db != "" {
-				return ""
-			}
-			db = n
-		}
+// DBSub: folder data database app — satu-satunya yang 16K.
+func (a App) DBSub() string { return ops.StackDBSub(a.Subs) }
+
+// Check: nilai isian — wajib, satu baris tanpa spasi, cocok Pattern.
+func (x Input) Check(v string) error {
+	if v == "" {
+		return fmt.Errorf("%s belum diisi", x.Label.ID)
 	}
-	return db
+	if len(v) > 4096 || strings.ContainsAny(v, " \t\r\n\"'`$\\#") {
+		return fmt.Errorf("%s tidak sah (satu baris, tanpa spasi atau tanda kutip)", x.Label.ID)
+	}
+	if x.Pattern != "" && !regexp.MustCompile("^(?:"+x.Pattern+")$").MatchString(v) {
+		return fmt.Errorf("%s tidak berbentuk seperti seharusnya", x.Label.ID)
+	}
+	return nil
 }
 
 var placeholderRe = regexp.MustCompile(`\{\{[A-Z_]+\}\}`)
@@ -452,6 +516,13 @@ func (a App) Env(in EnvInput) (string, error) {
 			return "", fmt.Errorf("%s butuh alamat host", a.Name)
 		}
 		s = strings.ReplaceAll(s, "{{HOST}}", in.Host)
+	}
+	for _, x := range a.Inputs {
+		v := in.Values[x.Env]
+		if err := x.Check(v); err != nil {
+			return "", err
+		}
+		s = strings.ReplaceAll(s, "{{"+x.Env+"}}", v)
 	}
 	tz := in.TZ
 	if tz == "" {

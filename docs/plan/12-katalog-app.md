@@ -227,12 +227,12 @@ tampil di halaman), tag image diperiksa ada di registry, dan semuanya lolos
 | Kategori | App (versi) |
 |---|---|
 | Foto & media | Immich v3.4.2, Jellyfin 12.4, Navidrome 0.65.0, Audiobookshelf 2.39.0 |
-| Berkas & dokumen | Nextcloud 35.0.4 (Postgres 17 + Redis + cron), Paperless-ngx 3.6.0 (Postgres 18 + Valkey, OCR ind+eng), Syncthing 2.2.0 |
-| Jaringan & DNS | Pi-hole 2026.11.0, AdGuard Home v1.0.2, Nginx Proxy Manager 2.17.1 |
+| Berkas & dokumen | Nextcloud 35.0.4 (Postgres 17 + Redis + cron), Paperless-ngx 3.6.0 (Postgres 18 + Valkey, OCR ind+eng), OpenCloud 9.1.2, Syncthing 2.2.0 |
+| Jaringan & DNS | Pi-hole 2026.11.0, AdGuard Home v1.0.2, Nginx Proxy Manager 2.17.1, Cloudflare Tunnel 2026.12.0 |
 | Pemantauan & dasbor | Uptime Kuma 2.5.13, Homepage v2.10.0 |
 | Keamanan | Vaultwarden 1.37.5 |
 | Rumah | Home Assistant 2026.12.2, Mealie v3.33.0, FreshRSS 1.31.0 |
-| Pengembang | Forgejo 17.0.3 |
+| Pengembang | Portainer CE 2.45.5, Forgejo 17.0.3 |
 
 - Model port: satu app bisa punya beberapa port; `Env` kosong = port tetap
   (DNS 53, 80/443 NPM, app jaringan host). Semua dicek bentrok — TCP dari
@@ -350,3 +350,30 @@ memperbarui Immich ke v3.
 - Diuji baca-saja di iss: Jellyfin → baris 3 compose, snapshot
   `tank-main/self/jellyfin`; Immich → `IMMICH_VERSION`, database di folder
   `tank-main/self/db/immich` tidak ikut (perlu Jadikan dataset).
+
+### OpenCloud, Portainer, Cloudflare Tunnel (13 Desember 2026)
+
+Ditambahkan atas permintaan pemilik; ketiganya sudah dipasang manual di
+iss, jadi kini dikenali dan bisa diperbarui dari tab Terpasang.
+
+| App | Versi | Sumber |
+|---|---|---|
+| OpenCloud | 9.1.2 (`opencloudeu/opencloud`, bukan `-rolling`) | opencloud-compose cabang stable-9.1 |
+| Portainer CE | 2.45.5 (LTS) | docs.portainer.io, instal Docker Linux |
+| Cloudflare Tunnel | 2026.12.0 (`cloudflare/cloudflared`) | dokumen Cloudflare Tunnel (tunnel dengan token) |
+
+- **Pemilik folder data**: sub boleh berakhiran `@<uid>` (`data:1M@1000`).
+  Helper meng-`chown` folder/dataset yang **baru dibuat** ke uid=gid itu
+  (OpenCloud berjalan sebagai 1000:1000); yang sudah ada tidak disentuh.
+- **Socket Docker** (Portainer): `App.DockerSock` wajib dinyatakan bila
+  compose memasang `docker.sock` — tes menolak yang tidak cocok — dan
+  formulir memperingatkan "setara root, jangan dibuka ke internet".
+- **Isian** (`App.Inputs`): Cloudflare Tunnel meminta token di formulir
+  (kolom sandi). Dicek satu baris tanpa spasi/kutip dan berbentuk base64,
+  langsung ke `.env` lewat helper, tidak dicatat dan tidak dikembalikan.
+- App tanpa port (tunnel, jaringan host) boleh; tautan **Buka** hanya bila
+  ada port web. Port `https` (OpenCloud, Portainer: sertifikat buatan
+  sendiri) membuat tautan https.
+- Rencana pembaruan manual memperingatkan tag mengambang (`lts`,
+  `latest`): versi yang jalan tidak terbaca, jadi turun versi tidak bisa
+  dicegah otomatis (Portainer di iss: `lts` = 2.39.5 → 2.45.5).

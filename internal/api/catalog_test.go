@@ -34,17 +34,20 @@ func TestAppInstallDitolak(t *testing.T) {
 		return err
 	}
 	for body, want := range map[string]string{
-		`{"app":"wordpress","name":"wp"}`:                          "tidak dikenal",
-		`{"app":"immich","name":"Foto Saya"}`:                      "tidak sah",
-		`{"app":"immich","name":"foto","ports":{"APP_PORT":80}}`:   "1024",
-		`{"app":"immich","name":"foto","ports":{"DB_PORT":5432}}`:  "tidak dikenal",
-		`{"app":"forgejo","name":"git","ports":{"SSH_PORT":3000}}`: "dua kali",
-		`{"app":"nextcloud","name":"awan","host":"x;rm -rf"}`:      "host tidak sah",
-		`{"app":"vaultwarden","name":"vault"}`:                     "sudah ada",
-		`{"app":"immich","name":"foto","pool":"lain"}`:             "tidak tersedia",
-		`{"app":"immich","name":"foto","where":"kolam/media"}`:     "bukan akar stack",
-		`{"app":"immich","name":"db","where":"kolam/prod"}`:        "nama db",
-		`{"app":"immich","name":"foto","where":"kolam/../x"}`:      "bukan nama dataset",
+		`{"app":"wordpress","name":"wp"}`:                                         "tidak dikenal",
+		`{"app":"immich","name":"Foto Saya"}`:                                     "tidak sah",
+		`{"app":"immich","name":"foto","ports":{"APP_PORT":80}}`:                  "1024",
+		`{"app":"immich","name":"foto","ports":{"DB_PORT":5432}}`:                 "tidak dikenal",
+		`{"app":"forgejo","name":"git","ports":{"SSH_PORT":3000}}`:                "dua kali",
+		`{"app":"nextcloud","name":"awan","host":"x;rm -rf"}`:                     "host tidak sah",
+		`{"app":"vaultwarden","name":"vault"}`:                                    "sudah ada",
+		`{"app":"immich","name":"foto","pool":"lain"}`:                            "tidak tersedia",
+		`{"app":"immich","name":"foto","where":"kolam/media"}`:                    "bukan akar stack",
+		`{"app":"immich","name":"db","where":"kolam/prod"}`:                       "nama db",
+		`{"app":"immich","name":"foto","where":"kolam/../x"}`:                     "bukan nama dataset",
+		`{"app":"cloudflared","name":"tunnel"}`:                                   "belum diisi",
+		`{"app":"cloudflared","name":"tunnel","inputs":{"TUNNEL_TOKEN":"eyJ x"}}`: "tidak sah",
+		`{"app":"immich","name":"foto","inputs":{"TUNNEL_TOKEN":"eyJ"}}`:          "tidak dikenal",
 	} {
 		if err := call(body); err == nil || !strings.Contains(err.Error(), want) {
 			t.Errorf("%s: galat %v, mau %q", body, err, want)
@@ -55,6 +58,9 @@ func TestAppInstallDitolak(t *testing.T) {
 	}
 	if err := call(`{"app":"immich","name":"foto","where":"kolam/prod"}`); err != nil {
 		t.Fatalf("pemasangan ke akar pilihan ditolak: %v", err)
+	}
+	if err := call(`{"app":"cloudflared","name":"tunnel","where":"kolam/prod","inputs":{"TUNNEL_TOKEN":"eyJhIjoiMTIzNDU2Nzg5MCIsInQiOiJhYmNkZWYiLCJzIjoienp6enp6enp6In0="}}`); err != nil {
+		t.Fatalf("tunnel dengan token ditolak: %v", err)
 	}
 }
 

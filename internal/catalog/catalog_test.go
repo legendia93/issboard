@@ -79,8 +79,10 @@ func TestAppTemplat(t *testing.T) {
 		if strings.Contains(c, "container_name") {
 			t.Errorf("%s: container_name membuat dua pemasangan bentrok", a.ID)
 		}
-		if strings.Contains(c, "docker.sock") && !strings.Contains(c, "SENGAJA TIDAK") {
-			t.Errorf("%s: socket Docker = root di host", a.ID)
+		// Socket Docker = root di host: hanya bila dinyatakan (DockerSock),
+		// supaya formulirnya memperingatkan.
+		if strings.Contains(c, "docker.sock") != a.DockerSock {
+			t.Errorf("%s: docker.sock di compose ≠ DockerSock %v", a.ID, a.DockerSock)
 		}
 		if len(a.Services) == 0 {
 			t.Errorf("%s: daftar container kosong", a.ID)
@@ -102,7 +104,8 @@ func TestAppTemplat(t *testing.T) {
 				t.Errorf("%s: port tetap %d tidak ada di compose", a.ID, p.Port)
 			}
 		}
-		if webs != 1 {
+		// Tepat satu port web — kecuali app tanpa port sama sekali (tunnel).
+		if webs > 1 || (webs == 0 && len(a.Ports) > 0) {
 			t.Errorf("%s: harus tepat satu port web, ada %d", a.ID, webs)
 		}
 		for _, s := range a.Subs {
@@ -132,7 +135,15 @@ func TestAppTemplat(t *testing.T) {
 				t.Errorf("%s: DB_DIR bawaan bukan ./%s", a.ID, a.DBSub())
 			}
 		}
-		in := EnvInput{Host: "192.168.1.5", TZ: "Asia/Jakarta"}
+		in := EnvInput{Host: "192.168.1.5", TZ: "Asia/Jakarta", Values: sampleInputs(a)}
+		for _, x := range a.Inputs {
+			if !strings.Contains(c, "${"+x.Env) {
+				t.Errorf("%s: isian %s tidak dipakai compose", a.ID, x.Env)
+			}
+			if _, err := a.Env(EnvInput{Host: "h"}); err == nil {
+				t.Errorf("%s: isian %s kosong diterima", a.ID, x.Env)
+			}
+		}
 		e1, err := a.Env(in)
 		if err != nil {
 			t.Fatalf("%s: %v", a.ID, err)
@@ -166,7 +177,7 @@ func TestComposeConfigDocker(t *testing.T) {
 	for _, a := range Apps {
 		dir := t.TempDir()
 		c, _ := a.Compose()
-		e, _ := a.Env(EnvInput{Host: "192.168.1.5", TZ: "Asia/Jakarta"})
+		e, _ := a.Env(EnvInput{Host: "192.168.1.5", TZ: "Asia/Jakarta", Values: sampleInputs(a)})
 		_ = os.WriteFile(filepath.Join(dir, "compose.yaml"), []byte(c), 0o644)
 		_ = os.WriteFile(filepath.Join(dir, ".env"), []byte(e), 0o600)
 		out, err := exec.Command("docker", "compose", "--project-directory", dir, "-p", "uji-"+a.ID, "config", "-q").CombinedOutput()
@@ -250,5 +261,34 @@ func TestAppOwnTags(t *testing.T) {
 		if MajorOf(v) != want {
 			t.Errorf("MajorOf(%s) = %d", v, MajorOf(v))
 		}
+	}
+}
+
+// sampleInputs: nilai contoh yang sah untuk tiap isian app.
+func sampleInputs(a App) map[string]string {
+	v := map[string]string{}
+	for _, x := range a.Inputs {
+		v[x.Env] = "eyJhIjoiMTIzNDU2Nzg5MCIsInQiOiJhYmNkZWYiLCJzIjoienp6enp6enp6In0="
+	}
+	return v
+}
+
+func TestInputCheck(t *testing.T) {
+	a, ok := FindApp("cloudflared")
+	if !ok || len(a.Inputs) != 1 {
+		t.Fatal("cloudflared tanpa isian token")
+	}
+	x := a.Inputs[0]
+	if err := x.Check(sampleInputs(a)[x.Env]); err != nil {
+		t.Fatal(err)
+	}
+	for _, v := range []string{"", "eyJ abc", "eyJabc\nFOO=1", "pendek", "eyJ$(reboot)xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx", "'eyJxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx'"} {
+		if x.Check(v) == nil {
+			t.Errorf("%q diterima", v)
+		}
+	}
+	env, err := a.Env(EnvInput{Values: sampleInputs(a)})
+	if err != nil || !strings.Contains(env, "TUNNEL_TOKEN=eyJ") {
+		t.Fatalf("%v %q", err, env)
 	}
 }

@@ -1,0 +1,38 @@
+# Dibuat dari Katalog issboard — OpenCloud {{VERSION}}.
+# Sumber: github.com/opencloud-eu/opencloud-compose cabang stable-9.1
+# (docker-compose.yml + external-proxy/opencloud.yml), versi image dipin.
+#
+# "Perbarui" di Katalog menulis ulang berkas ini dengan versi templat yang
+# lebih baru; .env tidak disentuh. Salinan lama: compose.yaml.issboard-bak.
+x-issboard-catalog: opencloud@{{VERSION}}
+
+services:
+  opencloud:
+    image: docker.io/opencloudeu/opencloud:{{VERSION}}
+    # Image berjalan sebagai 1000:1000; folder config dan data dibuat
+    # issboard milik uid itu.
+    user: '1000:1000'
+    entrypoint: ['/bin/sh']
+    # init membuat konfigurasi sekali; sesudahnya gagal (disengaja) karena
+    # konfigurasi sudah ada, lalu server jalan.
+    command: ['-c', 'opencloud init || true; opencloud server']
+    environment:
+      # Login (OIDC) terikat ke alamat ini: buka OpenCloud persis lewat OC_URL.
+      OC_URL: ${OC_URL}
+      PROXY_HTTP_ADDR: 0.0.0.0:9200
+      PROXY_TLS: ${PROXY_TLS}
+      OC_INSECURE: ${OC_INSECURE}
+      IDM_CREATE_DEMO_USERS: 'false'
+      # Hanya dipakai saat init pertama.
+      IDM_ADMIN_PASSWORD: ${IDM_ADMIN_PASSWORD}
+      OC_LOG_LEVEL: info
+      OC_SHARING_PUBLIC_SHARE_MUST_HAVE_PASSWORD: 'true'
+      TZ: ${TZ}
+    volumes:
+      # konfigurasi + kunci — dataset anak "config"
+      - ./config:/etc/opencloud
+      # berkas pengguna — dataset anak "data"
+      - ./data:/var/lib/opencloud
+    ports:
+      - '${APP_PORT}:9200'
+    restart: unless-stopped

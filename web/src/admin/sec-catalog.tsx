@@ -52,6 +52,15 @@ interface AppPort {
   proto: 'tcp' | 'udp' | 'tcp+udp'
   label: Text
   web?: boolean
+  /** antarmuka https (sertifikat buatan sendiri) */
+  https?: boolean
+}
+/* Isian pasang (mis. token tunnel) — masuk ke .env, tidak pernah dikembalikan. */
+interface AppInput {
+  env: string
+  label: Text
+  hint: Text
+  secret?: boolean
 }
 interface App {
   id: string
@@ -70,6 +79,9 @@ interface App {
   services: string[]
   host_net?: boolean
   privileged?: boolean
+  /** memasang socket Docker — setara root di host */
+  docker_sock?: boolean
+  inputs?: AppInput[]
   needs_host?: boolean
   logo?: boolean
   installed: InstalledApp[]
@@ -546,9 +558,13 @@ function Installed({
 /* ---------- rak App (fase 12B) ---------- */
 
 /* Folder data → keterangan: "library (1M)", "postgres (16K)". */
+/* "data:1M@1000" → "data (recordsize 1M, milik uid 1000)" */
+const subName = (v: string) => v.split(/[:@]/)[0]
 const subLabel = (v: string) => {
-  const [n, rs] = v.split(':')
-  return rs ? `${n} (recordsize ${rs})` : n
+  const [nr, own] = v.split('@')
+  const [n, rs] = nr.split(':')
+  const extra = [rs ? `recordsize ${rs}` : '', own ? tr(`milik uid ${own}`, `owned by uid ${own}`) : ''].filter(Boolean)
+  return extra.length ? `${n} (${extra.join(', ')})` : n
 }
 
 function AppShelf({ cat, running, onStarted }: { cat: Catalog; running: boolean; onStarted: () => Promise<void> }) {
@@ -656,23 +672,34 @@ function AppDetail({
   const [where, setWhere] = useState(roots[0]?.dataset ?? cat.pools[0] ?? '')
   const root = roots.find((r) => r.dataset === where)
   const [ports, setPorts] = useState<Record<string, string>>(() => Object.fromEntries(app.ports.filter((p) => p.env).map((p) => [p.env!, String(p.port)])))
+  const [inputs, setInputs] = useState<Record<string, string>>(() => Object.fromEntries((app.inputs ?? []).map((x) => [x.env, ''])))
   const [done, setDone] = useState<{ name: string; port: number } | null>(null)
   const k = `app.install ${app.id}`
   const nm = name || '…'
   const base = root ? `${root.dataset}/${nm}` : where ? `${where}/stacks/${nm}` : `/srv/stacks/${nm}`
   // Database (satu-satunya folder 16K) pindah ke <akar>/db/<nama> bila akarnya punya db.
-  const dbs = app.subs.filter((sb) => sb.endsWith(':16K'))
+  const dbs = app.subs.filter((sb) => sb.split('@')[0].endsWith(':16K'))
   const dbSub = dbs.length === 1 && root?.db_dir ? dbs[0] : ''
   const subPath = (sb: string) => (sb === dbSub ? `${root!.dataset}/db/${nm} (recordsize 16K)` : `${base}/${subLabel(sb)}`)
   const webPort = (p = app.ports.find((x) => x.web)) => (p?.env ? Number(ports[p.env]) : p?.port) || 0
   const install = async (e: React.FormEvent) => {
     e.preventDefault()
-    const body = { app: app.id, name: name.trim(), where, ports: Object.fromEntries(Object.entries(ports).map(([k2, v]) => [k2, Number(v)])), host: location.hostname }
+    const body = {
+      app: app.id,
+      name: name.trim(),
+      where,
+      ports: Object.fromEntries(Object.entries(ports).map(([k2, v]) => [k2, Number(v)])),
+      host: location.hostname,
+      inputs: Object.fromEntries(Object.entries(inputs).map(([k2, v]) => [k2, v.trim()])),
+    }
     const ok = await act(k, 'api/v1/catalog/apps/install', body)
+    // Token tidak disimpan di halaman sesudah terkirim.
+    if (ok) setInputs(Object.fromEntries(Object.keys(inputs).map((k2) => [k2, ''])))
     if (ok) setDone({ name: name.trim(), port: webPort() })
     await onStarted()
   }
-  const url = (p: number) => `http://${location.hostname}:${p}`
+  const webP = app.ports.find((x) => x.web)
+  const url = (p: number) => `${webP?.https ? 'https' : 'http'}://${location.hostname}:${p}`
   const fixed = app.ports.filter((p) => !p.env)
   return (
     <Card className="grid gap-4 p-4 md:p-5">
@@ -722,7 +749,21 @@ function AppDetail({
           </a>
           {tr(', versi image dipin.', ', image versions pinned.')}
         </p>
-        {app.host_net ? <p className="text-xs text-warn">{tr('Memakai jaringan host: port-nya langsung port server, tidak bisa diubah.', "Uses host networking: its ports are the server's own and cannot be changed.")}</p> : null}
+        {app.host_net ? (
+          <p className="text-xs text-warn">
+            {app.ports.length
+              ? tr('Memakai jaringan host: port-nya langsung port server, tidak bisa diubah.', "Uses host networking: its ports are the server's own and cannot be changed.")
+              : tr('Memakai jaringan host: menjangkau app lain lewat localhost, tanpa membuka port.', 'Uses host networking: reaches other apps via localhost, without opening ports.')}
+          </p>
+        ) : null}
+        {app.docker_sock ? (
+          <p className="text-xs text-warn">
+            {tr(
+              'Memakai socket Docker: siapa pun yang masuk ke app ini setara root di server. Jangan buka antarmukanya ke internet — LAN atau VPN saja.',
+              'Uses the Docker socket: anyone who signs in to this app is effectively root on the server. Do not expose its interface to the internet — LAN or VPN only.',
+            )}
+          </p>
+        ) : null}
         {app.privileged ? <p className="text-xs text-warn">{tr('Berjalan privileged (akses penuh ke perangkat host), seperti instalasi resminya.', 'Runs privileged (full access to host devices), as in its official install.')}</p> : null}
       </div>
 
@@ -794,6 +835,21 @@ function AppDetail({
                   />
                 </Field>
               ))}
+            {(app.inputs ?? []).map((x) => (
+              <Field key={x.env} label={t(x.label)} htmlFor={`ai-${app.id}-${x.env}`} help={t(x.hint)} className="sm:col-span-2">
+                <Input
+                  id={`ai-${app.id}-${x.env}`}
+                  type={x.secret ? 'password' : 'text'}
+                  autoComplete="off"
+                  autoCapitalize="off"
+                  spellCheck={false}
+                  className="font-mono"
+                  value={inputs[x.env] ?? ''}
+                  onChange={(e) => setInputs({ ...inputs, [x.env]: e.target.value })}
+                  required
+                />
+              </Field>
+            ))}
           </div>
           {fixed.length ? (
             <p className="text-xs text-muted-foreground">
@@ -823,7 +879,7 @@ function AppDetail({
               </>
             ) : (
               <p>
-                {tr('Folder biasa — tanpa snapshot atau rollback sendiri.', 'Plain folder — no snapshots or rollback of its own.')} <span className="font-mono">{base}</span> ({app.subs.map((sb) => sb.split(':')[0]).join(', ')})
+                {tr('Folder biasa — tanpa snapshot atau rollback sendiri.', 'Plain folder — no snapshots or rollback of its own.')} <span className="font-mono">{base}</span> ({app.subs.map(subName).join(', ')})
               </p>
             )}
           </div>
@@ -1075,9 +1131,9 @@ function ManualUpdate({ a, i, running, onStarted }: { a: App; i: InstalledApp; r
         ))}
       </div>
 
-      {mp.major ? (
+      {mp.major || mp.checks.length ? (
         <div className="grid gap-1">
-          <p className="font-medium">{tr('Pemeriksaan lompat versi mayor', 'Major version checks')}</p>
+          <p className="font-medium">{mp.major ? tr('Pemeriksaan lompat versi mayor', 'Major version checks') : tr('Pemeriksaan', 'Checks')}</p>
           {mp.checks.map((c) => (
             <p key={c.msg.id} className={cn('pl-3 text-xs', c.block ? 'text-crit' : 'text-warn')}>
               {c.block ? '✗' : '!'} {t(c.msg)}

@@ -1,0 +1,25 @@
+# Dibuat dari Katalog issboard — Portainer CE {{VERSION}}.
+# Sumber: docs.portainer.io/start/install-ce/server/docker/linux, dengan
+# volume data sebagai dataset anak dan versi image dipin.
+#
+# "Perbarui" di Katalog menulis ulang berkas ini dengan versi templat yang
+# lebih baru; .env tidak disentuh. Salinan lama: compose.yaml.issboard-bak.
+x-issboard-catalog: portainer@{{VERSION}}
+
+services:
+  portainer:
+    image: docker.io/portainer/portainer-ce:{{VERSION}}
+    volumes:
+      # Socket Docker = kendali penuh atas host: siapa pun yang masuk ke
+      # Portainer setara root. Portainer tidak bisa bekerja tanpanya — jangan
+      # buka antarmukanya ke internet (LAN / VPN saja).
+      - /var/run/docker.sock:/var/run/docker.sock
+      # pengguna, endpoint, setelan (BoltDB) — dataset anak "data"
+      - ./data:/data
+    ports:
+      # https dengan sertifikat buatan sendiri. Port 8000 (Edge Agent)
+      # sengaja tidak dibuka.
+      - '${APP_PORT}:9443'
+    security_opt:
+      - no-new-privileges:true
+    restart: unless-stopped

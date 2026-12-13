@@ -1,0 +1,20 @@
+# Dibuat dari Katalog issboard — cloudflared {{VERSION}}.
+# Sumber: developers.cloudflare.com/cloudflare-one/networks/connectors/
+# cloudflare-tunnel/ (tunnel yang dikelola dari dasbor, dijalankan dengan
+# token), versi image dipin.
+#
+# "Perbarui" di Katalog menulis ulang berkas ini dengan versi templat yang
+# lebih baru; .env tidak disentuh. Salinan lama: compose.yaml.issboard-bak.
+x-issboard-catalog: cloudflared@{{VERSION}}
+
+services:
+  cloudflared:
+    image: docker.io/cloudflare/cloudflared:{{VERSION}}
+    # Jaringan host: tunnel menjangkau app lain lewat localhost:<port>.
+    # Tidak ada port yang dibuka — cloudflared hanya menyambung KELUAR.
+    network_mode: host
+    # --no-autoupdate: versi dikelola lewat tag image.
+    command: tunnel --no-autoupdate run
+    environment:
+      TUNNEL_TOKEN: ${TUNNEL_TOKEN:?TUNNEL_TOKEN belum diisi di .env}
+    restart: unless-stopped

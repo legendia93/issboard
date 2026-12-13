@@ -1,0 +1,4 @@
+# Dibuat Katalog issboard. Token tunnel dari dasbor Cloudflare Zero Trust
+# (Networks → Tunnels → tunnel Anda). Rahasia: siapa pun yang memegangnya
+# bisa menjalankan tunnel ini.
+TUNNEL_TOKEN={{TUNNEL_TOKEN}}
