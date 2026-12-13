@@ -1,0 +1,19 @@
+# Dibuat dari Katalog issboard — Homepage {{VERSION}}.
+# Sumber: dokumentasi Homepage, Docker (gethomepage.dev/installation/docker)
+# "Perbarui" di Katalog menulis ulang berkas ini dengan versi templat yang
+# lebih baru; .env tidak disentuh. Salinan lama: compose.yaml.issboard-bak.
+x-issboard-catalog: homepage@{{VERSION}}
+
+services:
+  homepage:
+    image: ghcr.io/gethomepage/homepage:{{VERSION}}
+    restart: unless-stopped
+    ports:
+      - '${APP_PORT}:3000'
+    volumes:
+      # services.yaml, widgets.yaml, … — dataset anak "config"
+      - ./config:/app/config
+      # Integrasi Docker (status container) sengaja TIDAK dipasang: socket
+      # Docker = akses root ke host. Tambahkan sendiri bila perlu.
+    environment:
+      HOMEPAGE_ALLOWED_HOSTS: ${ALLOWED_HOSTS}

@@ -118,10 +118,13 @@ func (s *Server) stackList(r *http.Request) (ops.StackListResult, error) {
 // rahasia .env dibangkitkan di sini, lalu `compose up -d` sebagai job.
 func (s *Server) actAppInstall(r *http.Request, actor string) (string, error) {
 	var b struct {
-		App  string `json:"app"`
-		Name string `json:"name"`
-		Pool string `json:"pool"`
-		Port int    `json:"port"`
+		App   string         `json:"app"`
+		Name  string         `json:"name"`
+		Pool  string         `json:"pool"`
+		Ports map[string]int `json:"ports"`
+		// Host: location.hostname peramban — untuk app yang perlu tahu
+		// alamatnya (domain tepercaya Nextcloud, Homepage, Mealie).
+		Host string `json:"host"`
 	}
 	if err := decode(r, &b); err != nil {
 		return "", err
@@ -138,8 +141,41 @@ func (s *Server) actAppInstall(r *http.Request, actor string) (string, error) {
 			return "", bad("%v", err)
 		}
 	}
-	if b.Port < 1024 || b.Port > 65535 {
-		return "", bad("port harus 1024–65535")
+	// Port: yang bisa diubah dari formulir (Env), sisanya tetap dari templat.
+	type want struct {
+		port  int
+		proto string
+		label string
+	}
+	var ports []want
+	seen := map[int]string{}
+	for _, p := range a.Ports {
+		v := p.Port
+		if p.Env != "" {
+			if x, ok := b.Ports[p.Env]; ok {
+				v = x
+			}
+			if v < 1024 || v > 65535 {
+				return "", bad("port %s harus 1024–65535", p.Label.ID)
+			}
+		}
+		if other, dup := seen[v]; dup {
+			return "", bad("port %d dipakai dua kali (%s dan %s)", v, other, p.Label.ID)
+		}
+		seen[v] = p.Label.ID
+		ports = append(ports, want{v, p.Proto, p.Label.ID})
+	}
+	for k := range b.Ports {
+		ok := false
+		for _, p := range a.Ports {
+			ok = ok || p.Env == k
+		}
+		if !ok {
+			return "", bad("port %q tidak dikenal untuk %s", k, a.Name)
+		}
+	}
+	if a.NeedsHost && !catalog.ValidHost(b.Host) {
+		return "", bad("alamat host tidak sah: %q", b.Host)
 	}
 	st, err := s.stackList(r)
 	if err != nil {
@@ -162,15 +198,22 @@ func (s *Server) actAppInstall(r *http.Request, actor string) (string, error) {
 		return "", bad("pool %s tidak tersedia untuk stack", b.Pool)
 	}
 	if !s.conf().Demo {
-		if used, err := listening(); err == nil && used[b.Port] {
-			return "", bad("port %d sudah dipakai di host ini — pilih port lain", b.Port)
+		tcp, udp := listening()
+		for _, p := range ports {
+			if (strings.Contains(p.proto, "tcp") && tcp[p.port]) || (strings.Contains(p.proto, "udp") && udp[p.port]) {
+				hint := ""
+				if p.port == 53 {
+					hint = " (biasanya systemd-resolved, dnsmasq, atau pemblokir DNS lain)"
+				}
+				return "", bad("port %d (%s) sudah dipakai di host ini%s", p.port, p.label, hint)
+			}
 		}
 	}
 	compose, err := a.Compose()
 	if err != nil {
 		return "", err
 	}
-	env, err := a.Env(b.Port)
+	env, err := a.Env(catalog.EnvInput{Ports: b.Ports, Host: b.Host, TZ: catalog.HostTZ()})
 	if err != nil {
 		return "", err
 	}
@@ -252,34 +295,34 @@ func contains(list []string, v string) bool {
 	return false
 }
 
-// listening: port TCP yang sedang LISTEN di host (IPv4 + IPv6), dari
-// /proc/net — issboard berbagi namespace jaringan dengan host, jadi port
-// yang diterbitkan Docker (docker-proxy) ikut terlihat.
-func listening() (map[int]bool, error) {
-	used := map[int]bool{}
-	var firstErr error
-	for _, f := range []string{"/proc/net/tcp", "/proc/net/tcp6"} {
-		fh, err := os.Open(f)
+// listening: port TCP yang LISTEN dan port UDP yang terikat di host
+// (IPv4 + IPv6), dari /proc/net — issboard berbagi namespace jaringan
+// dengan host, jadi port yang diterbitkan Docker (docker-proxy) ikut
+// terlihat. Berkas yang tak terbaca dilewati: pemeriksaan ini penyaring,
+// docker sendiri tetap menolak port yang bentrok.
+func listening() (tcp, udp map[int]bool) {
+	tcp, udp = map[int]bool{}, map[int]bool{}
+	for _, x := range []struct {
+		f     string
+		state string
+		m     map[int]bool
+	}{{"/proc/net/tcp", "0A", tcp}, {"/proc/net/tcp6", "0A", tcp}, {"/proc/net/udp", "07", udp}, {"/proc/net/udp6", "07", udp}} {
+		fh, err := os.Open(x.f)
 		if err != nil {
-			if firstErr == nil {
-				firstErr = err
-			}
 			continue
 		}
-		parseListen(bufio.NewScanner(fh), used)
+		parseListen(bufio.NewScanner(fh), x.state, x.m)
 		fh.Close()
 	}
-	if len(used) == 0 && firstErr != nil {
-		return nil, firstErr
-	}
-	return used, nil
+	return tcp, udp
 }
 
-// parseListen: baris "sl local_address rem_address st ..." — st 0A = LISTEN.
-func parseListen(sc *bufio.Scanner, used map[int]bool) {
+// parseListen: baris "sl local_address rem_address st ..." — st 0A = LISTEN
+// (tcp), 07 = terikat tanpa koneksi (udp).
+func parseListen(sc *bufio.Scanner, state string, used map[int]bool) {
 	for sc.Scan() {
 		f := strings.Fields(sc.Text())
-		if len(f) < 4 || f[3] != "0A" {
+		if len(f) < 4 || f[3] != state {
 			continue
 		}
 		_, hexPort, ok := strings.Cut(f[1], ":")

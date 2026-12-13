@@ -1,0 +1,3 @@
+# Dibuat Katalog issboard.
+SETUP_PORT={{SETUP_PORT}}
+APP_PORT={{APP_PORT}}

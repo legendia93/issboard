@@ -1,0 +1,24 @@
+# Dibuat dari Katalog issboard — Pi-hole {{VERSION}}.
+# Sumber: README docker-pi-hole (github.com/pi-hole/docker-pi-hole)
+# "Perbarui" di Katalog menulis ulang berkas ini dengan versi templat yang
+# lebih baru; .env tidak disentuh. Salinan lama: compose.yaml.issboard-bak.
+x-issboard-catalog: pihole@{{VERSION}}
+
+services:
+  pihole:
+    image: docker.io/pihole/pihole:{{VERSION}}
+    ports:
+      # DNS — port 53 harus port 53
+      - '53:53/tcp'
+      - '53:53/udp'
+      # antarmuka web (/admin)
+      - '${APP_PORT}:80/tcp'
+    environment:
+      TZ: ${TZ}
+      FTLCONF_webserver_api_password: ${WEB_PASSWORD}
+      FTLCONF_dns_listeningMode: 'ALL'
+    volumes:
+      - ./etc-pihole:/etc/pihole
+    cap_add:
+      - SYS_NICE
+    restart: unless-stopped

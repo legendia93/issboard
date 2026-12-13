@@ -1,0 +1,24 @@
+# Dibuat dari Katalog issboard — Mealie {{VERSION}}.
+# Sumber: dokumentasi Mealie, instalasi SQLite (docs.mealie.io)
+# "Perbarui" di Katalog menulis ulang berkas ini dengan versi templat yang
+# lebih baru; .env tidak disentuh. Salinan lama: compose.yaml.issboard-bak.
+x-issboard-catalog: mealie@{{VERSION}}
+
+services:
+  mealie:
+    image: ghcr.io/mealie-recipes/mealie:{{VERSION}}
+    restart: always
+    ports:
+      - '${APP_PORT}:9000'
+    deploy:
+      resources:
+        limits:
+          memory: 1000M
+    volumes:
+      - ./data:/app/data/
+    environment:
+      ALLOW_SIGNUP: 'false'
+      PUID: 1000
+      PGID: 1000
+      TZ: ${TZ}
+      BASE_URL: ${BASE_URL}

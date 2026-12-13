@@ -1,0 +1,20 @@
+# Dibuat dari Katalog issboard — Jellyfin {{VERSION}}.
+# Sumber: dokumentasi Jellyfin, Docker Compose (jellyfin.org/docs/general/installation/container)
+# "Perbarui" di Katalog menulis ulang berkas ini dengan versi templat yang
+# lebih baru; .env tidak disentuh. Salinan lama: compose.yaml.issboard-bak.
+x-issboard-catalog: jellyfin@{{VERSION}}
+
+services:
+  jellyfin:
+    image: docker.io/jellyfin/jellyfin:{{VERSION}}
+    ports:
+      - '${APP_PORT}:8096/tcp'
+      # penemuan otomatis di jaringan lokal
+      - '7359:7359/udp'
+    volumes:
+      - ./config:/config
+      - ./cache:/cache
+      # pustaka media — dataset anak "media"; folder media lain bisa
+      # ditambahkan di sini lewat Stack → sunting
+      - ./media:/media
+    restart: unless-stopped

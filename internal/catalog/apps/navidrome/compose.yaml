@@ -1,0 +1,18 @@
+# Dibuat dari Katalog issboard — Navidrome {{VERSION}}.
+# Sumber: dokumentasi Navidrome, Docker (navidrome.org/docs/installation/docker)
+# "Perbarui" di Katalog menulis ulang berkas ini dengan versi templat yang
+# lebih baru; .env tidak disentuh. Salinan lama: compose.yaml.issboard-bak.
+x-issboard-catalog: navidrome@{{VERSION}}
+
+services:
+  navidrome:
+    image: docker.io/navidrome/navidrome:{{VERSION}}
+    ports:
+      - '${APP_PORT}:4533'
+    environment:
+      TZ: ${TZ}
+    volumes:
+      - ./data:/data
+      # koleksi musik — dataset anak "music"
+      - ./music:/music:ro
+    restart: unless-stopped

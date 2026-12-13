@@ -38,6 +38,13 @@ interface InstalledApp {
   running: number
   total: number
 }
+interface AppPort {
+  env?: string
+  port: number
+  proto: 'tcp' | 'udp' | 'tcp+udp'
+  label: Text
+  web?: boolean
+}
 interface App {
   id: string
   name: string
@@ -45,11 +52,17 @@ interface App {
   desc: Text
   more: Text
   version: string
-  port: number
+  ports: AppPort[]
   subs: string[]
   notes?: Text[]
+  login: Text
   release: string
+  source: string
   size?: string
+  services: string[]
+  host_net?: boolean
+  privileged?: boolean
+  needs_host?: boolean
   installed: InstalledApp[]
 }
 interface Catalog {
@@ -501,11 +514,19 @@ const subLabel = (v: string) => {
 
 function AppShelf({ cat, running, onStarted }: { cat: Catalog; running: boolean; onStarted: () => Promise<void> }) {
   const [open, setOpen] = useState('')
+  const [filter, setFilter] = useState('')
   const ref = useRef<HTMLDivElement>(null)
   const cur = cat.apps.find((a) => a.id === open)
   const catTitle = (id: string) => t(cat.app_categories.find((c) => c.id === id)?.title) || id
+  const shown = filter ? cat.apps.filter((a) => a.cat === filter) : cat.apps
   return (
     <>
+      <Alert tone="muted" className="text-foreground">
+        {tr(
+          'Tiap app dipasang sebagai stack Docker: satu atau beberapa container yang dibuat dari image resmi app itu, dengan datanya di dataset sendiri. Sesudahnya container-nya tampil di menu Container dan Stack seperti yang lain.',
+          "Each app is installed as a Docker stack: one or more containers built from the app's official images, with its data in its own datasets. Afterwards its containers appear under Container and Stack like any other.",
+        )}
+      </Alert>
       {!cat.docker ? (
         <Alert tone="warn">
           {tr('App berjalan di Docker, yang belum terpasang di host ini.', 'Apps run on Docker, which is not installed on this host.')}{' '}
@@ -517,11 +538,23 @@ function AppShelf({ cat, running, onStarted }: { cat: Catalog; running: boolean;
       {cat.app_error ? <Alert tone="warn">{tr('Daftar stack tidak terbaca', 'Stack list could not be read')}: {cat.app_error}</Alert> : null}
       {cur ? (
         <div ref={ref} className="scroll-mt-20">
-          <AppDetail app={cur} cat={cat} catTitle={catTitle(cur.cat)} running={running} onStarted={onStarted} onClose={() => setOpen('')} />
+          <AppDetail key={cur.id} app={cur} cat={cat} catTitle={catTitle(cur.cat)} running={running} onStarted={onStarted} onClose={() => setOpen('')} />
         </div>
       ) : null}
+      <div className="flex flex-wrap gap-1.5" role="group" aria-label={tr('Kategori', 'Category')}>
+        <Chip on={!filter} onClick={() => setFilter('')}>
+          {tr('Semua', 'All')}
+        </Chip>
+        {cat.app_categories
+          .filter((c) => cat.apps.some((a) => a.cat === c.id))
+          .map((c) => (
+            <Chip key={c.id} on={filter === c.id} onClick={() => setFilter(filter === c.id ? '' : c.id)}>
+              {t(c.title)}
+            </Chip>
+          ))}
+      </div>
       <Grid>
-        {cat.apps.map((a) => (
+        {shown.map((a) => (
           <button
             key={a.id}
             type="button"
@@ -540,21 +573,25 @@ function AppShelf({ cat, running, onStarted }: { cat: Catalog; running: boolean;
                 {a.installed.length ? <Badge variant="secondary">{tr('terpasang', 'installed')}</Badge> : null}
               </span>
               <span className="line-clamp-2 text-sm text-muted-foreground">{t(a.desc)}</span>
-              <span className="text-xs text-muted-foreground/80">{catTitle(a.cat)}</span>
+              <span className="text-xs text-muted-foreground/80">
+                {catTitle(a.cat)} · {a.services.length} container
+              </span>
             </span>
           </button>
         ))}
       </Grid>
       <Note>
-        {tr('App dipasang sebagai stack biasa: sesudahnya dikelola di', 'Apps are installed as ordinary stacks: manage them afterwards in')}{' '}
+        {tr('Rahasia di .env (mis. kata sandi database) dibangkitkan acak dan tidak ditampilkan di sini; bila perlu, baca lewat', 'Secrets in .env (e.g. the database password) are generated randomly and not shown here; if needed, read them via')}{' '}
         <a href="#stack" className="underline">
-          Stack
+          Stack → .env
         </a>
-        . {tr('Rahasia di .env (mis. kata sandi database) dibangkitkan acak dan tidak ditampilkan.', 'Secrets in .env (e.g. the database password) are generated randomly and never shown.')}
+        .
       </Note>
     </>
   )
 }
+
+const protoLabel = (p: AppPort['proto']) => (p === 'tcp+udp' ? 'tcp/udp' : p)
 
 function AppDetail({
   app,
@@ -576,17 +613,20 @@ function AppDetail({
   const defName = taken.has(app.id) ? `${app.id}-2` : app.id
   const [name, setName] = useState(defName)
   const [pool, setPool] = useState(cat.pools[0] ?? '')
-  const [port, setPort] = useState(String(app.port))
-  const [done, setDone] = useState<{ name: string; port: string } | null>(null)
+  const [ports, setPorts] = useState<Record<string, string>>(() => Object.fromEntries(app.ports.filter((p) => p.env).map((p) => [p.env!, String(p.port)])))
+  const [done, setDone] = useState<{ name: string; port: number } | null>(null)
   const k = `app.install ${app.id}`
   const base = pool ? `${pool}/stacks/${name || '…'}` : `/srv/stacks/${name || '…'}`
+  const webPort = (p = app.ports.find((x) => x.web)) => (p?.env ? Number(ports[p.env]) : p?.port) || 0
   const install = async (e: React.FormEvent) => {
     e.preventDefault()
-    const ok = await act(k, 'api/v1/catalog/apps/install', { app: app.id, name: name.trim(), pool, port: Number(port) })
-    if (ok) setDone({ name: name.trim(), port })
+    const body = { app: app.id, name: name.trim(), pool, ports: Object.fromEntries(Object.entries(ports).map(([k2, v]) => [k2, Number(v)])), host: location.hostname }
+    const ok = await act(k, 'api/v1/catalog/apps/install', body)
+    if (ok) setDone({ name: name.trim(), port: webPort() })
     await onStarted()
   }
-  const url = (p: string) => `${location.protocol === 'https:' ? 'https' : 'http'}://${location.hostname}:${p}`
+  const url = (p: number) => `http://${location.hostname}:${p}`
+  const fixed = app.ports.filter((p) => !p.env)
   return (
     <Card className="grid gap-4 p-4 md:p-5">
       <div className="flex items-start gap-3">
@@ -614,11 +654,39 @@ function AppDetail({
         <p>{t(app.desc)}</p>
         <p className="text-muted-foreground">{t(app.more)}</p>
       </div>
+
+      {/* Yang akan dibuat di Docker — dibaca dari templatnya sendiri. */}
+      <div className="grid gap-1.5 rounded-md border p-3 text-sm">
+        <p className="font-medium">
+          {tr(`Membuat ${app.services.length} container Docker`, `Creates ${app.services.length} Docker container${app.services.length > 1 ? 's' : ''}`)}
+        </p>
+        <p className="flex flex-wrap gap-1.5">
+          {app.services.map((sv) => (
+            <span key={sv} className="rounded border bg-muted/50 px-1.5 py-0.5 font-mono text-xs">
+              {sv}
+            </span>
+          ))}
+        </p>
+        <p className="text-xs text-muted-foreground">
+          {tr('Templat dari', 'Template from')}{' '}
+          <a href={app.source} target="_blank" rel="noreferrer" className="inline-flex items-center gap-0.5 underline">
+            {tr('contoh compose resmi', 'the official compose example')}
+            <ExternalLink className="size-3" aria-hidden />
+          </a>
+          {tr(', versi image dipin.', ', image versions pinned.')}
+        </p>
+        {app.host_net ? <p className="text-xs text-warn">{tr('Memakai jaringan host: port-nya langsung port server, tidak bisa diubah.', "Uses host networking: its ports are the server's own and cannot be changed.")}</p> : null}
+        {app.privileged ? <p className="text-xs text-warn">{tr('Berjalan privileged (akses penuh ke perangkat host), seperti instalasi resminya.', 'Runs privileged (full access to host devices), as in its official install.')}</p> : null}
+      </div>
+
       {app.notes?.map((n) => (
         <Alert key={n.id} tone="warn">
           {t(n)}
         </Alert>
       ))}
+      <p className="text-sm">
+        <span className="font-medium">{tr('Masuk pertama kali', 'First sign-in')}:</span> <span className="text-muted-foreground">{t(app.login)}</span>
+      </p>
       {app.installed.length ? (
         <Note>
           {tr('Sudah terpasang sebagai', 'Already installed as')} {app.installed.map((i) => i.stack).join(', ')} — {tr('lihat tab Terpasang.', 'see the Installed tab.')}
@@ -628,19 +696,23 @@ function AppDetail({
       {done ? (
         <Alert tone="muted" className="grid gap-2 text-foreground">
           <p>
-            {tr(`Stack ${done.name} dibuat. Image sedang diunduh dan dinyalakan — lognya di atas.`, `Stack ${done.name} created. Images are being pulled and started — the log is above.`)}
+            {tr(`Stack ${done.name} dibuat. Image sedang diunduh dan container dinyalakan — lognya di atas.`, `Stack ${done.name} created. Images are being pulled and containers started — the log is above.`)}
           </p>
-          <p>
-            <a href={url(done.port)} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1 font-medium underline">
-              {tr('Buka', 'Open')} {app.name} ({url(done.port)})
-              <ExternalLink className="size-3.5" aria-hidden />
-            </a>
-          </p>
+          {done.port ? (
+            <p>
+              <a href={url(done.port)} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1 font-medium underline">
+                {tr('Buka', 'Open')} {app.name} ({url(done.port)})
+                <ExternalLink className="size-3.5" aria-hidden />
+              </a>
+            </p>
+          ) : null}
         </Alert>
       ) : cat.docker ? (
         <form className="grid gap-3 rounded-md border bg-muted/40 p-3 md:p-4" onSubmit={install}>
-          <p className="text-sm font-semibold">{tr('Pasang', 'Install')} {app.name}</p>
-          <div className="grid gap-3 sm:grid-cols-3">
+          <p className="text-sm font-semibold">
+            {tr('Pasang', 'Install')} {app.name}
+          </p>
+          <div className="grid gap-3 sm:grid-cols-2">
             <Field label={tr('Nama stack', 'Stack name')} htmlFor={`an-${app.id}`}>
               <Input id={`an-${app.id}`} value={name} onChange={(e) => setName(e.target.value.toLowerCase())} autoCapitalize="off" spellCheck={false} required pattern="[a-z0-9][a-z0-9_\-]{0,47}" />
             </Field>
@@ -654,10 +726,37 @@ function AppDetail({
                 <option value="">{tr('folder biasa /srv/stacks', 'plain folder /srv/stacks')}</option>
               </Select>
             </Field>
-            <Field label="Port" htmlFor={`ao-${app.id}`}>
-              <Input id={`ao-${app.id}`} type="number" inputMode="numeric" min={1024} max={65535} value={port} onChange={(e) => setPort(e.target.value)} required />
-            </Field>
+            {app.ports
+              .filter((p) => p.env)
+              .map((p) => (
+                <Field key={p.env} label={`Port ${t(p.label)}`} htmlFor={`ao-${app.id}-${p.env}`}>
+                  <Input
+                    id={`ao-${app.id}-${p.env}`}
+                    type="number"
+                    inputMode="numeric"
+                    min={1024}
+                    max={65535}
+                    value={ports[p.env!]}
+                    onChange={(e) => setPorts({ ...ports, [p.env!]: e.target.value })}
+                    required
+                  />
+                </Field>
+              ))}
           </div>
+          {fixed.length ? (
+            <p className="text-xs text-muted-foreground">
+              {tr('Port tetap', 'Fixed ports')}:{' '}
+              {fixed.map((p, i) => (
+                <span key={`${p.port}${p.proto}`}>
+                  {i ? ', ' : ''}
+                  <span className="font-mono">
+                    {p.port}/{protoLabel(p.proto)}
+                  </span>{' '}
+                  ({t(p.label)})
+                </span>
+              ))}
+            </p>
+          ) : null}
           <div className="grid gap-1 text-xs text-muted-foreground">
             {pool ? (
               <>

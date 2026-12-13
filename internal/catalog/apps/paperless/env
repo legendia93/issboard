@@ -1,0 +1,11 @@
+# Dibuat Katalog issboard. Rahasia dibangkitkan acak.
+APP_PORT={{APP_PORT}}
+DB_PASSWORD={{SECRET}}
+PAPERLESS_SECRET_KEY={{SECRET}}
+# Akun admin pertama. Kata sandinya di sini — ganti sesudah masuk.
+PAPERLESS_ADMIN_USER=admin
+PAPERLESS_ADMIN_PASSWORD={{SECRET}}
+PAPERLESS_TIME_ZONE={{TZ}}
+# OCR: Indonesia + Inggris (paket ind diunduh saat container pertama jalan).
+PAPERLESS_OCR_LANGUAGES=ind
+PAPERLESS_OCR_LANGUAGE=ind+eng

@@ -1,0 +1,4 @@
+# Dibuat Katalog issboard.
+APP_PORT={{APP_PORT}}
+TZ={{TZ}}
+BASE_URL=http://{{HOST}}:{{APP_PORT}}

@@ -1,0 +1,5 @@
+# Dibuat Katalog issboard.
+APP_PORT={{APP_PORT}}
+TZ={{TZ}}
+# Kata sandi antarmuka web Pi-hole, dibangkitkan acak.
+WEB_PASSWORD={{SECRET}}

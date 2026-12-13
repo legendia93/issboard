@@ -1,0 +1,19 @@
+# Dibuat dari Katalog issboard — Audiobookshelf {{VERSION}}.
+# Sumber: docker-compose.yml di repo (github.com/advplyr/audiobookshelf)
+# "Perbarui" di Katalog menulis ulang berkas ini dengan versi templat yang
+# lebih baru; .env tidak disentuh. Salinan lama: compose.yaml.issboard-bak.
+x-issboard-catalog: audiobookshelf@{{VERSION}}
+
+services:
+  audiobookshelf:
+    image: ghcr.io/advplyr/audiobookshelf:{{VERSION}}
+    ports:
+      - '${APP_PORT}:80'
+    environment:
+      TZ: ${TZ}
+    volumes:
+      - ./audiobooks:/audiobooks
+      - ./podcasts:/podcasts
+      - ./metadata:/metadata
+      - ./config:/config
+    restart: unless-stopped

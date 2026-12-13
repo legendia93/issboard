@@ -1,0 +1,22 @@
+# Dibuat dari Katalog issboard — FreshRSS {{VERSION}}.
+# Sumber: Docker/freshrss/docker-compose.yml di repo (github.com/FreshRSS/FreshRSS)
+# "Perbarui" di Katalog menulis ulang berkas ini dengan versi templat yang
+# lebih baru; .env tidak disentuh. Salinan lama: compose.yaml.issboard-bak.
+x-issboard-catalog: freshrss@{{VERSION}}
+
+services:
+  freshrss:
+    image: docker.io/freshrss/freshrss:{{VERSION}}
+    restart: unless-stopped
+    logging:
+      options:
+        max-size: 10m
+    ports:
+      - '${APP_PORT}:80'
+    volumes:
+      - ./data:/var/www/FreshRSS/data
+      - ./extensions:/var/www/FreshRSS/extensions
+    environment:
+      TZ: ${TZ}
+      CRON_MIN: '3,33'
+      TRUSTED_PROXY: 172.16.0.1/12 192.168.0.1/16

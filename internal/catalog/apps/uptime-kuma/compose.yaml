@@ -1,0 +1,14 @@
+# Dibuat dari Katalog issboard — Uptime Kuma {{VERSION}}.
+# Sumber: compose.yaml di repo (github.com/louislam/uptime-kuma)
+# "Perbarui" di Katalog menulis ulang berkas ini dengan versi templat yang
+# lebih baru; .env tidak disentuh. Salinan lama: compose.yaml.issboard-bak.
+x-issboard-catalog: uptime-kuma@{{VERSION}}
+
+services:
+  uptime-kuma:
+    image: docker.io/louislam/uptime-kuma:{{VERSION}}
+    ports:
+      - '${APP_PORT}:3001'
+    volumes:
+      - ./data:/app/data
+    restart: unless-stopped

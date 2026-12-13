@@ -18,7 +18,7 @@ func TestParseListen(t *testing.T) {
    2: 0100007F:C350 0100007F:1F90 01 00000000:00000000 00:00000000 00000000     0
 `
 	used := map[int]bool{}
-	parseListen(bufio.NewScanner(strings.NewReader(in)), used)
+	parseListen(bufio.NewScanner(strings.NewReader(in)), "0A", used)
 	if !used[2299] || !used[8080] || used[50000] || len(used) != 2 {
 		t.Fatalf("port LISTEN salah baca: %v", used)
 	}
@@ -32,17 +32,20 @@ func TestAppInstallDitolak(t *testing.T) {
 		return err
 	}
 	for body, want := range map[string]string{
-		`{"app":"wordpress","name":"wp","port":8080}`:              "tidak dikenal",
-		`{"app":"immich","name":"Foto Saya","port":2283}`:          "tidak sah",
-		`{"app":"immich","name":"foto","port":80}`:                 "1024",
-		`{"app":"vaultwarden","name":"vault","port":8222}`:         "sudah ada",
-		`{"app":"immich","name":"foto","pool":"lain","port":2283}`: "tidak tersedia",
+		`{"app":"wordpress","name":"wp"}`:                          "tidak dikenal",
+		`{"app":"immich","name":"Foto Saya"}`:                      "tidak sah",
+		`{"app":"immich","name":"foto","ports":{"APP_PORT":80}}`:   "1024",
+		`{"app":"immich","name":"foto","ports":{"DB_PORT":5432}}`:  "tidak dikenal",
+		`{"app":"forgejo","name":"git","ports":{"SSH_PORT":3000}}`: "dua kali",
+		`{"app":"nextcloud","name":"awan","host":"x;rm -rf"}`:      "host tidak sah",
+		`{"app":"vaultwarden","name":"vault"}`:                     "sudah ada",
+		`{"app":"immich","name":"foto","pool":"lain"}`:             "tidak tersedia",
 	} {
 		if err := call(body); err == nil || !strings.Contains(err.Error(), want) {
 			t.Errorf("%s: galat %v, mau %q", body, err, want)
 		}
 	}
-	if err := call(`{"app":"immich","name":"foto","pool":"kolam","port":2283}`); err != nil {
+	if err := call(`{"app":"nextcloud","name":"awan","pool":"kolam","host":"192.168.1.5","ports":{"APP_PORT":8443}}`); err != nil {
 		t.Fatalf("pemasangan sah ditolak: %v", err)
 	}
 }

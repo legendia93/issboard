@@ -96,7 +96,7 @@ aksen saja. Rincian: [`done_09-hub-app.md`](done_09-hub-app.md).
 |---|---|---|
 | ✅ | Fase 1–10, termasuk backup bawaan (`v0.16.0`) dan menu Image + dua bahasa (`v0.17.0`) | berkas fase masing-masing |
 | ⬜ | Healthchecks dari halaman kelola | [11](11-healthchecks.md) |
-| 🟡 | Katalog app ala app store — alat sistem, rak App (Immich, Vaultwarden), tab Terpasang, versi issboard selesai; backup otomatis app baru belum | [12](12-katalog-app.md) |
+| 🟡 | Katalog app ala app store — alat sistem, rak App (17 app), tab Terpasang, versi issboard selesai; backup otomatis app baru belum | [12](12-katalog-app.md) |
 | ✅ | Host sungguhan pindah ke repo apt issboard (13 Des 2026) | [10](done_10-server-dari-nol.md) |
 | ⬜ | Sisa fase 10, yang ditunda, dan butir di luar fase | [13](13-sisa-pekerjaan.md) |
 

@@ -1,0 +1,19 @@
+# Dibuat dari Katalog issboard — Nginx Proxy Manager {{VERSION}}.
+# Sumber: README di repo (github.com/NginxProxyManager/nginx-proxy-manager)
+# "Perbarui" di Katalog menulis ulang berkas ini dengan versi templat yang
+# lebih baru; .env tidak disentuh. Salinan lama: compose.yaml.issboard-bak.
+x-issboard-catalog: nginx-proxy-manager@{{VERSION}}
+
+services:
+  app:
+    image: docker.io/jc21/nginx-proxy-manager:{{VERSION}}
+    restart: unless-stopped
+    ports:
+      # 80 dan 443 harus port itu — tempat proxy menerima lalu lintas
+      - '80:80'
+      - '443:443'
+      # antarmuka admin
+      - '${APP_PORT}:81'
+    volumes:
+      - ./data:/data
+      - ./letsencrypt:/etc/letsencrypt

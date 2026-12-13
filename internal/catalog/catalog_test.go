@@ -1,6 +1,10 @@
 package catalog
 
 import (
+	"fmt"
+	"os"
+	"os/exec"
+	"path/filepath"
 	"strings"
 	"testing"
 
@@ -45,18 +49,26 @@ func TestAppTemplat(t *testing.T) {
 	for _, c := range AppCategories {
 		cats[c.ID] = true
 	}
+	ids := map[string]bool{}
 	for _, a := range Apps {
+		if ids[a.ID] {
+			t.Errorf("%s: id dobel", a.ID)
+		}
+		ids[a.ID] = true
 		if err := ops.ValidStackName(a.ID); err != nil {
 			t.Errorf("%s: id bukan nama stack sah: %v", a.ID, err)
 		}
 		if !cats[a.Cat] {
 			t.Errorf("%s: kategori %q tidak ada", a.ID, a.Cat)
 		}
+		if a.Desc.ID == "" || a.Desc.EN == "" || a.More.ID == "" || a.Login.ID == "" || a.Login.EN == "" || a.Release == "" || a.Source == "" {
+			t.Errorf("%s: teks/tautan belum lengkap", a.ID)
+		}
 		c, err := a.Compose()
 		if err != nil {
 			t.Fatalf("%s: %v", a.ID, err)
 		}
-		if strings.Contains(c, "{{") || strings.Contains(c, ":latest") || strings.Contains(c, ":release") {
+		if strings.Contains(c, "{{") || strings.Contains(c, ":latest") || strings.Contains(c, ":release") || strings.Contains(c, ":stable") {
 			t.Errorf("%s: compose memuat placeholder atau tag tak dipin", a.ID)
 		}
 		if !strings.Contains(c, "x-issboard-catalog: "+a.ID+"@"+a.Version) {
@@ -64,6 +76,32 @@ func TestAppTemplat(t *testing.T) {
 		}
 		if strings.Contains(c, "container_name") {
 			t.Errorf("%s: container_name membuat dua pemasangan bentrok", a.ID)
+		}
+		if strings.Contains(c, "docker.sock") && !strings.Contains(c, "SENGAJA TIDAK") {
+			t.Errorf("%s: socket Docker = root di host", a.ID)
+		}
+		if len(a.Services) == 0 {
+			t.Errorf("%s: daftar container kosong", a.ID)
+		}
+		webs, envs := 0, map[string]bool{}
+		for _, p := range a.Ports {
+			if p.Web {
+				webs++
+			}
+			if p.Proto != "tcp" && p.Proto != "udp" && p.Proto != "tcp+udp" {
+				t.Errorf("%s: proto %q", a.ID, p.Proto)
+			}
+			if p.Env != "" {
+				envs[p.Env] = true
+				if !strings.Contains(c, "${"+p.Env+"}:") {
+					t.Errorf("%s: port %s tidak dipakai compose", a.ID, p.Env)
+				}
+			} else if !a.HostNet && !strings.Contains(c, fmt.Sprintf("'%d:", p.Port)) {
+				t.Errorf("%s: port tetap %d tidak ada di compose", a.ID, p.Port)
+			}
+		}
+		if webs != 1 {
+			t.Errorf("%s: harus tepat satu port web, ada %d", a.ID, webs)
 		}
 		for _, s := range a.Subs {
 			sb, err := ops.ParseStackSub(s)
@@ -74,16 +112,59 @@ func TestAppTemplat(t *testing.T) {
 				t.Errorf("%s: folder data %s tidak dipakai compose", a.ID, sb.Name)
 			}
 		}
-		e1, err := a.Env(12345)
+		in := EnvInput{Host: "192.168.1.5", TZ: "Asia/Jakarta"}
+		e1, err := a.Env(in)
 		if err != nil {
-			t.Fatal(err)
+			t.Fatalf("%s: %v", a.ID, err)
 		}
-		e2, _ := a.Env(12345)
-		if strings.Contains(e1, "{{") || !strings.Contains(e1, "APP_PORT=12345") {
+		e2, _ := a.Env(in)
+		if strings.Contains(e1, "{{") {
 			t.Errorf("%s: .env belum terisi: %q", a.ID, e1)
+		}
+		for env := range envs {
+			if !strings.Contains(e1, env+"=") {
+				t.Errorf("%s: %s tidak ada di .env", a.ID, env)
+			}
 		}
 		if strings.Contains(e1, "PASSWORD=") && e1 == e2 {
 			t.Errorf("%s: rahasia tidak acak", a.ID)
+		}
+		if a.NeedsHost {
+			if _, err := a.Env(EnvInput{}); err == nil {
+				t.Errorf("%s: alamat host kosong diterima", a.ID)
+			}
+		}
+	}
+}
+
+// ISSBOARD_COMPOSE_CHECK=1 go test ./internal/catalog -run Compose: tiap
+// templat dirender lalu diperiksa `docker compose config` sungguhan.
+func TestComposeConfigDocker(t *testing.T) {
+	if os.Getenv("ISSBOARD_COMPOSE_CHECK") == "" {
+		t.Skip("set ISSBOARD_COMPOSE_CHECK=1 (butuh docker compose)")
+	}
+	for _, a := range Apps {
+		dir := t.TempDir()
+		c, _ := a.Compose()
+		e, _ := a.Env(EnvInput{Host: "192.168.1.5", TZ: "Asia/Jakarta"})
+		_ = os.WriteFile(filepath.Join(dir, "compose.yaml"), []byte(c), 0o644)
+		_ = os.WriteFile(filepath.Join(dir, ".env"), []byte(e), 0o600)
+		out, err := exec.Command("docker", "compose", "--project-directory", dir, "-p", "uji-"+a.ID, "config", "-q").CombinedOutput()
+		if err != nil {
+			t.Errorf("%s: %v\n%s", a.ID, err, out)
+		}
+	}
+}
+
+func TestValidHost(t *testing.T) {
+	for _, h := range []string{"192.168.1.5", "nas", "nas.rumah.lan", "[fd00::5]"} {
+		if !ValidHost(h) {
+			t.Errorf("%q ditolak", h)
+		}
+	}
+	for _, h := range []string{"", "a b", "x;rm", "-x", "host:80", "a\nb"} {
+		if ValidHost(h) {
+			t.Errorf("%q diterima", h)
 		}
 	}
 }

@@ -1,0 +1,20 @@
+# Dibuat dari Katalog issboard — Forgejo {{VERSION}}.
+# Sumber: dokumentasi Forgejo, instalasi Docker (forgejo.org/docs/latest/admin/installation/docker)
+# "Perbarui" di Katalog menulis ulang berkas ini dengan versi templat yang
+# lebih baru; .env tidak disentuh. Salinan lama: compose.yaml.issboard-bak.
+x-issboard-catalog: forgejo@{{VERSION}}
+
+services:
+  server:
+    image: codeberg.org/forgejo/forgejo:{{VERSION}}
+    environment:
+      USER_UID: 1000
+      USER_GID: 1000
+    restart: always
+    volumes:
+      - ./data:/data
+      - /etc/localtime:/etc/localtime:ro
+    ports:
+      - '${APP_PORT}:3000'
+      # git lewat SSH
+      - '${SSH_PORT}:22'

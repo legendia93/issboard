@@ -1,0 +1,20 @@
+# Dibuat dari Katalog issboard — Home Assistant {{VERSION}}.
+# Sumber: dokumentasi Home Assistant, instalasi Container (home-assistant.io/installation/linux)
+# "Perbarui" di Katalog menulis ulang berkas ini dengan versi templat yang
+# lebih baru; .env tidak disentuh. Salinan lama: compose.yaml.issboard-bak.
+x-issboard-catalog: homeassistant@{{VERSION}}
+
+services:
+  homeassistant:
+    image: ghcr.io/home-assistant/home-assistant:{{VERSION}}
+    # Seperti instalasi resminya: jaringan host (penemuan perangkat) dan
+    # privileged (akses USB/Bluetooth). Web di port 8123.
+    network_mode: host
+    privileged: true
+    stop_grace_period: 60s
+    environment:
+      TZ: ${TZ}
+    volumes:
+      - ./config:/config
+      - /run/dbus:/run/dbus:ro
+    restart: unless-stopped

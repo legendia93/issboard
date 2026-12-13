@@ -1,0 +1,47 @@
+# Dibuat dari Katalog issboard — Paperless-ngx {{VERSION}}.
+# Sumber: docker/compose/docker-compose.postgres.yml di repo (github.com/paperless-ngx/paperless-ngx)
+# "Perbarui" di Katalog menulis ulang berkas ini dengan versi templat yang
+# lebih baru; .env tidak disentuh. Salinan lama: compose.yaml.issboard-bak.
+x-issboard-catalog: paperless@{{VERSION}}
+
+services:
+  broker:
+    image: docker.io/valkey/valkey:9-alpine
+    restart: unless-stopped
+    volumes:
+      - redisdata:/data
+
+  db:
+    image: docker.io/library/postgres:18
+    restart: unless-stopped
+    volumes:
+      # database — dataset anak "postgres", recordsize 16K
+      - ./postgres:/var/lib/postgresql
+    environment:
+      POSTGRES_DB: paperless
+      POSTGRES_USER: paperless
+      POSTGRES_PASSWORD: ${DB_PASSWORD}
+
+  webserver:
+    image: ghcr.io/paperless-ngx/paperless-ngx:{{VERSION}}
+    restart: unless-stopped
+    depends_on:
+      - db
+      - broker
+    ports:
+      - '${APP_PORT}:8000'
+    volumes:
+      - ./data:/usr/src/paperless/data
+      - ./media:/usr/src/paperless/media
+      - ./export:/usr/src/paperless/export
+      # taruh berkas di sini (atau lewat SMB) untuk dipindai otomatis
+      - ./consume:/usr/src/paperless/consume
+    env_file: .env
+    environment:
+      PAPERLESS_REDIS: redis://broker:6379
+      PAPERLESS_DBHOST: db
+      PAPERLESS_DBENGINE: postgresql
+      PAPERLESS_DBPASS: ${DB_PASSWORD}
+
+volumes:
+  redisdata:

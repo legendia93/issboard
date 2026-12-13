@@ -246,8 +246,10 @@ keadaan host, filter kategori, rincian dengan tombol Pasang, dan tab
 sama dengan menu **Paket (APT)** — simulasi dulu, rencana, baru jalankan. Di
 menu Paket, daftar "bisa di-upgrade" bisa dicentang (upgrade pilihan), dan job
 APT menampilkan bilah progres (mengunduh/memasang, paket yang sedang
-dikerjakan). Tab **App** memasang Immich atau Vaultwarden sebagai stack
-biasa: pilih nama, pool (dataset `<pool>/stacks/<nama>` dengan dataset anak
+dikerjakan). Tab **App** memasang 17 app homelab populer (Immich, Jellyfin, Nextcloud,
+Paperless-ngx, Pi-hole, AdGuard Home, Nginx Proxy Manager, Vaultwarden, Home
+Assistant, …) sebagai stack Docker biasa — halaman menyebut container yang
+akan dibuat: pilih nama, pool (dataset `<pool>/stacks/<nama>` dengan dataset anak
 untuk data dan database, recordsize 16K untuk Postgres) atau folder biasa,
 dan port (dicek tidak bentrok). Kata sandi di `.env` dibangkitkan acak dan
 tidak ditampilkan; versi image dipin, dan **Perbarui** di tab Terpasang
@@ -455,7 +457,7 @@ adalah satu-satunya tempat hal itu bisa ketahuan.
 | `GET /api/v1/status` | seluruh snapshot: host, pools, datasets (termasuk kebijakan snapshot per-dataset), containers, smart, plus `verdict` & `findings[]`, dan `issboard` (versi, commit, waktu build — tampil di sebelah judul); `?fresh=1` (butuh sesi) membuang cache dulu |
 | `GET /api/v1/history` | ring buffer dua lapis yang ditulis `issboard-agent`; membaca berkas, tidak mengumpulkan apa pun |
 | `GET /api/v1/catalog` | (butuh sesi) katalog alat sistem dari binary + versi terpasang/kandidat tiap paket (`apt.info` di helper, hanya baca). Memasang/memperbarui lewat `GET /api/v1/apt/plan` lalu `POST /api/v1/apt/run` (op `install`, `remove`, `upgrade-some`) |
-| `POST /api/v1/catalog/apps/install` | (sesi + kata sandi) `{"app","name","pool","port"}` — stack baru dari templat katalog, rahasia `.env` dibangkitkan di server, lalu `compose up -d` |
+| `POST /api/v1/catalog/apps/install` | (sesi + kata sandi) `{"app","name","pool","ports":{"APP_PORT":…},"host"}` — stack baru dari templat katalog, rahasia `.env` dibangkitkan di server, lalu `compose up -d` |
 | `POST /api/v1/catalog/apps/update` | (sesi + kata sandi) `{"name"}` — compose stack katalog ditulis ulang ke versi templat sekarang (`.env` tetap), lalu pull + up |
 | `GET /api/v1/manage` | keadaan ARC, jadwal (timer, cron, smartd), apakah helper terpasang |
 | `GET /api/v1/session` | masuk atau belum, dan token CSRF kalau sudah |

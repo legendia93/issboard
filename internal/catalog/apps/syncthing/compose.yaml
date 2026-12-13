@@ -1,0 +1,26 @@
+# Dibuat dari Katalog issboard — Syncthing {{VERSION}}.
+# Sumber: README-Docker.md di repo (github.com/syncthing/syncthing)
+# "Perbarui" di Katalog menulis ulang berkas ini dengan versi templat yang
+# lebih baru; .env tidak disentuh. Salinan lama: compose.yaml.issboard-bak.
+x-issboard-catalog: syncthing@{{VERSION}}
+
+services:
+  syncthing:
+    image: docker.io/syncthing/syncthing:{{VERSION}}
+    # Jaringan host, seperti anjuran resminya: tanpa ini Syncthing tidak
+    # menemukan perangkat lain di jaringan lokal. Port-nya tetap: 8384
+    # (web), 22000 tcp/udp (sinkron), 21027 udp (penemuan).
+    network_mode: host
+    environment:
+      PUID: 1000
+      PGID: 1000
+      # Web terbuka di semua alamat — atur kata sandi GUI segera.
+      STGUIADDRESS: 0.0.0.0:8384
+    volumes:
+      - ./data:/var/syncthing
+    restart: unless-stopped
+    healthcheck:
+      test: curl -fkLsS -m 2 127.0.0.1:8384/rest/noauth/health | grep -o --color=never OK || exit 1
+      interval: 1m
+      timeout: 10s
+      retries: 3

@@ -1,0 +1,4 @@
+# Dibuat Katalog issboard.
+APP_PORT={{APP_PORT}}
+# Alamat yang boleh membuka Homepage (dipisah koma, tanpa spasi).
+ALLOWED_HOSTS={{HOST}}:{{APP_PORT}}

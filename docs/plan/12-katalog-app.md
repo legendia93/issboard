@@ -128,8 +128,9 @@ A1, A2, dan A4 dikerjakan dengan **usulan bawaannya** (pemilik: "lanjutkan",
 - A3 → daftar awal = isi tabel rak Alat sistem di atas; restic, rclone,
   sanoid, rsync, Samba, NFS, smartmontools, btop, ncdu, iperf3, fail2ban,
   tmux. Dikonfirmasi pemilik 13 Desember 2026.
-- Rak App mulai dengan **Immich** dan **Vaultwarden** (pemilik, 13 Desember
-  2026).
+- Rak App mulai dengan **Immich** dan **Vaultwarden**, lalu "semua app yang
+  populer di kalangan homelabber" (pemilik, 13 Desember 2026) — lihat
+  daftar di catatan 12B.
 - A4 → sementara **inisial berwarna pastel** untuk semua (belum ada SVG merek
   di repo; menambah Simple Icons = berkas SVG kecil + catatan lisensi).
 
@@ -217,3 +218,38 @@ Pertanyaan asli, untuk rujukan:
 - Port yang dipakai stack yang sedang **mati** tidak terdeteksi (hanya yang
   LISTEN).
 - 12C: Postgres Immich belum otomatis ditawarkan ke backup.
+
+### Rak App diperluas (13 Desember 2026)
+
+17 app, tiap templat dari contoh compose/instalasi Docker **resmi** pada
+tag rilis terbaru hari itu (sumber tertulis di kepala compose.yaml dan
+tampil di halaman), tag image diperiksa ada di registry, dan semuanya lolos
+`docker compose config` (`ISSBOARD_COMPOSE_CHECK=1 go test
+./internal/catalog -run Compose`).
+
+| Kategori | App (versi) |
+|---|---|
+| Foto & media | Immich v3.4.2, Jellyfin 12.4, Navidrome 0.65.0, Audiobookshelf 2.39.0 |
+| Berkas & dokumen | Nextcloud 35.0.4 (Postgres 17 + Redis + cron), Paperless-ngx 3.6.0 (Postgres 18 + Valkey, OCR ind+eng), Syncthing 2.2.0 |
+| Jaringan & DNS | Pi-hole 2026.11.0, AdGuard Home v1.0.2, Nginx Proxy Manager 2.17.1 |
+| Pemantauan & dasbor | Uptime Kuma 2.5.13, Homepage v2.10.0 |
+| Keamanan | Vaultwarden 1.37.5 |
+| Rumah | Home Assistant 2026.12.2, Mealie v3.33.0, FreshRSS 1.31.0 |
+| Pengembang | Forgejo 17.0.3 |
+
+- Model port: satu app bisa punya beberapa port; `Env` kosong = port tetap
+  (DNS 53, 80/443 NPM, app jaringan host). Semua dicek bentrok — TCP dari
+  `/proc/net/tcp*` (LISTEN), UDP dari `/proc/net/udp*`. Port 53 yang sudah
+  dipakai diberi petunjuk systemd-resolved/dnsmasq.
+- Placeholder `.env`: `{{<ENV port>}}`, `{{SECRET}}` (acak per kemunculan),
+  `{{TZ}}` (zona waktu host), `{{HOST}}` (location.hostname peramban,
+  divalidasi) — untuk domain tepercaya Nextcloud, Homepage, BASE_URL Mealie.
+- Halaman menyebut **container yang dibuat** (dibaca dari compose templat),
+  jaringan host / privileged bila ada, sumber templat, dan cara masuk
+  pertama kali (akun admin otomatis → kata sandi di `.env`; wizard; atau
+  akun bawaan Mealie).
+- Socket Docker tidak dipasang ke app mana pun (Homepage tanpa integrasi
+  Docker) — itu setara root di host.
+- **Tidak masuk dulu**: Stirling-PDF v3 (compose resminya membangun dari
+  sumber, image siap pakainya belum jelas), wg-easy v15 (jaringan IPv6
+  khusus; Tailscale mungkin lebih cocok), *arr/unduhan.

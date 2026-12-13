@@ -1,0 +1,7 @@
+# Dibuat Katalog issboard. Rahasia dibangkitkan acak.
+APP_PORT={{APP_PORT}}
+DB_PASSWORD={{SECRET}}
+# Akun admin pertama (pemasangan otomatis, tanpa wizard).
+ADMIN_PASSWORD={{SECRET}}
+# Alamat yang boleh membuka Nextcloud; tambah domain lain dipisah spasi.
+TRUSTED_DOMAINS={{HOST}} {{HOST}}:{{APP_PORT}}
