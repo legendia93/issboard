@@ -114,6 +114,43 @@ func isDBImage(image string) bool {
 	return false
 }
 
+// waitReady: tunggu database menerima koneksi, paling lama 60 detik.
+// Healthcheck bila ada; Postgres tanpa healthcheck ditanya pg_isready di
+// dalam container-nya; selain itu jeda singkat.
+func waitReady(ctx context.Context, c collector.Container) {
+	deadline := time.Now().Add(60 * time.Second)
+	ready := func() bool { return false }
+	switch {
+	case c.Health != "":
+		ready = func() bool {
+			cs, err := collector.CollectContainers(ctx, convertSocket)
+			if err != nil {
+				return false
+			}
+			for _, x := range cs {
+				if x.ID == c.ID {
+					return x.Health == "healthy"
+				}
+			}
+			return false
+		}
+	case strings.Contains(c.Image, "postgres") || strings.Contains(c.Image, "postgis") || strings.Contains(c.Image, "timescale"):
+		ready = func() bool { return exec.Command("docker", "exec", c.ID, "pg_isready", "-q").Run() == nil }
+	default:
+		fmt.Printf("menunggu %s 5 detik (tanpa healthcheck)\n", c.Name)
+		time.Sleep(5 * time.Second)
+		return
+	}
+	for time.Now().Before(deadline) {
+		if ready() {
+			fmt.Printf("siap: %s\n", c.Name)
+			return
+		}
+		time.Sleep(time.Second)
+	}
+	fmt.Printf("⚠ %s belum siap setelah 60 detik — app tetap dinyalakan\n", c.Name)
+}
+
 // treeSum: jumlah entri dan total ukuran berkas biasa, tanpa mengikuti
 // symlink. Dipakai untuk membandingkan salinan dengan aslinya.
 func treeSum(root string) (n int, size int64, err error) {
@@ -192,11 +229,17 @@ func runConvertJob(args []string) error {
 	fmt.Println(snap)
 
 	startAll := func() {
-		for _, c := range running {
+		for i, c := range running {
 			if _, err := collector.ContainerAction(ctx, convertSocket, c.ID, "start"); err != nil {
 				fmt.Printf("⚠ %s tidak menyala lagi: %v — nyalakan dari menu Docker\n", c.Name, err)
-			} else {
-				fmt.Printf("menyala: %s\n", c.Name)
+				continue
+			}
+			fmt.Printf("menyala: %s\n", c.Name)
+			// Database terakhir dalam kelompoknya: tunggu siap sebelum app.
+			if isDBImage(c.Image) && i+1 < len(running) && !isDBImage(running[i+1].Image) {
+				for _, d := range running[:i+1] {
+					waitReady(ctx, d)
+				}
 			}
 		}
 	}
