@@ -63,6 +63,28 @@ Formulir pendek, sisanya dari templat:
 - Katalog bukan pasar terbuka: daftarnya dikurasi di repo issboard dan
   ditinjau tiap rilis.
 
+## Menu APT: progres dan upgrade pilihan (dicatat 13 Desember 2026)
+
+Dua permintaan untuk menu Paket (APT) yang sudah ada, dikumpulkan di sini
+karena rak Alat sistem (12A) memakai job APT yang sama.
+
+- **Progres saat upgrade.** Sekarang halaman cuma menampilkan log mentah
+  (`journalctl -n 300`) tiap 2 detik. Usul: `apt-get` dijalankan dengan
+  `-o APT::Status-Fd=3`, fd 3 berupa pipe yang dibaca job
+  (`runAptJob` → `aptGet`), dan baris terakhir `dlstatus:`/`pmstatus:`
+  ditulis ke berkas kecil (mis. `/run/issboard/apt-progress`). `jobStatus`
+  ikut mengirim `{fase, persen, paket}`, lalu `JobLog` menampilkan bilah
+  progres "Mengunduh 4/11 · Memasang 37% · openssl". Baris status **tidak**
+  dicampur ke log: puluhan baris per paket akan mendorong log asli keluar
+  dari batas 300 baris.
+- **Upgrade pilihan.** Daftar "bisa di-upgrade" diberi kotak centang
+  (bawaan: semua, keamanan disorot). Operasi baru `upgrade-some` →
+  `apt-get install --only-upgrade <paket…>`: tidak pernah memasang paket
+  baru selain dependensi, dan paket yang belum terpasang ditolak. Melewati
+  jalur yang sama dengan operasi lain: `ValidatePkgs` (batas `AptMaxPkgs`
+  perlu dinaikkan atau dikecualikan untuk operasi ini), simulasi, pagar
+  `blockedRemovals`, lalu simulasi ulang di dalam job.
+
 ## Keputusan yang ditunggu
 
 - **A1 — rak mana dulu.** Alat sistem saja (cepat, semua mesinnya sudah
@@ -82,7 +104,7 @@ Formulir pendek, sisanya dari templat:
 
 | Langkah | Isi |
 |---|---|
-| 12A | rak Alat sistem: data katalog, kisi kartu, lembar rincian, lencana terpasang, rak "disarankan" — memakai job APT yang ada |
+| 12A | rak Alat sistem: data katalog, kisi kartu, lembar rincian, lencana terpasang, rak "disarankan" — memakai job APT yang ada; sekalian progres APT dan upgrade pilihan (bagian di atas) |
 | 12B | rak App: format templat, formulir pasang, rahasia dibangkitkan, cek port, dataset otomatis |
 | 12C | integrasi backup otomatis untuk app yang baru dipasang |
 | 12D | (opsional) katalog dari GitHub Pages bertanda tangan |
