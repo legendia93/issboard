@@ -229,6 +229,14 @@ type statusResponse struct {
 }
 
 func (s *Server) handleStatus(w http.ResponseWriter, r *http.Request) {
+	// ?fresh=1 (hanya untuk yang sudah masuk): halaman memintanya sesudah
+	// sebuah job selesai — cache dibuang saat job DIMULAI, jadi tanpa ini
+	// hasilnya (mis. dataset baru) baru terlihat setelah TTL habis.
+	if r.URL.Query().Get("fresh") == "1" {
+		if _, _, ok := s.session(r); ok {
+			s.cache.Invalidate()
+		}
+	}
 	var snap collector.Snapshot
 	if s.conf().Demo {
 		snap = collector.DemoSnapshot()

@@ -462,7 +462,13 @@ const DS_NAME = /^[A-Za-z0-9][A-Za-z0-9_.:-]{0,63}$/
 
 function Folders({ det, cur, d, kids, run, reload }: { det: DatasetDetail | null; cur: string; d?: Dataset; kids: number; run: Run; reload: () => void }) {
   const [size, setSize] = useState<Record<string, number | string>>({})
-  const { job, reload: reloadJob } = useJob('dir-convert', reload)
+  const { refresh } = useAdmin()
+  // Job selesai: rincian dan pohon (status) dimuat segar — dataset baru.
+  const { job, reload: reloadJob } = useJob('dir-convert', async () => {
+    reload()
+    await getJSON('api/v1/status?fresh=1').catch(() => null)
+    await refresh()
+  })
   const jobOn = !!job && job.state !== 'none'
   const running = job?.state === 'running'
   if (!det || det.name !== cur || (!det.folders?.length && !jobOn)) return null
@@ -522,7 +528,7 @@ function Folders({ det, cur, d, kids, run, reload }: { det: DatasetDetail | null
                 </p>
               </div>
               <div className="flex flex-wrap gap-2 sm:justify-end">
-                {DS_NAME.test(f.name) && !running ? (
+                {DS_NAME.test(f.name) && !f.name.includes('.issboard-lama-') && !running ? (
                   <ActBtn
                     root
                     label={tr('Jadikan dataset', 'Make dataset')}
