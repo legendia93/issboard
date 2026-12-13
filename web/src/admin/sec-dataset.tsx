@@ -9,7 +9,7 @@ import { getJSON } from '@/lib/api'
 import { bytes, cn, relTime } from '@/lib/format'
 import { findingsFor, ftitle, worstLevel } from '@/lib/findings'
 import { RANK } from '@/lib/sections'
-import type { Dataset, DatasetDetail, Finding, Level } from '@/lib/types'
+import type { Dataset, DatasetDetail, DatasetFolder, Finding, Level } from '@/lib/types'
 import { useAdmin } from './ctx'
 import { ActBtn, BtnRow, Fold, InlineFold, Note, SectionHead, SubmitBtn } from './ui'
 import { tr } from '@/lib/i18n'
@@ -272,6 +272,7 @@ export function SecDatasets() {
                 ) : null}
                 <Detail det={det} cur={cur} run={run} />
               </Card>
+              <Folders key={'f' + cur} det={det} cur={cur} d={curDs} kids={kids.length} run={run} />
               <div className="grid items-start gap-2">
                 <SnapForm key={'s' + cur} ds={cur} run={run} />
                 <PropForm key={'p' + cur} ds={cur} det={det} run={run} />
@@ -433,6 +434,107 @@ function Detail({ det, cur, run }: { det: DatasetDetail | null; cur: string; run
         ) : null}
       </div>
     </div>
+  )
+}
+
+/* Folder biasa langsung di dalam dataset (bukan dataset anak). Ukuran
+   diukur saat diminta — du di folder arsip besar bisa makan puluhan detik.
+   Hapus hanya untuk folder yang tidak dipakai container mana pun. */
+function Folders({ det, cur, d, kids, run }: { det: DatasetDetail | null; cur: string; d?: Dataset; kids: number; run: Run }) {
+  const [size, setSize] = useState<Record<string, number | string>>({})
+  if (!det || det.name !== cur || !det.folders?.length) return null
+  const measure = async (f: DatasetFolder) => {
+    setSize((x) => ({ ...x, [f.name]: '…' }))
+    try {
+      const r = await getJSON<{ bytes?: number; error?: string }>(
+        `api/v1/dataset/folder-size?dataset=${encodeURIComponent(cur)}&name=${encodeURIComponent(f.name)}`,
+      )
+      setSize((x) => ({ ...x, [f.name]: r.error ? r.error : (r.bytes ?? 0) }))
+    } catch (e) {
+      setSize((x) => ({ ...x, [f.name]: (e as Error).message }))
+    }
+  }
+  const snaps = d?.snapshot_count || 0
+  return (
+    <Card className="p-4 md:p-5">
+      <h3 className="text-sm font-semibold">
+        {tr('Folder biasa', 'Plain folders')} ({det.folders.length})
+      </h3>
+      <p className="mt-1 text-sm text-muted-foreground">
+        {kids
+          ? tr(
+              'Folder di sini bukan dataset: tidak punya snapshot, kuota, atau properti sendiri — ikut induknya. Untuk app, buat dataset anak.',
+              'These are not datasets: no snapshots, quota or properties of their own — they follow the parent. For an app, create a child dataset.',
+            )
+          : tr('Isi dataset ini yang berupa folder, bukan dataset anak.', 'Contents of this dataset that are folders, not child datasets.')}
+      </p>
+      <ul className="mt-3 divide-y rounded-lg border">
+        {det.folders.map((f) => {
+          const k = 'folder.destroy ' + cur + '/' + f.name
+          const sz = size[f.name]
+          const used = f.used_by || []
+          return (
+            <li key={f.name} className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-3 px-3 py-2.5 sm:px-4">
+              <div className="min-w-0">
+                <p className="flex flex-wrap items-center gap-x-2 gap-y-1">
+                  <span className="break-all font-mono text-sm font-medium">{f.name}</span>
+                  {f.compose ? <Badge>compose</Badge> : null}
+                </p>
+                <p className="text-xs text-muted-foreground">
+                  {tr('diubah', 'modified')} {relTime(f.modified)}
+                  {typeof sz === 'number' ? ' · ' + bytes(sz) : sz ? ' · ' + sz : ''}
+                  {used.length ? (
+                    <>
+                      {' · '}
+                      {tr('dipakai', 'used by')} <span className="font-mono">{used.join(', ')}</span>
+                    </>
+                  ) : null}
+                </p>
+              </div>
+              <div className="flex gap-2">
+                {sz === undefined ? (
+                  <Button size="sm" variant="outline" onClick={() => void measure(f)}>
+                    {tr('Ukur', 'Measure')}
+                  </Button>
+                ) : null}
+                {!used.length ? (
+                  <ActBtn
+                    root
+                    danger
+                    label={tr('Hapus', 'Delete')}
+                    k={k}
+                    onClick={() =>
+                      run(
+                        k,
+                        'api/v1/folders/destroy',
+                        { dataset: cur, name: f.name },
+                        {
+                          title: tr(`Hapus folder ${f.name}?`, `Delete folder ${f.name}?`),
+                          text:
+                            tr(
+                              `Seluruh isi ${cur}/${f.name}${typeof sz === 'number' ? ` (${bytes(sz)})` : ''} dihapus dari dataset. Tidak ada container yang memakainya. `,
+                              `Everything in ${cur}/${f.name}${typeof sz === 'number' ? ` (${bytes(sz)})` : ''} is deleted from the dataset. No container uses it. `,
+                            ) +
+                            (snaps
+                              ? tr(
+                                  `Salinannya masih ada di ${snaps} snapshot ${cur} sampai snapshot itu kedaluwarsa — ruang disk baru benar-benar lega setelahnya.`,
+                                  `A copy stays in ${cur}'s ${snaps} snapshots until they expire — disk space is only freed after that.`,
+                                )
+                              : tr(`${cur} tidak punya snapshot: tidak ada undo.`, `${cur} has no snapshots: there is no undo.`)),
+                          typeName: f.name,
+                          okLabel: tr('Hapus folder', 'Delete folder'),
+                          danger: true,
+                        },
+                      )
+                    }
+                  />
+                ) : null}
+              </div>
+            </li>
+          )
+        })}
+      </ul>
+    </Card>
   )
 }
 

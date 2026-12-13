@@ -92,6 +92,8 @@ func (s *Server) Routes(static http.Handler) http.Handler {
 	mux.HandleFunc("POST /api/v1/datasets", s.mutate("dataset.create", s.actDSCreate))
 	mux.HandleFunc("POST /api/v1/datasets/props", s.mutate("dataset.set", s.actDSSet))
 	mux.HandleFunc("POST /api/v1/datasets/destroy", s.mutate("dataset.destroy", s.actDSDestroy))
+	mux.HandleFunc("GET /api/v1/dataset/folder-size", s.authed(s.handleFolderSize))
+	mux.HandleFunc("POST /api/v1/folders/destroy", s.mutate("folder.destroy", s.actFolderDestroy))
 	mux.HandleFunc("GET /api/v1/cleaner", s.authed(s.handleCleaner))
 	mux.HandleFunc("GET /api/v1/docker/images", s.authed(s.handleImages))
 	mux.HandleFunc("POST /api/v1/cleaner/host/{op}", s.mutate("clean.host", s.actCleanHost))

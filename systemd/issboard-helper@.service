@@ -33,7 +33,9 @@
 # di /etc/NetworkManager/system-connections) dan netplan (netplan set/apply),
 # termasuk IPv6, dengan checkpoint yang sama; menulis compose_dirs (proyek
 # compose di luar akar stack yang disebut Docker sendiri); batas log di
-# daemon.json + restart Docker sebagai job issboard-job-docker-install.
+# daemon.json + restart Docker sebagai job issboard-job-docker-install;
+# folder biasa di dalam dataset: du -sxb (ukur) dan rm -rf --one-file-system
+# satu folder lewat systemd-run (bukan symlink, bukan/berisi mountpoint).
 # Tiap target dicocokkan dengan daftar dari sistem sebelum apa pun dijalankan.
 #
 # ⚠️ Unit ini punya mount namespace sendiri (ProtectSystem). Karena itu

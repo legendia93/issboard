@@ -44,7 +44,10 @@ const (
 	DSCreate    = "ds.create"
 	DSSet       = "ds.set"
 	DSDestroy   = "ds.destroy"
-	SanoidRun   = "sanoid.run"
+	// Folder biasa di dalam dataset: ukur (du) dan hapus (rm -rf).
+	DirSize    = "dir.size"
+	DirDestroy = "dir.destroy"
+	SanoidRun  = "sanoid.run"
 
 	// Fase 10B: ZFS dari nol. Kelas S/C — lewat mutateS (kata sandi diketik
 	// ulang) di issboard, dan dicocokkan ulang di sini.

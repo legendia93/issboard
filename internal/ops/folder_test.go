@@ -1,0 +1,133 @@
+package ops
+
+import (
+	"context"
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+	"time"
+)
+
+// folderExec: satu dataset "kolam/prod" ter-mount di mp; anak "kolam/prod/app"
+// tercatat ber-mountpoint mp/app (tidak ter-mount sungguhan di test).
+func folderExec(t *testing.T, mp string) (*[][]string, *Executor) {
+	t.Helper()
+	var ran [][]string
+	e := &Executor{
+		Now: func() time.Time { return time.Unix(1, 0) },
+		Run: func(_ context.Context, name string, args ...string) (string, error) {
+			ran = append(ran, append([]string{name}, args...))
+			switch {
+			case name == "zfs" && args[0] == "list" && args[len(args)-1] == "filesystem,volume":
+				return "kolam\nkolam/prod\nkolam/prod/app\n", nil
+			case name == "zfs" && args[0] == "list" && args[len(args)-1] == "filesystem":
+				return "/kolam\n" + mp + "\n" + mp + "/app\nnone\n", nil
+			case name == "zfs" && args[0] == "get":
+				return mp + "\nyes\n", nil
+			case name == "du":
+				return "59768832\t" + args[len(args)-1] + "\n", nil
+			}
+			return "", nil
+		},
+	}
+	return &ran, e
+}
+
+func mkTree(t *testing.T) string {
+	t.Helper()
+	mp := t.TempDir()
+	for _, d := range []string{"lama", "app", "Arsip Foto & Video", ".zfs"} {
+		if err := os.Mkdir(filepath.Join(mp, d), 0o755); err != nil {
+			t.Fatal(err)
+		}
+	}
+	_ = os.WriteFile(filepath.Join(mp, "lama", "compose.yml"), []byte("services: {}\n"), 0o644)
+	_ = os.WriteFile(filepath.Join(mp, "berkas.txt"), nil, 0o644)
+	_ = os.Symlink("/etc", filepath.Join(mp, "tautan"))
+	return mp
+}
+
+func TestListFolders(t *testing.T) {
+	mp := mkTree(t)
+	fs, err := ListFolders(mp, []string{mp, mp + "/app"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	var names []string
+	for _, f := range fs {
+		names = append(names, f.Name)
+	}
+	// app = mountpoint dataset, .zfs, berkas, dan symlink tidak ikut.
+	if got := strings.Join(names, "|"); got != "Arsip Foto & Video|lama" {
+		t.Fatalf("folder = %q", got)
+	}
+	if !fs[1].Compose || fs[0].Compose {
+		t.Fatalf("compose salah: %+v", fs)
+	}
+}
+
+func TestValidFolderName(t *testing.T) {
+	for _, bad := range []string{"", ".", "..", ".zfs", "a/b", "../etc", "x\x00"} {
+		if ValidFolderName(bad) == nil {
+			t.Errorf("%q seharusnya ditolak", bad)
+		}
+	}
+	for _, ok := range []string{"buwohan", "Arsip Foto & Video", ".cache"} {
+		if err := ValidFolderName(ok); err != nil {
+			t.Errorf("%q ditolak: %v", ok, err)
+		}
+	}
+}
+
+func TestDestroyFolder(t *testing.T) {
+	mp := mkTree(t)
+	ran, e := folderExec(t, mp)
+	out, err := e.destroyFolder(context.Background(), "kolam/prod", "lama")
+	if err != nil {
+		t.Fatal(err)
+	}
+	last := strings.Join((*ran)[len(*ran)-1], " ")
+	want := "rm -rf --one-file-system -- " + filepath.Join(mp, "lama")
+	if !strings.HasPrefix(last, "systemd-run ") || !strings.HasSuffix(last, want) {
+		t.Fatalf("perintah = %q", last)
+	}
+	if !strings.Contains(out, "dihapus") {
+		t.Fatalf("keluaran = %q", out)
+	}
+}
+
+func TestDestroyFolderPagar(t *testing.T) {
+	mp := mkTree(t)
+	cases := map[string]struct{ ds, name string }{
+		"dataset tak dikenal":  {"kolam/lain", "lama"},
+		"keluar dari mp":       {"kolam/prod", "../etc"},
+		"mountpoint dataset":   {"kolam/prod", "app"},
+		"symlink":              {"kolam/prod", "tautan"},
+		"berkas, bukan folder": {"kolam/prod", "berkas.txt"},
+		"tidak ada":            {"kolam/prod", "hilang"},
+	}
+	for name, c := range cases {
+		ran, e := folderExec(t, mp)
+		if _, err := e.destroyFolder(context.Background(), c.ds, c.name); err == nil {
+			t.Errorf("%s: seharusnya ditolak", name)
+		}
+		for _, r := range *ran {
+			if r[0] == "systemd-run" || r[0] == "rm" {
+				t.Errorf("%s: menjalankan %v", name, r)
+			}
+		}
+	}
+	if _, err := os.Stat(filepath.Join(mp, "lama")); err != nil {
+		t.Fatal("folder ikut hilang")
+	}
+}
+
+func TestFolderSize(t *testing.T) {
+	mp := mkTree(t)
+	_, e := folderExec(t, mp)
+	out, err := e.folderSize(context.Background(), "kolam/prod", "lama")
+	if err != nil || out != "59768832" {
+		t.Fatalf("size = %q, %v", out, err)
+	}
+}

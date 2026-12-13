@@ -298,6 +298,14 @@ export interface DatasetDetail {
   props?: { name: string; value: string; source?: string }[]
   snapshots?: { name: string; created: string; used_bytes: number; referenced_bytes: number }[]
   specs?: PropSpec[]
+  folders?: DatasetFolder[] | null
+}
+
+export interface DatasetFolder {
+  name: string
+  modified: string
+  compose?: boolean
+  used_by?: string[]
 }
 
 export interface Settings {

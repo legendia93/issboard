@@ -7,6 +7,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/legendia93/issboard/internal/collector"
 	"github.com/legendia93/issboard/internal/config"
 )
 
@@ -27,6 +28,7 @@ var mutasi = []struct{ path, body string }{
 	{"/api/v1/datasets", `{"parent":"pool-cepat","name":"baru","props":{"compression":"zstd"}}`},
 	{"/api/v1/datasets/props", `{"dataset":"pool-cepat/app","prop":"atime","value":"off"}`},
 	{"/api/v1/datasets/destroy", `{"dataset":"pool-cepat/media"}`},
+	{"/api/v1/folders/destroy", `{"dataset":"pool-cepat/app","name":"app-lama"}`},
 	{"/api/v1/sanoid/run", ""},
 	{"/api/v1/settings/notify", `{"values":{"ISSBOARD_TELEGRAM_CHAT_ID":"-100123"}}`},
 	{"/api/v1/settings/notify/test", ""},
@@ -125,6 +127,9 @@ func TestAksiDenganSesiDemo(t *testing.T) {
 		{"/api/v1/datasets/destroy", `{"dataset":"pool-cepat"}`},         // akar pool
 		{"/api/v1/datasets/destroy", `{"dataset":"pool-cepat/app"}`},     // punya anak (unggahan)
 		{"/api/v1/datasets/destroy", `{"dataset":"pool-cepat/tak-ada"}`}, // tidak ada
+		{"/api/v1/folders/destroy", `{"dataset":"pool-cepat/app","name":"../etc"}`},
+		{"/api/v1/folders/destroy", `{"dataset":"pool-cepat/app","name":"tak-ada"}`},
+		{"/api/v1/folders/destroy", `{"dataset":"pool-cepat/tak-ada","name":"app-lama"}`},
 		{"/api/v1/settings/notify", `{"values":{"ISSBOARD_TELEGRAM_CHAT_ID":"-1\nLD_PRELOAD=x"}}`},
 		{"/api/v1/settings/notify", `{"values":{"PATH":"/tmp"}}`},
 		{"/api/v1/settings/app", `{"values":{"history_file":"/tmp/x"}}`},
@@ -167,5 +172,23 @@ func TestPengaturanButuhSesi(t *testing.T) {
 	if w.Code != http.StatusOK || !strings.Contains(w.Body.String(), `"alert_repeat"`) ||
 		!strings.Contains(w.Body.String(), "ISSBOARD_TELEGRAM_TOKEN") {
 		t.Errorf("dengan sesi: HTTP %d %s", w.Code, w.Body.String())
+	}
+}
+
+func TestFolderUsers(t *testing.T) {
+	cs := []collector.Container{
+		{Name: "panoto", WorkDir: "/tank/prod/panoto"},
+		{Name: "panoto-db", Mounts: []string{"/tank/prod/db/panoto"}},
+		{Name: "lain", Mounts: []string{"/tank/prod/panoto-lama/data"}},
+		{Name: "isi", Mounts: []string{"/tank/prod/ngiri/storage"}},
+	}
+	if got := folderUsers(cs, "/tank/prod/panoto"); len(got) != 1 || got[0] != "panoto" {
+		t.Fatalf("panoto = %v", got) // panoto-lama bukan di dalam panoto
+	}
+	if got := folderUsers(cs, "/tank/prod/ngiri"); len(got) != 1 || got[0] != "isi" {
+		t.Fatalf("ngiri = %v", got)
+	}
+	if got := folderUsers(cs, "/tank/prod/buwohan"); len(got) != 0 {
+		t.Fatalf("buwohan = %v", got)
 	}
 }

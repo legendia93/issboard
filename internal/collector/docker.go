@@ -36,6 +36,10 @@ type Container struct {
 	// dipakai server — mis. menolak hapus dataset yang masih dipakai — dan
 	// tidak dikirim ke halaman.
 	Mounts []string `json:"-"`
+	// WorkDir: folder proyek compose (label working_dir). Seperti Mounts,
+	// hanya untuk server: folder stack yang masih punya container tidak
+	// boleh dihapus dari halaman Dataset.
+	WorkDir string `json:"-"`
 }
 
 func dockerClient(socket string, timeout time.Duration) *http.Client {
@@ -99,7 +103,8 @@ func parseContainers(r io.Reader) ([]Container, error) {
 	out := make([]Container, 0, len(raw))
 	for _, r := range raw {
 		c := Container{ID: r.ID, Image: r.Image, State: r.State, Status: r.Status,
-			Project: r.Labels["com.docker.compose.project"]}
+			Project: r.Labels["com.docker.compose.project"],
+			WorkDir: r.Labels["com.docker.compose.project.working_dir"]}
 		c.Health = healthFromStatus(r.Status)
 		for _, m := range r.Mounts {
 			if m.Source != "" {

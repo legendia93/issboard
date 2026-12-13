@@ -56,6 +56,18 @@ func DemoSnapshots(dataset string) []Snapshot {
 	return s
 }
 
+// DemoFolders: di pool-cepat/app mode demo ada satu app lama yang tertinggal
+// sebagai folder dan satu yang masih dipakai.
+func DemoFolders(dataset string) []Folder {
+	if dataset != "pool-cepat/app" {
+		return []Folder{}
+	}
+	return []Folder{
+		{Name: "app-lama", Modified: time.Date(2026, 10, 8, 7, 58, 0, 0, time.Local), Compose: true},
+		{Name: "app-baru", Modified: time.Now().Add(-3 * time.Hour), Compose: true, UsedBy: []string{"app-baru", "app-baru-db"}},
+	}
+}
+
 func DemoProps() []Prop {
 	return []Prop{
 		{"atime", "off", "inherited from pool-cepat"},

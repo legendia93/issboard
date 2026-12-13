@@ -15,6 +15,9 @@ import (
 	"fmt"
 	"net/http"
 	"os"
+	"path/filepath"
+	"sort"
+	"strconv"
 	"strings"
 
 	"github.com/legendia93/issboard/internal/collector"
@@ -211,7 +214,10 @@ type datasetResponse struct {
 	Props     []ops.Prop     `json:"props"`
 	Specs     []ops.PropSpec `json:"specs"`
 	Snapshots []ops.Snapshot `json:"snapshots"`
-	Errors    []string       `json:"errors,omitempty"`
+	// Folders: folder biasa langsung di dalam dataset ini (bukan anak
+	// dataset). nil = tidak bisa dibaca (tidak ter-mount, dll.).
+	Folders []ops.Folder `json:"folders"`
+	Errors  []string     `json:"errors,omitempty"`
 }
 
 // handleDataset (GET, baca saja): properti yang bisa diubah dan snapshot satu
@@ -225,7 +231,7 @@ func (s *Server) handleDataset(w http.ResponseWriter, r *http.Request) {
 	}
 	resp := datasetResponse{Name: name, Specs: ops.PropSpecs()}
 	if s.conf().Demo {
-		resp.Props, resp.Snapshots = ops.DemoProps(), ops.DemoSnapshots(name)
+		resp.Props, resp.Snapshots, resp.Folders = ops.DemoProps(), ops.DemoSnapshots(name), ops.DemoFolders(name)
 		writeJSON(w, http.StatusOK, resp)
 		return
 	}
@@ -236,7 +242,123 @@ func (s *Server) handleDataset(w http.ResponseWriter, r *http.Request) {
 	if resp.Snapshots, err = ops.ListSnapshots(r.Context(), name); err != nil {
 		resp.Errors = append(resp.Errors, err.Error())
 	}
+	if mp, err := ops.Mountpoint(r.Context(), name); err == nil && strings.HasPrefix(mp, "/") {
+		mps, _ := ops.MountpointsAll(r.Context())
+		if fs, err := ops.ListFolders(mp, mps); err == nil {
+			cs, _ := collector.CollectContainers(r.Context(), s.conf().DockerSocket)
+			for i := range fs {
+				fs[i].UsedBy = folderUsers(cs, filepath.Join(mp, fs[i].Name))
+			}
+			resp.Folders = fs
+		}
+	}
 	writeJSON(w, http.StatusOK, resp)
+}
+
+// folderUsers: container yang me-mount sesuatu di dalam p, atau yang proyek
+// compose-nya berada di p — termasuk yang sedang berhenti (docker ps -a).
+func folderUsers(cs []collector.Container, p string) []string {
+	in := func(x string) bool { x = filepath.Clean(x); return x == p || strings.HasPrefix(x, p+"/") }
+	var out []string
+	for _, c := range cs {
+		hit := c.WorkDir != "" && in(c.WorkDir)
+		for _, m := range c.Mounts {
+			hit = hit || in(m)
+		}
+		if hit {
+			out = append(out, c.Name)
+		}
+	}
+	sort.Strings(out)
+	return out
+}
+
+type folderReq struct {
+	Dataset string `json:"dataset"`
+	Name    string `json:"name"`
+}
+
+// folderTarget: pagar sisi issboard untuk folder — dataset dikenal (dan pool
+// ditampilkan), nama sah, folder memang ada di daftar folder biasa.
+func (s *Server) folderTarget(r *http.Request, b folderReq) (string, error) {
+	if err := s.knownDataset(r, b.Dataset); err != nil {
+		return "", err
+	}
+	if err := ops.ValidFolderName(b.Name); err != nil {
+		return "", bad("%v", err)
+	}
+	if s.conf().Demo {
+		for _, f := range ops.DemoFolders(b.Dataset) {
+			if f.Name == b.Name {
+				return "/" + b.Dataset + "/" + b.Name, nil
+			}
+		}
+		return "", bad("folder %q tidak ada di %s", b.Name, b.Dataset)
+	}
+	mp, err := ops.Mountpoint(r.Context(), b.Dataset)
+	if err != nil || !strings.HasPrefix(mp, "/") {
+		return "", bad("%s tidak ter-mount ke sebuah path", b.Dataset)
+	}
+	mps, err := ops.MountpointsAll(r.Context())
+	if err != nil {
+		return "", err
+	}
+	fs, err := ops.ListFolders(mp, mps)
+	if err != nil {
+		return "", err
+	}
+	for _, f := range fs {
+		if f.Name == b.Name {
+			return filepath.Join(mp, b.Name), nil
+		}
+	}
+	return "", bad("folder %q bukan folder biasa di %s", b.Name, b.Dataset)
+}
+
+// handleFolderSize (GET): ukuran satu folder, dihitung helper (du sebagai
+// root — issboard sendiri tidak bisa membaca semua folder app).
+func (s *Server) handleFolderSize(w http.ResponseWriter, r *http.Request) {
+	b := folderReq{Dataset: r.URL.Query().Get("dataset"), Name: r.URL.Query().Get("name")}
+	if _, err := s.folderTarget(r, b); err != nil {
+		writeJSON(w, http.StatusBadRequest, map[string]any{"error": err.Error()})
+		return
+	}
+	if s.conf().Demo {
+		writeJSON(w, http.StatusOK, map[string]any{"bytes": int64(57) << 20})
+		return
+	}
+	out, err := s.helper(r, ops.Request{Action: ops.DirSize, Target: b.Dataset, Name: b.Name})
+	if err != nil {
+		writeJSON(w, http.StatusOK, map[string]any{"error": err.Error()})
+		return
+	}
+	n, _ := strconv.ParseInt(strings.TrimSpace(out), 10, 64)
+	writeJSON(w, http.StatusOK, map[string]any{"bytes": n})
+}
+
+// actFolderDestroy: hapus satu folder biasa. Ditolak kalau ada container
+// (jalan atau berhenti) yang memakainya; Docker tak terjangkau juga tolak.
+// Helper memeriksa ulang path-nya sendiri.
+func (s *Server) actFolderDestroy(r *http.Request, actor string) (string, error) {
+	var b folderReq
+	if err := decode(r, &b); err != nil {
+		return "", err
+	}
+	p, err := s.folderTarget(r, b)
+	if err != nil {
+		return "", err
+	}
+	if s.conf().Demo {
+		return demoOut(ops.DirDestroy, p), nil
+	}
+	cs, err := collector.CollectContainers(r.Context(), s.conf().DockerSocket)
+	if err != nil {
+		return "", fmt.Errorf("tidak bisa memeriksa container yang memakai folder ini: %w", err)
+	}
+	if u := folderUsers(cs, p); len(u) > 0 {
+		return "", bad("masih dipakai container %s — hentikan & hapus container itu dulu", strings.Join(u, ", "))
+	}
+	return s.helper(r, ops.Request{Action: ops.DirDestroy, Target: b.Dataset, Name: b.Name, Actor: actor})
 }
 
 func decode(r *http.Request, v any) error {

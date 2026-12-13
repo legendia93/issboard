@@ -158,6 +158,10 @@ func (e *Executor) handle(ctx context.Context, req Request) (string, error) {
 
 	case DSDestroy:
 		return e.destroyDataset(ctx, req.Target)
+	case DirSize:
+		return e.folderSize(ctx, req.Target, req.Name)
+	case DirDestroy:
+		return e.destroyFolder(ctx, req.Target, req.Name)
 
 	case DSSet:
 		ds, err := e.dataset(ctx, req.Target)
