@@ -13,6 +13,7 @@ import (
 	"bufio"
 	"context"
 	"encoding/json"
+	"fmt"
 	"io"
 	"log"
 	"os"
@@ -22,6 +23,7 @@ import (
 	"github.com/legendia93/issboard/internal/collector"
 	"github.com/legendia93/issboard/internal/config"
 	"github.com/legendia93/issboard/internal/ops"
+	"github.com/legendia93/issboard/internal/version"
 )
 
 func main() {
@@ -29,6 +31,11 @@ func main() {
 	// JANGAN pernah menulis log ke sana.
 	log.SetFlags(0)
 	log.SetOutput(os.Stderr)
+
+	if len(os.Args) == 2 && os.Args[1] == "-version" {
+		fmt.Println("issboard-helper", version.String())
+		return
+	}
 
 	// `issboard-helper job <nama>`: pekerjaan panjang (fase 10B), dinyalakan
 	// helper sendiri lewat systemd-run sebagai unit sementara. Bukan lewat

@@ -2,10 +2,10 @@ import { LogOut, Menu, Moon, PanelLeft, Server, Sun, X } from 'lucide-react'
 import { useEffect, useRef, useState } from 'react'
 import { Badge } from '@/components/ui/badge'
 import { IconButton } from '@/components/IconButton'
-import { cn } from '@/lib/format'
+import { cn, verLabel, verTitle } from '@/lib/format'
 import { isDark, toggleTheme } from '@/lib/theme'
 import { LangButton } from '@/components/LangButton'
-import type { Level } from '@/lib/types'
+import type { BuildInfo, Level } from '@/lib/types'
 import { tr } from '@/lib/i18n'
 
 /* Shell halaman kelola:
@@ -60,6 +60,7 @@ export function AdminShell({
   user,
   host,
   demo,
+  build,
   updated,
   wide: wideMain,
   onLogout,
@@ -71,6 +72,7 @@ export function AdminShell({
   user?: string
   host?: string
   demo?: boolean
+  build?: BuildInfo
   updated?: string
   /** bagian yang butuh lebar penuh (Dashboard: grid 4 kolom) */
   wide?: boolean
@@ -114,7 +116,14 @@ export function AdminShell({
             </span>
             {open ? (
               <span className="grid min-w-0 flex-1 leading-tight">
-                <span className="truncate text-sm font-semibold">issboard</span>
+                <span className="flex min-w-0 items-baseline gap-1.5">
+                  <span className="text-sm font-semibold">issboard</span>
+                  {build ? (
+                    <span className="truncate font-mono text-xs text-muted-foreground" title={verTitle(build)}>
+                      {verLabel(build.version)}
+                    </span>
+                  ) : null}
+                </span>
                 <span className="truncate font-mono text-xs text-muted-foreground">{host || tr('Kelola host', 'Manage host')}</span>
               </span>
             ) : null}
@@ -140,6 +149,7 @@ export function AdminShell({
               {tr('Masuk sebagai', 'Signed in as')} <span className="font-medium text-foreground">{user}</span>
             </p>
           ) : null}
+          {open ? <BuildLine b={build} className="px-2" /> : null}
         </div>
       </aside>
 
@@ -212,7 +222,7 @@ export function AdminShell({
         </main>
       </div>
 
-      <Drawer refEl={drawer} items={items} cur={cur} badges={badges} host={host} user={user} />
+      <Drawer refEl={drawer} items={items} cur={cur} badges={badges} host={host} user={user} build={build} />
     </div>
   )
 }
@@ -270,6 +280,7 @@ function Drawer({
   badges,
   host,
   user,
+  build,
 }: {
   refEl: React.RefObject<HTMLDialogElement | null>
   items: NavItem[]
@@ -277,6 +288,7 @@ function Drawer({
   badges: NavBadges
   host?: string
   user?: string
+  build?: BuildInfo
 }) {
   const close = () => refEl.current?.close()
   return (
@@ -302,12 +314,26 @@ function Drawer({
           <NavGroups items={items} cur={cur} badges={badges} open big />
         </nav>
         {/* Dashboard ada di daftar bagian; Keluar di bar atas. */}
-        {user ? (
-          <p className="truncate border-t px-4 py-3 text-xs text-muted-foreground">
-            {tr('Masuk sebagai', 'Signed in as')} <span className="font-medium text-foreground">{user}</span>
-          </p>
-        ) : null}
+        <div className="border-t px-4 py-3">
+          {user ? (
+            <p className="truncate text-xs text-muted-foreground">
+              {tr('Masuk sebagai', 'Signed in as')} <span className="font-medium text-foreground">{user}</span>
+            </p>
+          ) : null}
+          <BuildLine b={build} />
+        </div>
       </div>
     </dialog>
+  )
+}
+
+/* Versi lengkap di kaki sidebar/laci: versi · commit. Tooltip = waktu build. */
+function BuildLine({ b, className }: { b?: BuildInfo; className?: string }) {
+  if (!b) return null
+  return (
+    <p className={cn('truncate font-mono text-[11px] text-muted-foreground/80', className)} title={verTitle(b)}>
+      issboard {verLabel(b.version)}
+      {b.commit ? ` · ${b.commit.slice(0, 7)}${b.dirty ? '+' : ''}` : null}
+    </p>
   )
 }

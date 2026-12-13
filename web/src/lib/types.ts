@@ -201,9 +201,18 @@ export function fsPct(f: Filesystem): number {
   return f.used + f.avail > 0 ? Math.ceil((f.used * 100) / (f.used + f.avail)) : 0
 }
 
+/** Versi issboard yang menjawab (internal/version). */
+export interface BuildInfo {
+  version: string
+  commit?: string
+  built?: string
+  dirty?: boolean
+}
+
 export interface Status {
   collected_at: string
   demo?: boolean
+  issboard?: BuildInfo
   host: Host
   system?: System
   pools?: Pool[]

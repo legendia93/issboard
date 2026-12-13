@@ -2,7 +2,8 @@ import { Moon, Sun } from 'lucide-react'
 import { useState } from 'react'
 import { Badge } from '@/components/ui/badge'
 import { IconButton } from '@/components/IconButton'
-import { cn } from '@/lib/format'
+import { cn, verLabel, verTitle } from '@/lib/format'
+import type { BuildInfo } from '@/lib/types'
 import { tr } from '@/lib/i18n'
 import { isDark, toggleTheme } from '@/lib/theme'
 import { LangButton } from '@/components/LangButton'
@@ -13,6 +14,7 @@ export function AppHeader({
   crumb,
   host,
   demo,
+  build,
   updated,
   wide,
   sub,
@@ -21,6 +23,8 @@ export function AppHeader({
   crumb?: string
   host?: string
   demo?: boolean
+  /** versi issboard, kecil di sebelah judul */
+  build?: BuildInfo
   updated?: string
   wide?: boolean
   sub?: React.ReactNode
@@ -36,6 +40,11 @@ export function AppHeader({
           <a href="./" className="rounded-md text-lg font-semibold tracking-tight">
             issboard
           </a>
+          {build ? (
+            <span className="shrink-0 font-mono text-xs text-muted-foreground" title={verTitle(build)}>
+              {verLabel(build.version)}
+            </span>
+          ) : null}
           {crumb ? <span className="text-sm text-muted-foreground">/ {crumb}</span> : null}
           {host ? (
             <Badge variant="secondary" className="min-w-0 max-w-[12rem] truncate font-mono max-sm:max-w-[7rem]">

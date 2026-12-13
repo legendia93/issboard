@@ -16,6 +16,7 @@ import (
 	"github.com/legendia93/issboard/internal/config"
 	"github.com/legendia93/issboard/internal/health"
 	"github.com/legendia93/issboard/internal/history"
+	"github.com/legendia93/issboard/internal/version"
 )
 
 type Server struct {
@@ -226,6 +227,9 @@ type statusResponse struct {
 	Verdict  health.Verdict   `json:"verdict"`
 	Findings []health.Finding `json:"findings"`
 	Demo     bool             `json:"demo,omitempty"`
+	// Versi issboard yang menjawab, untuk header halaman. Tidak lebih
+	// rahasia dari versi kernel dan daftar paket yang sudah ada di sini.
+	Issboard version.Info `json:"issboard"`
 }
 
 func (s *Server) handleStatus(w http.ResponseWriter, r *http.Request) {
@@ -259,6 +263,7 @@ func (s *Server) handleStatus(w http.ResponseWriter, r *http.Request) {
 		Verdict:  health.Summarize(fs),
 		Findings: fs,
 		Demo:     s.conf().Demo,
+		Issboard: version.Get(),
 	})
 }
 

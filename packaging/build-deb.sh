@@ -53,15 +53,18 @@ mkdir -p "$ROOT/DEBIAN" \
          "$ROOT/usr/share/doc/issboard" \
          "$ROOT/etc/issboard"
 
+# Versi ditanam di binary (internal/version): tampil di header halaman dan
+# `issboard -version`, sama dengan versi paketnya.
+LDFLAGS="-s -w -X github.com/legendia93/issboard/internal/version.Version=$VERSION"
 printf '==> membangun binary (%s, statis)\n' "$GOARCH"
 # CGO_ENABLED=0: binary benar-benar statis, jadi tidak ada dependensi runtime
 # yang bisa ikut rusak saat sistemnya sendiri sedang bermasalah — alasan yang
 # sama dengan memilih Go sejak awal.
-CGO_ENABLED=0 GOARCH="$GOARCH" go build -trimpath -ldflags "-s -w" -o "$ROOT/usr/bin/issboard" .
-CGO_ENABLED=0 GOARCH="$GOARCH" go build -trimpath -ldflags "-s -w" -o "$ROOT/usr/bin/issboard-agent" ./cmd/issboard-agent
+CGO_ENABLED=0 GOARCH="$GOARCH" go build -trimpath -ldflags "$LDFLAGS" -o "$ROOT/usr/bin/issboard" .
+CGO_ENABLED=0 GOARCH="$GOARCH" go build -trimpath -ldflags "$LDFLAGS" -o "$ROOT/usr/bin/issboard-agent" ./cmd/issboard-agent
 # Helper root di libexec, bukan bin: ia tidak untuk dijalankan orang, hanya
 # oleh issboard-helper@.service dengan socket sebagai stdin/stdout.
-CGO_ENABLED=0 GOARCH="$GOARCH" go build -trimpath -ldflags "-s -w" -o "$ROOT/usr/libexec/issboard-helper" ./cmd/issboard-helper
+CGO_ENABLED=0 GOARCH="$GOARCH" go build -trimpath -ldflags "$LDFLAGS" -o "$ROOT/usr/libexec/issboard-helper" ./cmd/issboard-helper
 chmod 0755 "$ROOT/usr/libexec/issboard-helper"
 # go build mengikuti umask, dan umask 002 menghasilkan 775 — bisa ditulis grup.
 # Isi paket tidak boleh bergantung pada umask mesin yang mem-build-nya.

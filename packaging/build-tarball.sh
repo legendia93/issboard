@@ -32,10 +32,13 @@ ROOT="dist/$NAME"
 rm -rf "$ROOT"
 mkdir -p "$ROOT/systemd" "$ROOT/libexec"
 
+# Versi ditanam di binary (internal/version): tampil di header halaman dan
+# `issboard -version`, sama dengan versi paketnya.
+LDFLAGS="-s -w -X github.com/legendia93/issboard/internal/version.Version=$VERSION"
 printf '==> membangun binary (%s, statis)\n' "$GOARCH"
-CGO_ENABLED=0 GOARCH="$GOARCH" go build -trimpath -ldflags "-s -w" -o "$ROOT/issboard" .
-CGO_ENABLED=0 GOARCH="$GOARCH" go build -trimpath -ldflags "-s -w" -o "$ROOT/issboard-agent" ./cmd/issboard-agent
-CGO_ENABLED=0 GOARCH="$GOARCH" go build -trimpath -ldflags "-s -w" -o "$ROOT/issboard-helper" ./cmd/issboard-helper
+CGO_ENABLED=0 GOARCH="$GOARCH" go build -trimpath -ldflags "$LDFLAGS" -o "$ROOT/issboard" .
+CGO_ENABLED=0 GOARCH="$GOARCH" go build -trimpath -ldflags "$LDFLAGS" -o "$ROOT/issboard-agent" ./cmd/issboard-agent
+CGO_ENABLED=0 GOARCH="$GOARCH" go build -trimpath -ldflags "$LDFLAGS" -o "$ROOT/issboard-helper" ./cmd/issboard-helper
 chmod 0755 "$ROOT/issboard" "$ROOT/issboard-agent" "$ROOT/issboard-helper"
 
 cp systemd/*.socket systemd/*.service systemd/*.timer "$ROOT/systemd/"

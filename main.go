@@ -34,6 +34,7 @@ import (
 	"github.com/legendia93/issboard/internal/auth"
 	"github.com/legendia93/issboard/internal/collector"
 	"github.com/legendia93/issboard/internal/config"
+	"github.com/legendia93/issboard/internal/version"
 )
 
 // Hasil build Vite (web/, `npm run build`). Ikut di-commit, supaya go build
@@ -49,7 +50,12 @@ func main() {
 	setPw := flag.Bool("set-password", false, "atur kata sandi operator (jalankan sebagai root), lalu keluar")
 	pwUser := flag.String("user", "admin", "nama operator untuk -set-password")
 	totpOff := flag.Bool("totp-off", false, "matikan TOTP (HP hilang); jalankan sebagai root, lalu keluar")
+	showVer := flag.Bool("version", false, "cetak versi lalu keluar")
 	flag.Parse()
+	if *showVer {
+		fmt.Println("issboard", version.String())
+		return
+	}
 
 	cfg, err := config.Load(*cfgPath)
 	if err != nil {

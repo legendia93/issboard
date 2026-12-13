@@ -247,6 +247,7 @@ export function Admin() {
           user={session.user}
           host={status?.host?.hostname}
           demo={status?.demo}
+          build={status?.issboard}
           updated={updated}
           wide={cur === 'dashboard'}
           onLogout={logout}

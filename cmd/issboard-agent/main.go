@@ -30,6 +30,7 @@ import (
 	"github.com/legendia93/issboard/internal/health"
 	"github.com/legendia93/issboard/internal/history"
 	"github.com/legendia93/issboard/internal/notify"
+	"github.com/legendia93/issboard/internal/version"
 )
 
 func main() {
@@ -42,7 +43,12 @@ func run() int {
 	demo := flag.Bool("demo", false, "data palsu; tidak menyentuh sistem dan tidak menulis berkas apa pun")
 	dry := flag.Bool("dry-run", false, "cetak pesannya, jangan kirim, jangan tandai sudah dikabari")
 	test := flag.Bool("test", false, "kirim SATU pesan uji ke semua kanal lalu keluar; tidak mengumpulkan, tidak menulis apa pun")
+	showVer := flag.Bool("version", false, "cetak versi lalu keluar")
 	flag.Parse()
+	if *showVer {
+		fmt.Println("issboard-agent", version.String())
+		return 0
+	}
 
 	cfg, err := config.Load(*cfgPath)
 	if err != nil {

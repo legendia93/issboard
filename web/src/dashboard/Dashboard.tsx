@@ -122,7 +122,7 @@ export function Dashboard({ embedded }: { embedded?: boolean } = {}) {
           {rangeBtn}
         </div>
       ) : (
-      <AppHeader host={d?.host?.hostname} demo={d?.demo} updated={updated} wide sub={<SystemInfo sys={d?.system} h={d?.host} />}>
+      <AppHeader host={d?.host?.hostname} demo={d?.demo} build={d?.issboard} updated={updated} wide sub={<SystemInfo sys={d?.system} h={d?.host} />}>
         {rangeBtn}
         {/* Halaman sendiri di tab yang sama: dashboard tetap halaman baca. */}
         <a className={buttonVariants({ variant: 'outline', size: 'sm' })} href="admin.html">

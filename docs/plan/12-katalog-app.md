@@ -85,6 +85,39 @@ karena rak Alat sistem (12A) memakai job APT yang sama.
   perlu dinaikkan atau dikecualikan untuk operasi ini), simulasi, pagar
   `blockedRemovals`, lalu simulasi ulang di dalam job.
 
+## Tab "Terpasang" dan versi (dicatat 13 Desember 2026)
+
+- **Tab Terpasang di Katalog**, di samping Alat sistem dan App: semua yang
+  sudah terpasang dari katalog, plus versinya.
+  - Alat sistem: versi terpasang dari `dpkg-query -W` (sudah ada di data
+    APT sebagai `Installed`), dan versi kandidat bila ada pembaruan
+    (`Candidate`) → lencana **ada pembaruan** + tombol Perbarui (memakai
+    upgrade pilihan di atas, satu paket).
+  - App: versi = tag image yang dipin di stack (`image:` dari
+    `docker compose config`), dibandingkan dengan pin di templat katalog
+    issboard yang sedang berjalan. Tag lebih baru di templat → lencana
+    **ada pembaruan**; "Perbarui" tetap keputusan pemilik (ganti tag +
+    pull + up, lewat jalur stack yang ada).
+  - Stack/paket yang dipasang di luar katalog tidak ikut tab ini (tetap di
+    menu Docker / APT), supaya tab ini tidak jadi daftar `dpkg -l` kedua.
+    Penanda asal-katalog: label compose `issboard.catalog=<id>@<versi>`
+    untuk App; untuk Alat sistem cukup "nama paket ada di katalog dan
+    terpasang".
+- **Versi issboard sendiri** — ✅ selesai 13 Desember 2026 (12V).
+  - `internal/version`: `Version` diisi `-X …/internal/version.Version=$VERSION`
+    di `build-deb.sh` dan `build-tarball.sh` (VERSION yang sama dengan nama
+    paket); commit dan waktu build dari info VCS Go, jadi `go build` lokal
+    tampil `dev` tapi tetap bisa dilacak.
+  - `/api/v1/status` membawa `issboard: {version, commit, built, dirty}`.
+    Terbuka seperti isi status lainnya (versi kernel dan paket sudah ada di
+    sana), jadi dashboard tanpa login pun menampilkannya.
+  - Tampil: `v0.15.0` kecil di sebelah judul header dashboard dan sidebar
+    kelola; kaki sidebar/laci HP: `issboard v0.15.0 · 1090d1e`; tooltip =
+    versi · commit · waktu build.
+  - `-version` di ketiga binary.
+  - Versi agent **tidak** perlu kartu sendiri: agent selalu dipasang dari
+    paket yang sama dengan issboard di host yang sama, jadi versinya sama.
+
 ## Keputusan yang ditunggu
 
 - **A1 — rak mana dulu.** Alat sistem saja (cepat, semua mesinnya sudah
@@ -104,7 +137,8 @@ karena rak Alat sistem (12A) memakai job APT yang sama.
 
 | Langkah | Isi |
 |---|---|
-| 12A | rak Alat sistem: data katalog, kisi kartu, lembar rincian, lencana terpasang, rak "disarankan" — memakai job APT yang ada; sekalian progres APT dan upgrade pilihan (bagian di atas) |
-| 12B | rak App: format templat, formulir pasang, rahasia dibangkitkan, cek port, dataset otomatis |
+| 12V | ✅ versi issboard ditanam di binary, tampil di sebelah judul dan kaki sidebar |
+| 12A | rak Alat sistem: data katalog, kisi kartu, lembar rincian, lencana terpasang, rak "disarankan" — memakai job APT yang ada; sekalian progres APT dan upgrade pilihan (bagian di atas), tab Terpasang untuk alat sistem |
+| 12B | rak App: format templat, formulir pasang, rahasia dibangkitkan, cek port, dataset otomatis, label asal-katalog + versi app di tab Terpasang |
 | 12C | integrasi backup otomatis untuk app yang baru dipasang |
 | 12D | (opsional) katalog dari GitHub Pages bertanda tangan |

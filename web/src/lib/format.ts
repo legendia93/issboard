@@ -26,6 +26,21 @@ export function round1(v: number): number {
   return Math.round(v * 10) / 10
 }
 
+/** "0.14.2" → "v0.14.2"; build lokal tanpa versi tetap "dev". */
+export function verLabel(v?: string): string {
+  if (!v) return ''
+  return /^\d/.test(v) ? 'v' + v : v
+}
+
+/** Teks tooltip versi: versi, commit, waktu build. */
+export function verTitle(b?: { version: string; commit?: string; built?: string; dirty?: boolean }): string {
+  if (!b) return ''
+  const parts = ['issboard ' + verLabel(b.version)]
+  if (b.commit) parts.push('commit ' + b.commit + (b.dirty ? '+dirty' : ''))
+  if (b.built) parts.push(new Date(b.built).toLocaleString())
+  return parts.join(' · ')
+}
+
 export function relTime(iso?: string): string {
   const t = iso ? new Date(iso).getTime() : 0
   if (!t) return '—'

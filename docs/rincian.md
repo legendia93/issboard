@@ -245,6 +245,12 @@ hanya baca; menghapus tetap lewat **Pembersih**. Semua aksi **mati** sampai kata
 sudo issboard -set-password              # user bawaan "admin"; -user untuk nama lain
 ```
 
+Versi yang berjalan tampil kecil di sebelah judul "issboard" (dashboard dan
+sidebar kelola; arahkan kursor untuk commit dan waktu build), atau lewat
+`issboard -version` / `issboard-agent -version` / `issboard-helper -version`.
+Build `go build` biasa berversi `dev`; paket .deb dan tarball membawa versi
+rilisnya.
+
 Aksi yang butuh root dikerjakan `issboard-helper` — dinyalakan per permintaan
 oleh `issboard-helper.socket`, yang dinyalakan paket. issboard sendiri tetap
 bukan root dan tidak memakai sudo. Jejak aksinya:
@@ -434,7 +440,7 @@ adalah satu-satunya tempat hal itu bisa ketahuan.
 | Endpoint | Isi |
 |---|---|
 | `GET /api/v1/health` | liveness, tanpa mengumpulkan apa pun |
-| `GET /api/v1/status` | seluruh snapshot: host, pools, datasets (termasuk kebijakan snapshot per-dataset), containers, smart, plus `verdict` & `findings[]`; `?fresh=1` (butuh sesi) membuang cache dulu |
+| `GET /api/v1/status` | seluruh snapshot: host, pools, datasets (termasuk kebijakan snapshot per-dataset), containers, smart, plus `verdict` & `findings[]`, dan `issboard` (versi, commit, waktu build — tampil di sebelah judul); `?fresh=1` (butuh sesi) membuang cache dulu |
 | `GET /api/v1/history` | ring buffer dua lapis yang ditulis `issboard-agent`; membaca berkas, tidak mengumpulkan apa pun |
 | `GET /api/v1/manage` | keadaan ARC, jadwal (timer, cron, smartd), apakah helper terpasang |
 | `GET /api/v1/session` | masuk atau belum, dan token CSRF kalau sudah |
