@@ -19,7 +19,7 @@ jobs:
     runs-on: ubuntu-latest
     env:
       # Kunci rahasia repo apt (armored). Tanpa secret ini langkah apt dilewati;
-      # cara membuatnya: docs/plan/04-distribusi.md → "Repo apt".
+      # cara membuatnya: docs/plan/done_04-distribusi.md → "Repo apt".
       APT_GPG_KEY: ${{ secrets.APT_GPG_KEY }}
     steps:
       - uses: actions/checkout@v4
