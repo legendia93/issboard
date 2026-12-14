@@ -38,6 +38,10 @@ type Tool struct {
 	// Image: repo image Docker yang setara (restic/restic) — dipakai bila
 	// alatnya jalan lewat Docker, bukan paket (mis. backup issboard).
 	Image string `json:"image,omitempty"`
+	// Repo: paketnya dari repo vendor resmi (ops.VendorRepos), bukan dari
+	// repo distro. Bila belum ada di sumber APT, halaman menawarkan
+	// menambahkannya — kunci dicocokkan dengan sidik jari yang tertulis.
+	Repo string `json:"repo,omitempty"`
 }
 
 var Categories = []Category{
@@ -83,6 +87,10 @@ var Tools = []Tool{
 	{ID: "iperf3", Pkg: "iperf3", Name: "iperf3", Cat: "network",
 		Desc: Text{"Ukur kecepatan jaringan antara dua mesin.", "Measure network speed between two machines."},
 		More: Text{"Satu sisi menjalankan iperf3 -s, sisi lain iperf3 -c <alamat>.", "One side runs iperf3 -s, the other iperf3 -c <address>."}},
+	{ID: "tailscale", Pkg: "tailscale", Name: "Tailscale", Cat: "network", Repo: "tailscale",
+		Desc: Text{"Jaringan pribadi (VPN mesh) untuk masuk ke server dari mana saja tanpa membuka port.", "A private mesh VPN to reach this server from anywhere without opening ports."},
+		More: Text{"Paket dari repo resmi Tailscale. Sesudah terpasang, jalankan sudo tailscale up di terminal lalu buka tautan masuknya; issboard tidak menyimpan akun Tailscale.", "Package from the official Tailscale repo. Once installed, run sudo tailscale up in a terminal and open the login link; issboard never stores your Tailscale account."},
+		Svc:  Text{"Layanan tailscaled langsung menyala, tapi belum tersambung sampai tailscale up dijalankan.", "The tailscaled service starts right away, but stays disconnected until tailscale up is run."}},
 	{ID: "fail2ban", Pkg: "fail2ban", Name: "fail2ban", Cat: "security",
 		Desc: Text{"Blokir alamat yang berulang kali gagal masuk SSH.", "Ban addresses that keep failing SSH logins."},
 		More: Text{"Aturan bawaannya sudah menjaga SSH. Berguna bila SSH terbuka ke internet.", "Its default rules already guard SSH. Useful when SSH is open to the internet."},

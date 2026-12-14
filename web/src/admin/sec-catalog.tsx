@@ -32,6 +32,9 @@ interface Tool {
   candidate?: string
   /** image Docker setara yang ada di host, mis. restic/restic:0.18.1 */
   docker?: string
+  /** paketnya dari repo vendor resmi (mis. Tailscale), bukan repo distro */
+  repo?: string
+  repo_info?: { id: string; name: string; uri: string; fingerprint: string }
 }
 interface InstalledApp {
   stack: string
@@ -247,7 +250,7 @@ export function SecCatalog() {
               <>
                 {cur ? (
                   <div ref={detailRef} className="scroll-mt-20">
-                    <Detail tool={cur} catTitle={catTitle(cur.cat)} running={running} onAsk={ask} onClose={() => setOpen('')}>
+                    <Detail tool={cur} catTitle={catTitle(cur.cat)} running={running} onAsk={ask} onStarted={apt.reloadJob} onClose={() => setOpen('')}>
                       {planView('detail')}
                     </Detail>
                   </div>
@@ -366,6 +369,7 @@ function StateBadge({ tool }: { tool: Tool }) {
   if (hasUpdate(tool)) return <Badge variant="warn">{tr('ada pembaruan', 'update available')}</Badge>
   if (tool.installed) return <Badge variant="secondary">{tr('terpasang', 'installed')}</Badge>
   if (tool.docker) return <Badge variant="secondary">{tr('lewat Docker', 'via Docker')}</Badge>
+  if (!tool.candidate && tool.repo) return <Badge variant="outline">{tr('perlu repo', 'needs repo')}</Badge>
   if (!tool.candidate) return <Badge variant="outline">{tr('tidak tersedia', 'unavailable')}</Badge>
   return null
 }
@@ -399,6 +403,7 @@ function Detail({
   catTitle,
   running,
   onAsk,
+  onStarted,
   onClose,
   children,
 }: {
@@ -406,9 +411,24 @@ function Detail({
   catTitle: string
   running: boolean
   onAsk: (r: PlanReq) => void
+  onStarted: () => Promise<void>
   onClose: () => void
   children: React.ReactNode
 }) {
+  const { act } = useAdmin()
+  const repo = tool.repo_info
+  const addRepo = async () => {
+    if (!repo) return
+    await act(`apt.repo ${repo.id}`, 'api/v1/apt/repo', { repo: repo.id }, {
+      title: tr(`Tambah repo resmi ${repo.name}?`, `Add the official ${repo.name} repo?`),
+      text: tr(
+        `Repo ${repo.uri} ditambahkan ke sumber APT. Kuncinya diunduh lalu dicocokkan dengan sidik jari ${repo.fingerprint} — tidak cocok = dibatalkan. Sesudah itu daftar paket diperbarui, lalu ${tool.name} bisa dipasang.`,
+        `The ${repo.uri} repo is added to the APT sources. Its key is downloaded and checked against fingerprint ${repo.fingerprint} — a mismatch aborts. The package list is then refreshed, and ${tool.name} can be installed.`,
+      ),
+      okLabel: tr('Tambah repo', 'Add repo'),
+    })
+    await onStarted()
+  }
   return (
     <Card className="grid gap-4 p-4 md:p-5">
       <div className="flex items-start gap-3">
@@ -454,7 +474,13 @@ function Detail({
           {tool.installed ? (
             <ActBtn root danger label={tr('Hapus…', 'Remove…')} k={`apt remove ${tool.pkg}`} onClick={() => onAsk({ op: 'remove', pkgs: [tool.pkg], where: 'detail' })} />
           ) : null}
-          {!tool.installed && !tool.candidate ? (
+          {!tool.installed && !tool.candidate && repo ? (
+            <>
+              <ActBtn root variant="default" label={tr(`Tambah repo ${repo.name}…`, `Add ${repo.name} repo…`)} k={`apt.repo ${repo.id}`} onClick={addRepo} />
+              <Note>{tr(`Paket ini dari repo resmi ${repo.name}, bukan dari repo distro.`, `This package comes from the official ${repo.name} repo, not the distro repo.`)}</Note>
+            </>
+          ) : null}
+          {!tool.installed && !tool.candidate && !repo ? (
             <Note>
               {tr('Tidak ada di daftar paket host ini. Perbarui daftar di', "Not in this host's package list. Refresh the list in")}{' '}
               <a href="#katalog/pembaruan" className="underline">

@@ -26,6 +26,9 @@ type catalogTool struct {
 	// Docker: image setara yang ada di host (restic/restic:0.18.1) — alatnya
 	// sudah dipakai lewat Docker walau paketnya tidak terpasang.
 	Docker string `json:"docker,omitempty"`
+	// RepoInfo: repo vendor tempat paketnya (nama, alamat, sidik jari kunci)
+	// untuk ditampilkan sebelum ditambahkan.
+	RepoInfo *ops.VendorRepo `json:"repo_info,omitempty"`
 }
 
 // catalogApp: kartu rak App + stack yang sudah dibuat darinya.
@@ -86,7 +89,11 @@ func (s *Server) handleCatalog(w http.ResponseWriter, r *http.Request) {
 	imgs := s.imageTags(r)
 	for _, t := range catalog.Tools {
 		v := vers[t.Pkg]
-		resp.Tools = append(resp.Tools, catalogTool{Tool: t, Installed: v.Installed, Candidate: v.Candidate, Docker: imgs[t.Image]})
+		ct := catalogTool{Tool: t, Installed: v.Installed, Candidate: v.Candidate, Docker: imgs[t.Image]}
+		if t.Repo != "" {
+			ct.RepoInfo = ops.VendorRepoByID(t.Repo)
+		}
+		resp.Tools = append(resp.Tools, ct)
 	}
 	st, err := s.stackList(r)
 	if err != nil {

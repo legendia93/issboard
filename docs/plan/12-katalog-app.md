@@ -60,7 +60,8 @@ Formulir pendek, sisanya dari templat:
   Docker).
 - Paket dari **repo luar** (misalnya Tailscale, Cloudflare) tidak di rak
   pertama: menambah repo luar butuh verifikasi kunci per vendor, seperti yang
-  sudah dilakukan untuk repo resmi Docker.
+  sudah dilakukan untuk repo resmi Docker. → 14 Des 2026: **Tailscale**
+  masuk (lihat "Repo vendor" di bawah).
 - Katalog bukan pasar terbuka: daftarnya dikurasi di repo issboard dan
   ditinjau tiap rilis.
 
@@ -216,8 +217,10 @@ Pertanyaan asli, untuk rujukan:
 - ~~Port yang dipakai stack yang sedang **mati** tidak terdeteksi (hanya yang
   LISTEN).~~ → 14 Des 2026: Pasang juga menolak port yang dipesan container
   berhenti (`HostConfig.PortBindings` lewat socket Docker), dengan nama
-  stack-nya. Stack yang container-nya sudah dihapus (`down`) tetap tidak
-  terlihat — compose-nya tidak dibaca.
+  stack-nya. ~~Stack yang container-nya sudah dihapus (`down`) tetap tidak
+  terlihat.~~ → 14 Des 2026: helper `stack.ports` membaca
+  `compose config --format json` stack terkelola yang tanpa container, dan
+  Pasang menolak port-nya ("dipesan stack X yang sedang di-down").
 - ~~12C: Postgres Immich belum otomatis ditawarkan ke backup.~~ → 12C di bawah.
 
 ### 12C — app langsung masuk backup (14 Desember 2026)
@@ -398,3 +401,22 @@ iss, jadi kini dikenali dan bisa diperbarui dari tab Terpasang.
 - Rencana pembaruan manual memperingatkan tag mengambang (`lts`,
   `latest`): versi yang jalan tidak terbaca, jadi turun versi tidak bisa
   dicegah otomatis (Portainer di iss: `lts` = 2.39.5 → 2.45.5).
+
+### Repo vendor: Tailscale (14 Desember 2026)
+
+- `ops.VendorRepos`: daftar tertutup repo APT resmi vendor — Docker (dipindah
+  ke sini dari `addDockerRepo`) dan Tailscale
+  (`pkgs.tailscale.com/stable/{distro}`, kunci
+  `2596A99EAAB33821893C0A79458CA832957F5868`, dicocokkan dengan keyring
+  skrip resmi di iss). Kunci diunduh, sidik jari dicocokkan, baru ditulis ke
+  `/etc/apt/keyrings/<id>.asc` + `sources.list.d/<id>.sources`.
+- Op APT `repo` (kelas S, `POST /api/v1/apt/repo`): tambah repo lalu
+  `apt update` dalam job apt. Repo yang sudah ada di sumber APT (dikenali
+  dari host-nya, walau ditulis skrip vendor dengan nama lain — seperti di
+  iss) tidak ditulis ulang.
+- Kartu Alat sistem **Tailscale** (Jaringan, `Repo: "tailscale"`): belum ada
+  repo → lencana "perlu repo" + tombol **Tambah repo Tailscale…** (konfirmasi
+  menyebut alamat dan sidik jari); sesudahnya Pasang seperti alat lain.
+  Login (`tailscale up`) tetap di terminal — issboard tidak menyimpan akun.
+- Di iss: Tailscale 1.106.5 sudah terpasang dari repo resmi, jadi langsung
+  terbaca terpasang dan pembaruannya ikut tab Terpasang.

@@ -66,7 +66,7 @@ func aptPath(p string) string { return filepath.Join(AptRoot, p) }
 // isinya.
 var aptOps = map[string]bool{
 	"update": true, "upgrade": true, "full-upgrade": true, "install": true, "remove": true,
-	"upgrade-some": true, "component": true, "unattended": true,
+	"upgrade-some": true, "component": true, "unattended": true, "repo": true,
 }
 
 // ValidAptOp: operasi yang dikenal.
@@ -797,6 +797,19 @@ func (e *Executor) aptRun(ctx context.Context, req Request) (string, error) {
 			return "", fmt.Errorf("komponen tidak dikenal: %q (boleh: %s)", req.Name, strings.Join(aptComponents, ", "))
 		}
 		args = append(args, req.Name)
+	case op == "repo":
+		r := VendorRepoByID(req.Name)
+		if r == nil {
+			return "", fmt.Errorf("repo tidak dikenal: %q", req.Name)
+		}
+		if vendorRepoPresent(*r) {
+			return "", fmt.Errorf("repo %s sudah ada di sumber APT — perbarui daftar paket saja", r.Name)
+		}
+		osr := osReleaseAt(aptPath("etc/os-release"))
+		if !isDebian(osr) && !isUbuntu(osr) {
+			return "", fmt.Errorf("repo %s hanya untuk Debian dan Ubuntu", r.Name)
+		}
+		args = append(args, r.ID)
 	case op == "unattended":
 		if !ValidUnattended(req.Name) {
 			return "", fmt.Errorf("mode pembaruan otomatis tidak dikenal: %q", req.Name)
@@ -863,6 +876,17 @@ func runAptJob(args []string) error {
 		}
 		for _, f := range changed {
 			fmt.Printf("ditambahkan ke %s (cadangan: %s.issboard-bak)\n", f, f)
+		}
+		return aptUpdate()
+	case op == "repo":
+		if len(rest) != 1 || VendorRepoByID(rest[0]) == nil {
+			return fmt.Errorf("repo tidak dikenal: %v", rest)
+		}
+		r := *VendorRepoByID(rest[0])
+		if vendorRepoPresent(r) {
+			fmt.Println("repo " + r.Name + " sudah ada di sumber APT")
+		} else if err := addVendorRepo(r, osReleaseAt(aptPath("etc/os-release"))); err != nil {
+			return err
 		}
 		return aptUpdate()
 	case op == "unattended":

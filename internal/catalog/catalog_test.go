@@ -35,6 +35,9 @@ func TestKatalogSah(t *testing.T) {
 		if x.Desc.ID == "" || x.Desc.EN == "" || x.More.ID == "" || x.More.EN == "" {
 			t.Errorf("%s: deskripsi dua bahasa belum lengkap", x.ID)
 		}
+		if x.Repo != "" && ops.VendorRepoByID(x.Repo) == nil {
+			t.Errorf("%s: repo %q tidak ada di ops.VendorRepos", x.ID, x.Repo)
+		}
 		switch x.Hint {
 		case "", "zfs", "disks", "backup":
 		default:

@@ -3,7 +3,7 @@ package api
 // Fase 10A — APT lewat halaman kelola. Kelas aksi (plan 10A):
 //   - update daftar paket: A (mutate)
 //   - pembaruan otomatis: B (mutate)
-//   - upgrade / full-upgrade / pasang / hapus / komponen repo: S (mutateS,
+//   - upgrade / full-upgrade / pasang / hapus / komponen repo / repo vendor: S (mutateS,
 //     kata sandi diketik ulang) — setara root: skrip postinst jalan sebagai root.
 //
 // Baca (keadaan, cari, rencana) cukup sesi. Validasi di sini penyaring awal;
@@ -129,6 +129,25 @@ func (s *Server) actAptComponent(r *http.Request, actor string) (string, error) 
 		return demoOut(ops.AptRun, "component "+b.Component), nil
 	}
 	return s.helper(r, ops.Request{Action: ops.AptRun, Target: "component", Name: b.Component, Actor: actor})
+}
+
+// actAptRepo: {"repo"} → repo vendor dari daftar tertutup (ops.VendorRepos)
+// ditambahkan, kuncinya dicocokkan dengan sidik jari, lalu apt update.
+func (s *Server) actAptRepo(r *http.Request, actor string) (string, error) {
+	var b struct {
+		Repo string `json:"repo"`
+	}
+	if err := decode(r, &b); err != nil {
+		return "", err
+	}
+	if ops.VendorRepoByID(b.Repo) == nil {
+		return "", bad("repo tidak dikenal: %q", b.Repo)
+	}
+	if s.conf().Demo {
+		s.demoAptAt.Store(time.Now().UnixMilli())
+		return demoOut(ops.AptRun, "repo "+b.Repo), nil
+	}
+	return s.helper(r, ops.Request{Action: ops.AptRun, Target: "repo", Name: b.Repo, Actor: actor})
 }
 
 func (s *Server) actAptUnattended(r *http.Request, actor string) (string, error) {

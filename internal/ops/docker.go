@@ -21,7 +21,6 @@ import (
 	"encoding/json"
 	"fmt"
 	"io"
-	"net/http"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -1162,11 +1161,6 @@ func (e *Executor) dockerInstall(ctx context.Context, req Request) (string, erro
 
 // ---------- job pemasangan Docker ----------
 
-// dockerKeyFingerprint: kunci penanda tangan repo resmi Docker
-// (docs.docker.com/engine/install/debian). Kunci yang diunduh dicocokkan
-// dengan ini sebelum ditulis — HTTPS saja tidak cukup jadi akar kepercayaan.
-const dockerKeyFingerprint = "9DC858229FC7DD38854AE2D88D81803C0EBFCD88"
-
 // logBounded: hanya json-file (bawaan) yang tumbuh tanpa batas kalau tidak
 // diberi max-size. local, journald, syslog, dan lainnya diatur di tempat lain.
 func logBounded(driver string, opts map[string]any) bool {
@@ -1391,54 +1385,7 @@ func mergeDaemonJSON(dj map[string]any, dataRoot string) ([]byte, bool) {
 }
 
 func addDockerRepo(osr map[string]string) error {
-	distro := "debian"
-	if isUbuntu(osr) {
-		distro = "ubuntu"
-	}
-	code := osr["VERSION_CODENAME"]
-	if code == "" {
-		code = osr["UBUNTU_CODENAME"]
-	}
-	if code == "" || !regexp.MustCompile(`^[a-z]+$`).MatchString(code) {
-		return fmt.Errorf("codename distro tidak terbaca dari /etc/os-release")
-	}
-	url := "https://download.docker.com/linux/" + distro + "/gpg"
-	step("mengunduh kunci repo Docker: " + url)
-	cl := &http.Client{Timeout: 30 * time.Second}
-	resp, err := cl.Get(url)
-	if err != nil {
-		return err
-	}
-	defer resp.Body.Close()
-	if resp.StatusCode != 200 {
-		return fmt.Errorf("unduh kunci: HTTP %d", resp.StatusCode)
-	}
-	key, err := io.ReadAll(io.LimitReader(resp.Body, 64<<10))
-	if err != nil {
-		return err
-	}
-	fp, err := armoredFingerprint(key)
-	if err != nil {
-		return fmt.Errorf("kunci Docker tidak terbaca: %w", err)
-	}
-	if fp != dockerKeyFingerprint {
-		return fmt.Errorf("sidik jari kunci %s TIDAK cocok dengan kunci resmi Docker %s — dibatalkan", fp, dockerKeyFingerprint)
-	}
-	fmt.Printf("sidik jari cocok: %s\n", fp)
-	arch, err := exec.Command("dpkg", "--print-architecture").Output()
-	if err != nil {
-		return err
-	}
-	if err := os.MkdirAll("/etc/apt/keyrings", 0o755); err != nil {
-		return err
-	}
-	if err := writeAtomic("/etc/apt/keyrings/docker.asc", key, 0o644); err != nil {
-		return err
-	}
-	src := fmt.Sprintf("# Ditulis issboard.\nTypes: deb\nURIs: https://download.docker.com/linux/%s\nSuites: %s\nComponents: stable\nArchitectures: %s\nSigned-By: /etc/apt/keyrings/docker.asc\n",
-		distro, code, strings.TrimSpace(string(arch)))
-	fmt.Print(src)
-	return writeAtomic("/etc/apt/sources.list.d/docker.sources", []byte(src), 0o644)
+	return addVendorRepo(*VendorRepoByID("docker"), osr)
 }
 
 // armoredFingerprint: sidik jari v4 kunci utama (paket pertama, tag 6) dari

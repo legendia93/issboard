@@ -187,6 +187,7 @@ func (s *Server) Routes(static http.Handler) http.Handler {
 	mux.HandleFunc("POST /api/v1/apt/update", s.mutate("apt.update", s.actAptUpdate))
 	mux.HandleFunc("POST /api/v1/apt/run", s.mutateS("apt.run", s.actAptRun))
 	mux.HandleFunc("POST /api/v1/apt/component", s.mutateS("apt.component", s.actAptComponent))
+	mux.HandleFunc("POST /api/v1/apt/repo", s.mutateS("apt.repo", s.actAptRepo))
 	mux.HandleFunc("POST /api/v1/apt/unattended", s.mutate("apt.unattended", s.actAptUnattended))
 
 	mux.HandleFunc("GET /api/v1/settings", s.authed(s.handleSettings))
