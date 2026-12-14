@@ -397,6 +397,20 @@ func (s *Server) actAppInstall(r *http.Request, actor string) (string, error) {
 				}
 			}
 		}
+		// Stack yang di-down tidak punya container lagi: port-nya hanya
+		// tertulis di berkas compose-nya.
+		if out, err := s.helper(r, ops.Request{Action: ops.StackPorts}); err == nil {
+			var sp []ops.StackPort
+			if json.Unmarshal([]byte(out), &sp) == nil {
+				for _, p := range ports {
+					for _, x := range sp {
+						if x.Port == p.port && strings.Contains(p.proto, x.Proto) {
+							return "", bad("port %d (%s) dipesan stack %s yang sedang di-down — pilih port lain", p.port, p.label, x.Stack)
+						}
+					}
+				}
+			}
+		}
 	}
 	compose, err := a.Compose()
 	if err != nil {

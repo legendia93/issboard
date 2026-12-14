@@ -256,6 +256,8 @@ func (e *Executor) handle(ctx context.Context, req Request) (string, error) {
 		return e.dockerInstall(ctx, req)
 	case StackList:
 		return e.stackList(ctx)
+	case StackPorts:
+		return e.stackPorts(ctx)
 	case StackGet:
 		return e.stackGet(ctx, req.Target)
 	case StackEnv:
