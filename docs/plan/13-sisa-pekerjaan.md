@@ -11,6 +11,7 @@ yang tumbuh besar dipecah jadi plan sendiri.
 | | Butir |
 |---|---|
 | ✅ | (`v0.19.0`) Dataset → rincian: daftar Snapshot bisa dilipat. Dataset seperti `prod` punya 83 snapshot, dan daftarnya terlalu panjang (sekarang dipotong di 50, tanpa lipatan). Usul: dilipat bawaan dengan ringkasan "83 snapshot · terakhir 54 mnt lalu", 5 terbaru tampil, sisanya di balik "lainnya" |
+| ✅ | Log job (APT/stack) dilipat setelah selesai. Unit systemd-nya tetap `active (exited)` sampai job berikutnya, jadi log lama terus terbuka di halaman. Yang selesai dengan baik kini satu baris + "lihat log"; yang berjalan atau gagal tetap terbuka |
 | ⬜ | Disk & folder → folder yang dipantau: `/tank-cctv/lookna` terbaca "0 files · 37K", padahal isinya rekaman CCTV. Pengukur tidak bisa membaca `recordings/.nvr` dan folder kamera (izin) |
 
 ## Folder biasa → dataset (13 Desember 2026)
