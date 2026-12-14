@@ -212,8 +212,11 @@ Pertanyaan asli, untuk rujukan:
 ### Terbuka
 
 - ~~Tata letak di iss~~ → akar stack bisa diatur (lihat di bawah).
-- Port yang dipakai stack yang sedang **mati** tidak terdeteksi (hanya yang
-  LISTEN).
+- ~~Port yang dipakai stack yang sedang **mati** tidak terdeteksi (hanya yang
+  LISTEN).~~ → 14 Des 2026: Pasang juga menolak port yang dipesan container
+  berhenti (`HostConfig.PortBindings` lewat socket Docker), dengan nama
+  stack-nya. Stack yang container-nya sudah dihapus (`down`) tetap tidak
+  terlihat — compose-nya tidak dibaca.
 - ~~12C: Postgres Immich belum otomatis ditawarkan ke backup.~~ → 12C di bawah.
 
 ### 12C — app langsung masuk backup (14 Desember 2026)

@@ -382,6 +382,21 @@ func (s *Server) actAppInstall(r *http.Request, actor string) (string, error) {
 				return "", bad("port %d (%s) sudah dipakai di host ini%s", p.port, p.label, hint)
 			}
 		}
+		// Container yang berhenti tidak LISTEN, tapi memesan port-nya: stack
+		// itu akan gagal menyala lagi kalau port-nya diambil app baru.
+		if sp, err := collector.StoppedPorts(r.Context(), s.conf().DockerSocket); err == nil {
+			for _, p := range ports {
+				for _, x := range sp {
+					if x.Port == p.port && strings.Contains(p.proto, x.Proto) {
+						who := x.Container
+						if x.Project != "" {
+							who = "stack " + x.Project
+						}
+						return "", bad("port %d (%s) dipesan %s yang sedang mati — pilih port lain", p.port, p.label, who)
+					}
+				}
+			}
+		}
 	}
 	compose, err := a.Compose()
 	if err != nil {
