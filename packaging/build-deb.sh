@@ -172,6 +172,8 @@ case "$1" in configure)
     systemctl enable --now issboard-db.timer || true
     # Ukuran folder yang dipantau: malam hari; tanpa watch_dirs tidak ada yang diukur.
     systemctl enable --now issboard-dirs.timer || true
+    # Snapshot buatan issboard kedaluwarsa (snap_keep_days, bawaan 14 hari).
+    systemctl enable --now issboard-snap-expire.timer || true
     systemctl enable --now issboard-agent.timer || true
     # Socket helper root. Tanpa kredensial (/etc/issboard/auth) tidak ada
     # satu pun aksi yang bisa sampai ke sini: issboard menolaknya lebih dulu.
@@ -193,7 +195,7 @@ cat > "$ROOT/DEBIAN/prerm" <<'PRERM'
 set -e
 if [ "$1" = remove ] && [ -d /run/systemd/system ]; then
   for u in issboard.socket issboard.service issboard-agent.timer \
-           issboard-smart.timer issboard-db.timer issboard-dirs.timer issboard-helper.socket \
+           issboard-smart.timer issboard-db.timer issboard-dirs.timer issboard-snap-expire.timer issboard-helper.socket \
            issboard-backup.timer issboard-backup-uji.timer; do
     systemctl disable --now "$u" || true
   done

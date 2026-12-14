@@ -12,7 +12,7 @@ import { tr } from '@/lib/i18n'
 
 const SECRET = ['ISSBOARD_TELEGRAM_TOKEN', 'ISSBOARD_NTFY_TOPIC', 'ISSBOARD_NTFY_TOKEN'] as const
 const PLAIN = ['ISSBOARD_TELEGRAM_CHAT_ID', 'ISSBOARD_NTFY_URL'] as const
-const SELECTS = ['notify_min_level', 'notify_backup', 'alert_repeat', 'idle_timeout'] as const
+const SELECTS = ['notify_min_level', 'notify_backup', 'alert_repeat', 'idle_timeout', 'snap_keep_days'] as const
 
 const OPTIONS: Record<(typeof SELECTS)[number], [string, string][]> = {
   notify_min_level: [
@@ -31,6 +31,13 @@ const OPTIONS: Record<(typeof SELECTS)[number], [string, string][]> = {
     ['48h0m0s', tr('2 hari', '2 days')],
     ['168h0m0s', tr('7 hari', '7 days')],
   ],
+  snap_keep_days: [
+    ['7', tr('7 hari', '7 days')],
+    ['14', tr('14 hari', '14 days')],
+    ['30', tr('30 hari', '30 days')],
+    ['90', tr('90 hari', '90 days')],
+    ['0', tr('Jangan pernah (hapus sendiri)', 'Never (delete them yourself)')],
+  ],
   idle_timeout: [
     ['1m0s', tr('1 menit', '1 minute')],
     ['5m0s', tr('5 menit', '5 minutes')],
@@ -45,6 +52,10 @@ const LABELS: Record<string, string> = {
   notify_backup: tr('Kabar backup harian', 'Daily backup report'),
   alert_repeat: tr('Ingatkan lagi temuan yang masih ada setiap', 'Remind about open findings every'),
   idle_timeout: tr('Dashboard berhenti sendiri setelah menganggur', 'Dashboard stops itself after idling'),
+  snap_keep_days: tr(
+    'Snapshot buatan issboard (issboard_…, pra-konversi, pra-pembaruan) dihapus setelah',
+    'Snapshots made by issboard (issboard_…, pre-conversion, pre-update) are deleted after',
+  ),
   snapshot_exempt: tr('Dataset yang tidak perlu snapshot', 'Datasets that need no snapshots'),
   pools: tr('Pool yang ditampilkan', 'Pools shown'),
   clean_keep: tr('Image Docker yang tidak boleh dibersihkan', 'Docker images never offered for cleaning'),
@@ -211,6 +222,7 @@ function AppForm({ s, reload }: { s: Settings; reload: () => Promise<void> }) {
     notify_backup: app.notify_backup?.value || 'on',
     alert_repeat: app.alert_repeat?.value || '',
     idle_timeout: app.idle_timeout?.value || '',
+    snap_keep_days: app.snap_keep_days?.value || '14',
     snapshot_exempt: (app.snapshot_exempt?.value || '').split(',').map((x) => x.trim()).filter(Boolean).join('\n'),
     pools: (app.pools?.value || '').split(',').map((x) => x.trim()).filter(Boolean),
     clean_keep: (app.clean_keep?.value || '').split(',').map((x) => x.trim()).filter(Boolean).join('\n'),

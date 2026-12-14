@@ -8,6 +8,7 @@ import (
 	"path/filepath"
 	"regexp"
 	"sort"
+	"strconv"
 	"strings"
 	"time"
 )
@@ -222,6 +223,12 @@ var settingsKeys = map[string]func(string) error{
 		return nil
 	},
 	"alert_repeat": durationIn(time.Hour, 30*24*time.Hour),
+	"snap_keep_days": func(v string) error {
+		if n, err := strconv.Atoi(v); err != nil || n < 0 || n > 3650 {
+			return fmt.Errorf("snap_keep_days harus 0–3650 (0 = tidak pernah dihapus)")
+		}
+		return nil
+	},
 	"idle_timeout": func(v string) error {
 		if v == "0" || v == "0s" {
 			return nil

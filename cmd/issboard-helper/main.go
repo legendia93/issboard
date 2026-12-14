@@ -91,6 +91,24 @@ func main() {
 		os.Exit(0)
 	}
 
+	// `issboard-helper snap-expire [config]`: issboard-snap-expire.timer —
+	// snapshot buatan issboard yang lebih tua dari snap_keep_days dihapus.
+	if len(os.Args) >= 2 && os.Args[1] == "snap-expire" {
+		path := "/etc/issboard.yaml"
+		if len(os.Args) == 3 {
+			path = os.Args[2]
+		}
+		c, err := config.Load(path)
+		if err == nil {
+			err = ops.ExpireSnapshots(c.SnapKeepDays)
+		}
+		if err != nil {
+			log.Printf("snap-expire: %v", err)
+			os.Exit(1)
+		}
+		os.Exit(0)
+	}
+
 	// Permintaan biasa beberapa ratus byte; stack.save membawa isi
 	// compose.yaml + .env (maks 80 KiB, bisa dua kali lipat setelah di-escape JSON).
 	line, err := bufio.NewReader(io.LimitReader(os.Stdin, 256<<10)).ReadBytes('\n')

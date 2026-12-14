@@ -38,8 +38,10 @@ func ValidTag(t string) error {
 }
 
 // SnapName menyusun nama snapshot. Awalan `issboard_` membedakannya dari
-// buatan sanoid (`autosnap_`) — sanoid tidak memangkas yang bukan miliknya,
-// jadi snapshot manual TIDAK ikut kedaluwarsa dan harus dihapus sendiri.
+// buatan sanoid (`autosnap_`) — sanoid tidak memangkas yang bukan miliknya;
+// issboard-snap-expire.timer yang menghapusnya setelah snap_keep_days
+// (ExpireSnapshots). Bentuk nama ini jadi kontrak: jangan diubah tanpa
+// mengubah reSnapOurs.
 func SnapName(dataset, tag string, now time.Time) string {
 	n := dataset + "@issboard_" + now.Format("2006-01-02_15:04:05")
 	if tag != "" {

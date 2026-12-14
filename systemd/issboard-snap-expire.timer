@@ -1,0 +1,10 @@
+[Unit]
+Description=Hapus snapshot issboard yang kedaluwarsa tiap pagi
+
+[Timer]
+OnCalendar=*-*-* 05:20
+RandomizedDelaySec=10min
+Persistent=true
+
+[Install]
+WantedBy=timers.target

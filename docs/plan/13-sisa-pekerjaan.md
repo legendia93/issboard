@@ -24,6 +24,18 @@ yang tumbuh besar dipecah jadi plan sendiri.
 | ✅ | Konversi di iss (13 Des 2026): `prod/sinola`, `prod/ngiri`, `prod/panoto`, `prod/db/ngiri`, `prod/db/panoto`, `prod/db/aksflow`, plus `db/backup`, `db/restic-cache`, `db/run`, `db/arsip-skrip-lama-…` — isi sama persis, container sehat |
 | ⬜ | Hapus folder `*.issboard-lama-*` (prod: 3, db: 7) setelah app terbukti sehat beberapa hari |
 
+## Umur snapshot buatan issboard (14 Desember 2026)
+
+Sanoid hanya memangkas `autosnap_` miliknya. Di host sungguhan ada 34
+snapshot lain yang menumpuk (titik aman konversi, pra-pembaruan app, dan
+snapshot bernama tangan dari Agustus, satu di antaranya 6,5 GB).
+
+| | Butir |
+|---|---|
+| ✅ | `issboard-snap-expire.timer` (05.20, root): snapshot `…@issboard_<tgl>_<jam>[_tag]` dan `…@issboard-update-<tgl>-<jam>` yang lebih tua dari `snap_keep_days` dihapus satu per satu, tanpa `-r`. Bawaan **14 hari**, 0 = mati; diatur di Pengaturan. Yang di-hold atau punya clone dilewati; nama lain (dinamai orang) tidak pernah disentuh |
+| ⬜ | Rollback "Perbarui versi" app manual memakai snapshot `issboard-update-…`: lewat 14 hari, tombol Kembalikan harus mengatakan snapshot-nya sudah dihapus |
+| ⬜ | Hapus snapshot `jangkar-*` dan `immich-pindah-ok` di host (dinamai tangan, tidak ikut aturan umur) |
+
 ## Uji (sisa fase 10)
 
 | | Butir |

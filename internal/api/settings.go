@@ -13,6 +13,7 @@ import (
 	"encoding/json"
 	"net/http"
 	"os/exec"
+	"strconv"
 	"strings"
 
 	"github.com/legendia93/issboard/internal/ops"
@@ -53,6 +54,7 @@ func (s *Server) handleSettings(w http.ResponseWriter, r *http.Request) {
 	vals := map[string]string{
 		"notify_min_level":    c.NotifyMinLevel,
 		"alert_repeat":        c.AlertRepeat.String(),
+		"snap_keep_days":      strconv.Itoa(c.SnapKeepDays),
 		"idle_timeout":        c.IdleTimeout.String(),
 		"snapshot_exempt":     strings.Join(c.SnapExempt, ", "),
 		"pools":               strings.Join(c.Pools, ", "),

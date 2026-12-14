@@ -8,6 +8,7 @@ package config
 import (
 	"bufio"
 	"os"
+	"strconv"
 	"strings"
 	"time"
 )
@@ -74,6 +75,9 @@ type Config struct {
 
 	// AlertRepeat: jeda diam sebelum temuan yang masih ada dikabari lagi.
 	AlertRepeat time.Duration
+	// SnapKeepDays: snapshot buatan issboard (issboard_…, issboard-update-…)
+	// dihapus issboard-snap-expire.timer setelah sekian hari. 0 = tidak pernah.
+	SnapKeepDays int
 
 	// NotifyMinLevel: "warn" (semua) atau "crit" (hanya yang kritis).
 	NotifyMinLevel string
@@ -152,6 +156,7 @@ func Default() Config {
 		// Sehari sekali: cukup untuk menahan masalah menahun tetap terlihat,
 		// cukup jarang untuk tidak jadi kebisingan yang dimatikan orang.
 		AlertRepeat:    24 * time.Hour,
+		SnapKeepDays:   14,
 		NotifyMinLevel: "warn",
 		NtfyURL:        "https://ntfy.sh",
 		CleanKeep:      []string{"restic/*", "rclone/*", "alpine", "postgres:*"},
@@ -263,6 +268,10 @@ func (c *Config) apply(key, val string) bool {
 		c.HistoryFile = val
 	case "alert_state":
 		c.AlertState = val
+	case "snap_keep_days":
+		if n, err := strconv.Atoi(val); err == nil && n >= 0 && n <= 3650 {
+			c.SnapKeepDays = n
+		}
 	case "alert_repeat":
 		if d, err := time.ParseDuration(val); err == nil {
 			c.AlertRepeat = d

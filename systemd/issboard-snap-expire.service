@@ -1,0 +1,18 @@
+# Menghapus snapshot buatan issboard (issboard_…, issboard-update-…) yang
+# lebih tua dari snap_keep_days (bawaan 14; 0 = mati), sebagai root.
+# Sanoid hanya memangkas autosnap_ miliknya sendiri. Snapshot yang dinamai
+# orang, di-hold, atau punya clone tidak pernah disentuh.
+[Unit]
+Description=Hapus snapshot issboard yang kedaluwarsa
+ConditionPathExists=/dev/zfs
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/libexec/issboard-helper snap-expire
+Nice=10
+IOSchedulingClass=idle
+ProtectSystem=strict
+ProtectHome=read-only
+PrivateNetwork=yes
+NoNewPrivileges=yes
+TimeoutStartSec=30min

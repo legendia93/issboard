@@ -34,6 +34,7 @@ if [ "${1:-}" = "--uninstall" ]; then
            issboard-agent.service issboard-smart.timer issboard-smart.service \
            issboard-db.timer issboard-db.service \
            issboard-dirs.timer issboard-dirs.service \
+           issboard-snap-expire.timer issboard-snap-expire.service \
            issboard-backup.timer issboard-backup.service \
            issboard-backup-uji.timer issboard-backup-uji.service \
            issboard-helper.socket issboard-helper@.service; do
@@ -133,6 +134,7 @@ systemctl enable --now issboard-smart.timer
 [ -f /var/cache/issboard/smart.json ] || systemctl start --no-block issboard-smart.service || true
 systemctl enable --now issboard-db.timer
 systemctl enable --now issboard-dirs.timer
+systemctl enable --now issboard-snap-expire.timer
 systemctl enable --now issboard-agent.timer
 systemctl enable --now issboard-helper.socket
 
