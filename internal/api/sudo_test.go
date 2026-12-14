@@ -137,6 +137,7 @@ func TestStackKelasS(t *testing.T) {
 		{"/api/v1/stacks/web/pull", ``},
 		{"/api/v1/stacks/web/remove", ``},
 		{"/api/v1/stacks/web/env", ``},
+		{"/api/v1/catalog/apps/backup", `{"stack":"web","app":"vaultwarden","paths":["/srv/stacks/web/.env"]}`},
 	} {
 		if w := post(hd, c.path, c.body, hdr); w.Code != http.StatusForbidden || !strings.Contains(w.Body.String(), `"sudo": true`) {
 			t.Errorf("%s tanpa sudo: HTTP %d %s", c.path, w.Code, w.Body)

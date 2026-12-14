@@ -1,7 +1,7 @@
 # Fase 12 — Katalog app ala app store
 
-**Status: 🟡 12V, 12A, 12B selesai 13 Desember 2026. 12C (backup otomatis
-app baru) dan 12D (katalog dari GitHub Pages) belum.**
+**Status: 🟡 12V, 12A, 12B selesai 13 Desember 2026. 12C dikerjakan 14
+Desember 2026 (belum dirilis). 12D (katalog dari GitHub Pages) belum.**
 
 ## Permintaan
 
@@ -214,7 +214,24 @@ Pertanyaan asli, untuk rujukan:
 - ~~Tata letak di iss~~ → akar stack bisa diatur (lihat di bawah).
 - Port yang dipakai stack yang sedang **mati** tidak terdeteksi (hanya yang
   LISTEN).
-- 12C: Postgres Immich belum otomatis ditawarkan ke backup.
+- ~~12C: Postgres Immich belum otomatis ditawarkan ke backup.~~ → 12C di bawah.
+
+### 12C — app langsung masuk backup (14 Desember 2026)
+
+Katalog → Terpasang → **Backup…** di tiap app (dari katalog maupun yang
+dipasang manual):
+
+- **Postgres** milik proyek itu (dari cache DB) → `PG_STACKS`, dump malam.
+- **Berkas**: `.env`, berkas compose, dan sub folder data dari templat →
+  satu sumber `<stack>-berkas`. `postgres` (sudah lewat dump) dan `cache`
+  tidak ditawarkan. Sub media (recordsize 1M: `library`, `media`, `music`, …)
+  tidak dicentang bawaan karena bisa jauh melebihi kuota 10 GB.
+- Server menghitung daftarnya (`GET /api/v1/catalog/apps/backup`); yang
+  dikirim balik hanya pilihan dari daftar itu (`POST`, kelas S). Helper
+  `backup.add` menggabungkan ke `backup.env` lewat jalur simpan yang sama —
+  tujuan, kunci, sandi, dan sumber lain tetap. `backup.env` yang tujuannya
+  ditulis tangan dan tidak dikenali ditolak, bukan dibuang.
+- Proyek yang belum dikelola (folder tidak diketahui): hanya Postgres.
 
 ### Rak App diperluas (13 Desember 2026)
 

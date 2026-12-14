@@ -922,39 +922,273 @@ function InstalledApps({ items, running, onStarted }: { items: { app: App; inst:
         {items.map(({ app: a, inst: i }) => {
           const old = i.version !== a.version
           if (i.manual) return <ManualRow key={`m-${i.stack}`} a={a} i={i} running={running} onStarted={onStarted} />
-          return (
-            <li key={i.stack} className="flex flex-wrap items-center gap-x-3 gap-y-2 py-2.5">
-              <Avatar tool={a} />
-              <div className="grid min-w-0 flex-1 basis-48 gap-0.5">
-                <span className="flex flex-wrap items-center gap-2 text-sm">
-                  <span className="font-semibold">{i.stack}</span>
-                  <span className="text-xs text-muted-foreground">
-                    {a.name}
-                    {i.root ? ` · ${i.root}` : i.pool ? ` · ${i.pool}` : ''} · {i.running}/{i.total} {tr('jalan', 'running')}
-                  </span>
-                </span>
-                <span className="flex flex-wrap items-center gap-x-1.5 font-mono text-xs text-muted-foreground">
-                  {old ? (
-                    <>
-                      {i.version} <ArrowUpCircle className="size-3.5 text-warn" aria-label={tr('ke', 'to')} /> <span className="text-foreground">{a.version}</span>
-                    </>
-                  ) : (
-                    <>
-                      <CheckIcon className="size-3.5" aria-hidden /> {i.version}
-                    </>
-                  )}
-                </span>
-              </div>
-              <a href="#stack" className="text-sm text-muted-foreground underline-offset-2 hover:text-foreground hover:underline">
-                Stack
-              </a>
-              {old && !running ? <ActBtn root label={tr('Perbarui…', 'Update…')} k={`app.update ${i.stack}`} onClick={() => update(a, i)} /> : null}
-            </li>
-          )
+          return <AppRow key={i.stack} a={a} i={i} old={old} running={running} onUpdate={() => update(a, i)} />
         })}
       </ul>
     </Card>
   )
+}
+
+function AppRow({
+  a,
+  i,
+  old,
+  running,
+  onUpdate,
+}: {
+  a: App;
+  i: InstalledApp;
+  old: boolean;
+  running: boolean;
+  onUpdate: () => void;
+}) {
+  const [bk, setBk] = useState(false);
+  return (
+    <li className="grid gap-3 py-2.5">
+      <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
+        <Avatar tool={a} />
+        <div className="grid min-w-0 flex-1 basis-48 gap-0.5">
+          <span className="flex flex-wrap items-center gap-2 text-sm">
+            <span className="font-semibold">{i.stack}</span>
+            <span className="text-xs text-muted-foreground">
+              {a.name}
+              {i.root ? ` · ${i.root}` : i.pool ? ` · ${i.pool}` : ""} ·{" "}
+              {i.running}/{i.total} {tr("jalan", "running")}
+            </span>
+          </span>
+          <span className="flex flex-wrap items-center gap-x-1.5 font-mono text-xs text-muted-foreground">
+            {old ? (
+              <>
+                {i.version}{" "}
+                <ArrowUpCircle
+                  className="size-3.5 text-warn"
+                  aria-label={tr("ke", "to")}
+                />{" "}
+                <span className="text-foreground">{a.version}</span>
+              </>
+            ) : (
+              <>
+                <CheckIcon className="size-3.5" aria-hidden /> {i.version}
+              </>
+            )}
+          </span>
+        </div>
+        <a
+          href="#stack"
+          className="text-sm text-muted-foreground underline-offset-2 hover:text-foreground hover:underline"
+        >
+          Stack
+        </a>
+        <BackupToggle open={bk} setOpen={setBk} />
+        {old && !running ? (
+          <ActBtn
+            root
+            label={tr("Perbarui…", "Update…")}
+            k={`app.update ${i.stack}`}
+            onClick={onUpdate}
+          />
+        ) : null}
+      </div>
+      {bk ? <AppBackup a={a} i={i} /> : null}
+    </li>
+  );
+}
+
+function BackupToggle({
+  open,
+  setOpen,
+}: {
+  open: boolean;
+  setOpen: (b: boolean) => void;
+}) {
+  return (
+    <Button
+      size="sm"
+      variant={open ? "secondary" : "outline"}
+      onClick={() => setOpen(!open)}
+      aria-expanded={open}
+    >
+      {tr("Backup…", "Backup…")}
+    </Button>
+  );
+}
+
+/* 12C: Postgres app lewat pg_dumpall, .env + compose + folder data sebagai
+   satu sumber berkas. Folder media besar tidak dicentang bawaan: kuota. */
+interface AppBackupPlan {
+  error?: string;
+  stack: string;
+  configured: boolean;
+  pg_name: string;
+  file_name: string;
+  pg: { container: string; in: boolean }[];
+  paths: { path: string; big?: boolean; in: boolean }[];
+  no_dir?: boolean;
+}
+
+function AppBackup({ a, i }: { a: App; i: InstalledApp }) {
+  const { act } = useAdmin();
+  const [p, setP] = useState<AppBackupPlan | null>(null);
+  const [err, setErr] = useState("");
+  const [pg, setPg] = useState<string[]>([]);
+  const [paths, setPaths] = useState<string[]>([]);
+  const load = async () => {
+    try {
+      const r = await getJSON<AppBackupPlan>(
+        `api/v1/catalog/apps/backup?stack=${encodeURIComponent(i.stack)}&app=${encodeURIComponent(a.id)}`,
+      );
+      if (r.error) return setErr(r.error);
+      setErr("");
+      setP(r);
+      setPg(r.pg.map((x) => x.container));
+      const anyIn = r.paths.some((x) => x.in);
+      setPaths(
+        r.paths.filter((x) => (anyIn ? x.in : !x.big)).map((x) => x.path),
+      );
+    } catch (e) {
+      setErr((e as Error).message);
+    }
+  };
+  useEffect(() => {
+    void load();
+  }, [i.stack]);
+  if (err) return <Alert tone="warn">{err}</Alert>;
+  if (!p) return <Note>{tr("Memeriksa…", "Checking…")}</Note>;
+  if (!p.configured)
+    return (
+      <Note>
+        {tr(
+          "Backup bawaan belum disiapkan. Siapkan dulu di ",
+          "The built-in backup is not set up yet. Set it up first in ",
+        )}
+        <a href="#db" className="underline">
+          Database &amp; backup
+        </a>
+        .
+      </Note>
+    );
+  const allIn =
+    p.pg.every((x) => x.in) &&
+    p.paths.filter((x) => paths.includes(x.path)).every((x) => x.in) &&
+    (p.pg.length > 0 || paths.length > 0);
+  const toggle = (list: string[], set: (l: string[]) => void, v: string) =>
+    set(list.includes(v) ? list.filter((x) => x !== v) : [...list, v]);
+  const k = `app.backup ${i.stack}`;
+  const save = async () => {
+    if (
+      await act(k, "api/v1/catalog/apps/backup", {
+        stack: i.stack,
+        app: a.id,
+        containers: pg,
+        paths,
+      })
+    )
+      await load();
+  };
+  return (
+    <div className="grid gap-3 rounded-md border p-3 text-sm">
+      {p.pg.length ? (
+        <div className="grid gap-1.5">
+          <span className="font-medium">
+            Postgres{" "}
+            <span className="font-normal text-muted-foreground">
+              —{" "}
+              {tr(
+                "dump tiap malam (pg_dumpall)",
+                "dumped nightly (pg_dumpall)",
+              )}
+            </span>
+          </span>
+          {p.pg.map((x) => (
+            <Check
+              key={x.container}
+              checked={pg.includes(x.container)}
+              onChange={() => toggle(pg, setPg, x.container)}
+              label={
+                <span className="font-mono text-xs">
+                  {x.container}
+                  {x.in ? (
+                    <Badge variant="secondary" className="ml-2">
+                      {tr("sudah masuk", "included")}
+                    </Badge>
+                  ) : null}
+                </span>
+              }
+            />
+          ))}
+        </div>
+      ) : null}
+      {p.paths.length ? (
+        <div className="grid gap-1.5">
+          <span className="font-medium">
+            {tr("Berkas", "Files")}{" "}
+            <span className="font-normal text-muted-foreground">
+              — {tr(`sumber "${p.file_name}"`, `source "${p.file_name}"`)}
+            </span>
+          </span>
+          {p.paths.map((x) => (
+            <Check
+              key={x.path}
+              checked={paths.includes(x.path)}
+              onChange={() => toggle(paths, setPaths, x.path)}
+              label={
+                <span className="font-mono text-xs">
+                  {x.path}
+                  {x.in ? (
+                    <Badge variant="secondary" className="ml-2">
+                      {tr("sudah masuk", "included")}
+                    </Badge>
+                  ) : null}
+                  {x.big ? (
+                    <Badge variant="outline" className="ml-2">
+                      {tr("media — bisa besar", "media — can be large")}
+                    </Badge>
+                  ) : null}
+                </span>
+              }
+            />
+          ))}
+          {paths.some((x) => p.paths.find((y) => y.path === x)?.big) ? (
+            <Alert tone="warn">
+              {tr(
+                "Folder media bisa jauh lebih besar dari kuota tujuan (R2/B2 gratis 10 GB). Penjaga kuota akan memangkas retensi sampai hanya 3 harian, lalu backup tetap melewati batas. Pastikan ukurannya muat.",
+                "Media folders can be far larger than the destination quota (free R2/B2: 10 GB). The quota guard trims retention down to 3 dailies, and backups still exceed the limit. Make sure it fits.",
+              )}
+            </Alert>
+          ) : null}
+        </div>
+      ) : null}
+      {p.no_dir ? (
+        <Note>
+          {tr(
+            "Folder app ini tidak diketahui (proyeknya belum dikelola di Stack), jadi hanya Postgres yang bisa ditawarkan.",
+            "This app's folder is unknown (its project isn't managed under Stack), so only Postgres can be offered.",
+          )}
+        </Note>
+      ) : null}
+      {!p.pg.length && !p.paths.length ? (
+        <Note>
+          {tr(
+            "Tidak ada yang bisa dibackup dari app ini.",
+            "Nothing to back up for this app.",
+          )}
+        </Note>
+      ) : (
+        <BtnRow>
+          <ActBtn
+            root
+            label={
+              allIn
+                ? tr("Simpan ulang", "Save again")
+                : tr("Masukkan ke backup", "Add to backup")
+            }
+            k={k}
+            onClick={save}
+          />
+        </BtnRow>
+      )}
+    </div>
+  );
 }
 
 /* App yang dipasang di luar katalog. "Perbarui versi" hanya mengganti versi
@@ -998,6 +1232,7 @@ interface ManualPlan {
 function ManualRow({ a, i, running, onStarted }: { a: App; i: InstalledApp; running: boolean; onStarted: () => Promise<void> }) {
   const old = i.version !== a.version
   const [open, setOpen] = useState(false)
+  const [bk, setBk] = useState(false)
   return (
     <li className="grid gap-3 py-2.5">
       <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
@@ -1041,7 +1276,9 @@ function ManualRow({ a, i, running, onStarted }: { a: App; i: InstalledApp; runn
             </Button>
           </>
         ) : null}
+        <BackupToggle open={bk} setOpen={setBk} />
       </div>
+      {bk ? <AppBackup a={a} i={i} /> : null}
       {open ? <ManualUpdate a={a} i={i} running={running} onStarted={onStarted} /> : null}
     </li>
   )

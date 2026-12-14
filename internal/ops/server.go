@@ -342,6 +342,8 @@ func (e *Executor) handle(ctx context.Context, req Request) (string, error) {
 		return e.backupGet(ctx)
 	case BackupSave:
 		return e.backupSave(ctx, req.Backup)
+	case BackupAdd:
+		return e.backupAdd(ctx, req.Backup)
 	case BackupDBEnv:
 		return e.backupDBEnv(ctx, req.Backup)
 	case BackupTimerSet:

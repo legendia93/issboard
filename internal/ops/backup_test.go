@@ -315,3 +315,42 @@ func TestBackupGoogleDrive(t *testing.T) {
 		}
 	}
 }
+
+// 12C: tambah satu app ke pengaturan yang ada — tujuan, sandi, kunci, dan
+// sumber lain tetap; yang bernama sama diganti; berkas tak dikenal ditolak.
+func TestBackupAddApp(t *testing.T) {
+	f, e := backupFake()
+	ctx := context.Background()
+	if r := e.Handle(ctx, Request{Action: BackupSave, Backup: fullConfig("kata-sandi-enkripsi-1")}); !r.OK {
+		t.Fatal(r.Error)
+	}
+	before := f.files[e.BackupEnv]
+	add := &BackupConfig{
+		Stacks: []BackupStack{{"vault", "vault-db", "auto"}, {"app2", "app-db", "auto"}}, // app-db sudah ada → diganti
+		Files:  []backup.FileSource{{Name: "vault-berkas", Paths: []string{"/srv/stacks/vault/.env", "/srv/stacks/vault/data"}}},
+	}
+	r := e.Handle(ctx, Request{Action: BackupAdd, Backup: add})
+	if !r.OK {
+		t.Fatal(r.Error)
+	}
+	env := f.files[e.BackupEnv]
+	for _, want := range []string{
+		"R2_SECRET_ACCESS_KEY='" + tR2Secret + "'", "B2_ACCESS_KEY_ID='" + tB2Key + "'", "R2_PASSWORD='kata-sandi-enkripsi-1'",
+		"\"billing:billing-db:postgres\"", "\"vault:vault-db:auto\"", "\"app2:app-db:auto\"",
+		"\"vault-berkas|/srv/stacks/vault/.env /srv/stacks/vault/data|\"",
+	} {
+		if !strings.Contains(env, want) {
+			t.Errorf("tanpa %q:\n%s", want, env)
+		}
+	}
+	if strings.Contains(env, "\"app:app-db:auto\"") {
+		t.Errorf("container lama tidak diganti:\n%s", env)
+	}
+	if !strings.Contains(before, "R2_SECRET") {
+		t.Fatal("prasyarat")
+	}
+	f.files[e.BackupEnv] = "R2_REPOSITORY='s3:https://contoh.lain/bucket'\nR2_PASSWORD='x'\n"
+	if r := e.Handle(ctx, Request{Action: BackupAdd, Backup: add}); r.OK || !strings.Contains(r.Error, "tidak dikenali") {
+		t.Errorf("berkas tangan: %+v", r)
+	}
+}

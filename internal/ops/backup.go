@@ -397,6 +397,75 @@ func (e *Executor) backupSave(ctx context.Context, c *BackupConfig) (string, err
 	return "pengaturan backup tersimpan", nil
 }
 
+// backupAdd: tambahkan container Postgres dan/atau sumber berkas ke
+// pengaturan yang sudah ada (12C) — semua yang lain tetap. Yang bernama sama
+// (atau container yang sama) diganti. Tujuan dibaca ulang dari berkas;
+// berkas yang ditulis tangan dan tidak dikenali ditolak, bukan dibuang.
+func (e *Executor) backupAdd(ctx context.Context, c *BackupConfig) (string, error) {
+	if c == nil || len(c.Stacks)+len(c.Files) == 0 {
+		return "", fmt.Errorf("tidak ada yang ditambahkan")
+	}
+	src, err := e.ReadFile(e.BackupEnv)
+	if err != nil {
+		return "", fmt.Errorf("siapkan backup bawaan dulu (Database & backup)")
+	}
+	kv, stacks, files := parseBackupEnv(string(src))
+	full := &BackupConfig{}
+	for _, x := range []struct {
+		p  string
+		re *regexp.Regexp
+		to **BackupTarget
+	}{{"R2", reR2Repo, &full.R2}, {"B2", reB2Repo, &full.B2}} {
+		repo := kv[x.p+"_REPOSITORY"]
+		if repo == "" {
+			continue
+		}
+		m := x.re.FindStringSubmatch(repo)
+		if m == nil {
+			return "", fmt.Errorf("%s_REPOSITORY di backup.env tidak dikenali — tambahkan lewat form Database & backup", x.p)
+		}
+		*x.to = &BackupTarget{Account: m[1], Bucket: m[2]}
+	}
+	if repo := kv["GD_REPOSITORY"]; repo != "" {
+		m := reGDRepo.FindStringSubmatch(repo)
+		if m == nil {
+			return "", fmt.Errorf("GD_REPOSITORY di backup.env tidak dikenali — tambahkan lewat form Database & backup")
+		}
+		full.GD = &BackupGD{Folder: m[1]}
+	}
+	for _, s := range stacks {
+		keep := true
+		for _, n := range c.Stacks {
+			keep = keep && s.Name != n.Name && s.Container != n.Container
+		}
+		if keep {
+			full.Stacks = append(full.Stacks, s)
+		}
+	}
+	full.Stacks = append(full.Stacks, c.Stacks...)
+	for _, f := range files {
+		keep := true
+		for _, n := range c.Files {
+			keep = keep && f.Name != n.Name
+		}
+		if keep {
+			full.Files = append(full.Files, f)
+		}
+	}
+	full.Files = append(full.Files, c.Files...)
+	if _, err := e.backupSave(ctx, full); err != nil {
+		return "", err
+	}
+	var names []string
+	for _, s := range c.Stacks {
+		names = append(names, "Postgres "+s.Container)
+	}
+	for _, f := range c.Files {
+		names = append(names, fmt.Sprintf("%d jalur (%s)", len(f.Paths), f.Name))
+	}
+	return "masuk backup: " + strings.Join(names, ", "), nil
+}
+
 func (e *Executor) writeDBEnv(ctx context.Context, status, lib string) error {
 	body := "# Ditulis issboard (Kelola → Database & backup).\nISSBOARD_BACKUP_STATUS=" + status + "\n"
 	if lib != "" {

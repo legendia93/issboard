@@ -66,6 +66,7 @@ const (
 	// Backup database (kunci R2/B2 → /etc/issboard/backup.env, db.env, timer, job).
 	BackupGet      = "backup.get"
 	BackupSave     = "backup.save"
+	BackupAdd      = "backup.add"
 	BackupDBEnv    = "backup.dbenv"
 	BackupTimerSet = "backup.timer"
 	BackupJobStart = "backup.job"

@@ -179,6 +179,9 @@ func (s *Server) Routes(static http.Handler) http.Handler {
 	mux.HandleFunc("POST /api/v1/catalog/apps/install", s.mutateS("app.install", s.actAppInstall))
 	mux.HandleFunc("POST /api/v1/catalog/apps/update", s.mutateS("app.update", s.actAppUpdate))
 	mux.HandleFunc("GET /api/v1/catalog/apps/manual", s.authed(s.handleManualPlan))
+	// 12C: app → backup bawaan (menulis backup.env sebagai root = kelas S).
+	mux.HandleFunc("GET /api/v1/catalog/apps/backup", s.authed(s.handleAppBackupPlan))
+	mux.HandleFunc("POST /api/v1/catalog/apps/backup", s.mutateS("app.backup", s.actAppBackup))
 	mux.HandleFunc("POST /api/v1/catalog/apps/manual-update", s.mutateS("app.manual-update", s.actManualUpdate))
 	mux.HandleFunc("POST /api/v1/catalog/apps/manual-rollback", s.mutateS("app.manual-rollback", s.actManualRollback))
 	mux.HandleFunc("POST /api/v1/apt/update", s.mutate("apt.update", s.actAptUpdate))
