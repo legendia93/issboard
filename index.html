@@ -1,0 +1,15 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>issboard apt repository</title>
+<style>body{font:16px/1.5 system-ui,sans-serif;max-width:46rem;margin:2rem auto;padding:0 1rem}pre{background:#f4f4f4;padding:.75rem;overflow-x:auto}</style>
+</head><body>
+<h1>issboard apt repository</h1>
+<p>Debian/Ubuntu, amd64 · arm64 · armhf. After this, <code>apt upgrade</code> keeps issboard up to date.</p>
+<pre>sudo curl -fsSL https://legendia93.github.io/issboard/issboard.gpg -o /usr/share/keyrings/issboard.gpg
+echo "deb [signed-by=/usr/share/keyrings/issboard.gpg] https://legendia93.github.io/issboard stable main" \
+  | sudo tee /etc/apt/sources.list.d/issboard.list
+sudo apt update &amp;&amp; sudo apt install issboard
+sudo issboard -set-password</pre>
+<p>Signing key fingerprint: <code>8ACA84F656A615208A021FDE10723DC5E1BD5FFE</code></p>
+<p><a href="https://github.com/legendia93/issboard">Source on GitHub</a></p>
+</body></html>

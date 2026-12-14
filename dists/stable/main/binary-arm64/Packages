@@ -1,0 +1,81 @@
+Package: issboard
+Version: 0.21.1
+Architecture: arm64
+Maintainer: issboard <noreply@example.invalid>
+Installed-Size: 22452
+Depends: adduser
+Recommends: smartmontools, python3
+Suggests: zfsutils-linux, docker.io
+Filename: pool/main/i/issboard/issboard_0.21.1_arm64.deb
+Size: 5265460
+MD5sum: c14109608421c396f0b55ab914eae4c4
+SHA1: 975a03eedf7c704baa95bedc91888553068527f8
+SHA256: 002c0d81430433695d3d46a3eb735b29b6fa440328b782d99fa079ea311369eb
+Section: admin
+Priority: optional
+Description: Dashboard kesehatan host untuk server ZFS + Docker
+ Satu halaman yang menjawab "ada yang perlu diurus atau tidak": pool ZFS
+ (termasuk apakah pernah di-scrub dan apakah benar-benar redundan), ringkasan
+ SMART tiap disk, container beserta port yang ter-publish, dan beban host.
+ .
+ Dashboard-nya memakai socket activation, jadi tidak ada daemon yang menyala
+ saat tidak ada yang melihat. Notifikasi dan riwayat dikerjakan issboard-agent
+ yang terpisah dan bertimer.
+ .
+ ZFS dan Docker keduanya OPSIONAL: bagian yang tidak tersedia dilaporkan
+ sebagai error per-bagian, dan sisanya tetap disajikan.
+
+Package: issboard
+Version: 0.22.0
+Architecture: arm64
+Maintainer: issboard <noreply@example.invalid>
+Installed-Size: 22452
+Depends: adduser
+Recommends: smartmontools, python3
+Suggests: zfsutils-linux, docker.io
+Filename: pool/main/i/issboard/issboard_0.22.0_arm64.deb
+Size: 5290114
+MD5sum: ab017adc2388400611282166caaa5928
+SHA1: 64b5c4e792f149dcedc9445d500dda3c11d96920
+SHA256: 9e39680843e28fc87a8a2a7ac8ce7ca499905d986e7d717b976790c9c4f2af40
+Section: admin
+Priority: optional
+Description: Dashboard kesehatan host untuk server ZFS + Docker
+ Satu halaman yang menjawab "ada yang perlu diurus atau tidak": pool ZFS
+ (termasuk apakah pernah di-scrub dan apakah benar-benar redundan), ringkasan
+ SMART tiap disk, container beserta port yang ter-publish, dan beban host.
+ .
+ Dashboard-nya memakai socket activation, jadi tidak ada daemon yang menyala
+ saat tidak ada yang melihat. Notifikasi dan riwayat dikerjakan issboard-agent
+ yang terpisah dan bertimer.
+ .
+ ZFS dan Docker keduanya OPSIONAL: bagian yang tidak tersedia dilaporkan
+ sebagai error per-bagian, dan sisanya tetap disajikan.
+
+Package: issboard
+Version: 0.22.1
+Architecture: arm64
+Maintainer: issboard <noreply@example.invalid>
+Installed-Size: 22452
+Depends: adduser
+Recommends: smartmontools, python3
+Suggests: zfsutils-linux, docker.io
+Filename: pool/main/i/issboard/issboard_0.22.1_arm64.deb
+Size: 5291874
+MD5sum: 4f9dbd004ba20546efafed7a6e286423
+SHA1: 023623e7d6b7816a8a685f15ace8cbbc4c600cc8
+SHA256: 7255e53bc6abd71ae2e5d9b10fb8b92edb97ff8952d25912d6aa28a64c09c612
+Section: admin
+Priority: optional
+Description: Dashboard kesehatan host untuk server ZFS + Docker
+ Satu halaman yang menjawab "ada yang perlu diurus atau tidak": pool ZFS
+ (termasuk apakah pernah di-scrub dan apakah benar-benar redundan), ringkasan
+ SMART tiap disk, container beserta port yang ter-publish, dan beban host.
+ .
+ Dashboard-nya memakai socket activation, jadi tidak ada daemon yang menyala
+ saat tidak ada yang melihat. Notifikasi dan riwayat dikerjakan issboard-agent
+ yang terpisah dan bertimer.
+ .
+ ZFS dan Docker keduanya OPSIONAL: bagian yang tidak tersedia dilaporkan
+ sebagai error per-bagian, dan sisanya tetap disajikan.
+
