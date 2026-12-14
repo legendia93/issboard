@@ -42,7 +42,7 @@ Ditetapkan 18 Agustus 2026:
 | 11 | [`11-healthchecks.md`](11-healthchecks.md) — menu Healthchecks: hubungkan akun, check dibuat otomatis, status di dashboard, detak server | ⬜ plan, menunggu keputusan |
 | 12 | [`12-katalog-app.md`](12-katalog-app.md) — katalog ala app store: alat sistem (APT) dan app (stack Docker) yang direkomendasikan | 🟡 12V, 12A, 12B, 12C selesai; 12D (opsional) belum |
 | 13 | [`13-sisa-pekerjaan.md`](13-sisa-pekerjaan.md) — butir lepas: uji VM sisa, fitur ZFS yang ditunda, Podman, dua bahasa sisi server, di luar fase | 🟡 kumpulan butir — `zfs rollback` selesai (v0.22.0); tersisa uji VM, vdev, enkripsi native, replikasi, arsip backup |
-| 14 | [`14-tujuan-gdrive.md`](14-tujuan-gdrive.md) — Google Drive sebagai tujuan backup ketiga (restic + rclone), penjaga kuota 75% | ✅ dirilis v0.21.x–v0.22.1, backup GD pertama lolos di iss (14 Des 2026) |
+| 14 | [`done_14-tujuan-gdrive.md`](done_14-tujuan-gdrive.md) — Google Drive sebagai tujuan backup ketiga (restic + rclone), penjaga kuota 75% | ✅ dirilis v0.21.x–v0.22.1, backup GD pertama lolos di iss (14 Des 2026) |
 
 Enam fase pertama sudah selesai, dan issboard **sudah berjalan di host
 sungguhan** sejak 21 Agustus 2026. Fase 7 dan 8 dijadwalkan 25 Agustus 2026 dan
@@ -100,7 +100,7 @@ aksen saja. Rincian: [`done_09-hub-app.md`](done_09-hub-app.md).
 | 🟡 | Katalog app ala app store — alat sistem, rak App (17 app), tab Terpasang, versi issboard selesai; app → backup (12C) selesai (v0.21.0); tinggal 12D opsional | [12](12-katalog-app.md) |
 | ✅ | Host sungguhan pindah ke repo apt issboard (13 Des 2026) | [10](done_10-server-dari-nol.md) |
 | ⬜ | Sisa fase 10, yang ditunda, dan butir di luar fase | [13](13-sisa-pekerjaan.md) |
-| ✅ | Google Drive sebagai tujuan backup, penjaga kuota 75% — terbukti di iss 14 Des 2026 | [14](14-tujuan-gdrive.md) |
+| ✅ | Google Drive sebagai tujuan backup, penjaga kuota 75% — terbukti di iss 14 Des 2026 | [14](done_14-tujuan-gdrive.md) |
 
 Berkas plan yang sudah selesai diberi awalan `done_`.
 
