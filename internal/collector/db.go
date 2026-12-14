@@ -110,6 +110,7 @@ type BackupRepo struct {
 	Name       string `json:"name"`
 	Bytes      *int64 `json:"bytes"`
 	QuotaBytes int64  `json:"quotaBytes"`
+	LimitPct   int    `json:"limitPct,omitempty"` // 0 = status lama → 75
 }
 
 type RestoreItem struct {

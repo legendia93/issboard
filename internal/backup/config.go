@@ -28,9 +28,18 @@ type Target struct {
 	Region    string
 	Password  string
 	QuotaByte int64
+	LimitPct  int // batas pakai dari kuota; di atasnya retensi diperketat
 }
 
 func (t Target) Ready() bool { return t.Repo != "" && t.Password != "" }
+
+// LimitByte: batas pakai repo (0 = tanpa batas).
+func (t Target) LimitByte() int64 {
+	if t.QuotaByte <= 0 || t.LimitPct <= 0 {
+		return 0
+	}
+	return t.QuotaByte / 100 * int64(t.LimitPct)
+}
 
 // PGStack: nama:container:superuser ("auto" = POSTGRES_USER container).
 type PGStack struct{ Name, Container, User string }
@@ -44,6 +53,9 @@ type FileSource struct {
 	Paths    []string
 	Excludes []string
 }
+
+// DefaultLimitPct: repo dijaga di bawah 75% kuota (QUOTA_LIMIT_PCT, 50–95).
+const DefaultLimitPct = 75
 
 type Config struct {
 	Targets    []Target
@@ -189,9 +201,13 @@ func Load(path string) (Config, error) {
 		}
 		c.Files = append(c.Files, f)
 	}
+	limit := DefaultLimitPct
+	if n, err := strconv.Atoi(kv["QUOTA_LIMIT_PCT"]); err == nil && n >= 50 && n <= 95 {
+		limit = n
+	}
 	for _, n := range []string{"R2", "B2"} {
 		t := Target{Name: n, Repo: kv[n+"_REPOSITORY"], KeyID: kv[n+"_ACCESS_KEY_ID"], Secret: kv[n+"_SECRET_ACCESS_KEY"],
-			Region: kv[n+"_REGION"], Password: kv[n+"_PASSWORD"], QuotaByte: 10e9}
+			Region: kv[n+"_REGION"], Password: kv[n+"_PASSWORD"], QuotaByte: 10e9, LimitPct: limit}
 		if gb, err := strconv.ParseFloat(kv[n+"_QUOTA_GB"], 64); err == nil && gb > 0 {
 			t.QuotaByte = int64(gb * 1e9)
 		}

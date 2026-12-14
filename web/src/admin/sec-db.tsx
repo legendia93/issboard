@@ -214,7 +214,9 @@ function BackupCard({ db }: { db: DBReport }) {
                   >
                     {t.name} {t.state}
                     {t.snapshot ? ` · ${t.snapshot}` : ''}
-                    {repo?.bytes ? ` · ${bytes(repo.bytes)} / ${bytes(repo.quotaBytes)}` : ''}
+                    {repo?.bytes
+                      ? ` · ${bytes(repo.bytes)} / ${bytes(repo.quotaBytes)} (${Math.round((repo.bytes * 100) / repo.quotaBytes)}%, ${tr('batas', 'limit')} ${repo.limitPct || 75}%)`
+                      : ''}
                   </Badge>
                 )
               })}
@@ -350,10 +352,10 @@ function DetectGuide({ db }: { db?: DBReport }) {
             <li>
               {tr(
                 <>
-                  opsional <code>repos[]</code> dengan <code>bytes</code>/<code>quotaBytes</code>: ≥80% perhatian, ≥95% kritis
+                  opsional <code>repos[]</code> dengan <code>bytes</code>/<code>quotaBytes</code> (+ <code>limitPct</code>, bawaan 75): 10 poin di bawah batas perhatian, di batas kritis
                 </>,
                 <>
-                  optional <code>repos[]</code> with <code>bytes</code>/<code>quotaBytes</code>: ≥80% warning, ≥95% critical
+                  optional <code>repos[]</code> with <code>bytes</code>/<code>quotaBytes</code> (+ <code>limitPct</code>, default 75): warning 10 points below the limit, critical at the limit
                 </>,
               )}
             </li>

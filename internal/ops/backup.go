@@ -259,7 +259,7 @@ func (e *Executor) backupSave(ctx context.Context, c *BackupConfig) (string, err
 	}
 	b.WriteString("WORK_DIR=" + shQuote(work) + "\n")
 	b.WriteString("STATUS_JSON=" + shQuote(status) + "\n")
-	for _, k := range []string{"BACKUP_HOST", "RESTIC_MODE", "KEEP_LOCAL_DAYS"} {
+	for _, k := range []string{"BACKUP_HOST", "RESTIC_MODE", "KEEP_LOCAL_DAYS", "QUOTA_LIMIT_PCT"} {
 		if v := old[k]; v != "" {
 			b.WriteString(k + "=" + shQuote(v) + "\n")
 		}

@@ -162,7 +162,7 @@ export interface BackupStatus {
     info?: string[]
   } | null
   history?: { date: string; ok: boolean; finishedAt: string; stacksOk: number; stacksTotal: number; bytes: number; targets: Record<string, string> }[]
-  repos?: { name: string; bytes: number | null; quotaBytes: number }[]
+  repos?: { name: string; bytes: number | null; quotaBytes: number; limitPct?: number }[]
   restoreTest?: { at: string; source: string; snapshot: string; ok: boolean; items: { name: string; ok: boolean; detail: string }[] } | null
 }
 

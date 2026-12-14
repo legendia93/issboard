@@ -26,8 +26,8 @@ const (
 	backupStaleAfter = 26 * time.Hour
 	// Uji pulih bulanan; lewat 40 hari berarti jadwalnya terlewat.
 	restoreStaleAfter = 40 * 24 * time.Hour
-	repoQuotaWarnPct  = 80
-	repoQuotaCritPct  = 95
+	repoLimitPct      = 75 // status lama tanpa limitPct
+	repoQuotaWarnGap  = 10 // perhatian mulai 10 poin di bawah batas
 )
 
 func evalDB(r collector.DBReport, now time.Time) []Finding {
@@ -172,9 +172,13 @@ func evalBackup(r collector.DBReport, now time.Time) []Finding {
 		if rp.Bytes == nil || rp.QuotaBytes <= 0 {
 			continue
 		}
-		if p := *rp.Bytes * 100 / rp.QuotaBytes; p >= repoQuotaWarnPct {
+		lim := int64(rp.LimitPct)
+		if lim <= 0 {
+			lim = repoLimitPct
+		}
+		if p := *rp.Bytes * 100 / rp.QuotaBytes; p >= lim-repoQuotaWarnGap {
 			lv := Warn
-			if p >= repoQuotaCritPct {
+			if p >= lim {
 				lv = Crit
 			}
 			f = append(f, Finding{lv, "backup.quota." + rp.Name, "Kuota tujuan backup hampir habis",

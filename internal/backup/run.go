@@ -12,6 +12,7 @@ import (
 	"os"
 	"path/filepath"
 	"sort"
+	"strconv"
 	"strings"
 	"syscall"
 	"time"
@@ -240,11 +241,8 @@ func (r *runner) offsite(t Target) TargetResult {
 			res.Snapshot = &id
 		}
 	}
-	// --group-by host,tags: snapshot lewat Docker (/data) dan biner host
-	// (jalur staging) satu kelompok retensi, jadi pindah mode tidak
-	// meninggalkan snapshot lama yang tidak pernah di-prune.
-	if _, err := r.rs.run(t, "", "forget", "--host", r.cfg.Host, "--group-by", "host,tags", "--keep-daily", "7", "--keep-weekly", "4",
-		"--keep-monthly", "12", "--prune", "--quiet"); err != nil {
+	note, err := r.retensi(t)
+	if err != nil {
 		return fail("retensi", err)
 	}
 	extra := ""
@@ -268,8 +266,46 @@ func (r *runner) offsite(t Target) TargetResult {
 	if res.RepoBytes != nil {
 		size = *res.RepoBytes
 	}
+	if note != "" {
+		res.Message = note
+	}
 	r.logf("OK %s: snapshot %s, repo %s%s", t.Name, snap, decBytes(size), extra)
 	return res
+}
+
+// retensiTangga: retensi biasa lalu makin ketat (harian, mingguan, bulanan).
+// Anak tangga terakhir tetap menyimpan 3 harian: penjaga kuota tidak pernah
+// menghapus semua cadangan.
+var retensiTangga = [][3]int{{7, 4, 12}, {7, 4, 6}, {7, 4, 3}, {7, 4, 0}, {7, 2, 0}, {7, 0, 0}, {5, 0, 0}, {3, 0, 0}}
+
+// retensi: forget + prune. Bila repo masih di atas batas kuota (LimitByte),
+// retensi diperketat selangkah demi selangkah sampai di bawah batas.
+// note ≠ "" bila diperketat atau batas tidak tercapai.
+//
+// --group-by host,tags: snapshot lewat Docker (/data) dan biner host
+// (jalur staging) satu kelompok retensi, jadi pindah mode tidak
+// meninggalkan snapshot lama yang tidak pernah di-prune.
+func (r *runner) retensi(t Target) (string, error) {
+	for i, k := range retensiTangga {
+		if _, err := r.rs.run(t, "", "forget", "--host", r.cfg.Host, "--group-by", "host,tags",
+			"--keep-daily", strconv.Itoa(k[0]), "--keep-weekly", strconv.Itoa(k[1]),
+			"--keep-monthly", strconv.Itoa(k[2]), "--prune", "--quiet"); err != nil {
+			return "", err
+		}
+		lim := t.LimitByte()
+		if lim <= 0 {
+			return "", nil
+		}
+		b := r.repoBytes(t)
+		if b == nil || *b <= lim {
+			if i == 0 {
+				return "", nil
+			}
+			return fmt.Sprintf("kuota: retensi diperketat ke %d harian, %d mingguan, %d bulanan", k[0], k[1], k[2]), nil
+		}
+		r.logf("%s: repo %s di atas batas %s — retensi diperketat", t.Name, decBytes(*b), decBytes(lim))
+	}
+	return fmt.Sprintf("kuota: tetap di atas batas %d%% walau hanya 3 harian disimpan", t.LimitPct), nil
 }
 
 func (r *runner) repoBytes(t Target) *int64 {
@@ -507,6 +543,7 @@ func WriteStatus(c Config) error {
 		Bytes *int64  `json:"bytes"`
 		At    *string `json:"at"`
 		Quota int64   `json:"quotaBytes"`
+		Limit int     `json:"limitPct"`
 	}
 	body := struct {
 		Version     int        `json:"version"`
@@ -538,7 +575,7 @@ func WriteStatus(c Config) error {
 		body.History = append(body.History, h)
 	}
 	for _, t := range c.Targets {
-		rp := repo{Name: t.Name, Quota: t.QuotaByte}
+		rp := repo{Name: t.Name, Quota: t.QuotaByte, Limit: t.LimitPct}
 		if l, ok := last[t.Name]; ok {
 			b, at := l.bytes, l.at
 			rp.Bytes, rp.At = &b, &at
