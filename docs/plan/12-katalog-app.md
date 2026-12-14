@@ -1,7 +1,8 @@
 # Fase 12 — Katalog app ala app store
 
-**Status: 🟡 12V, 12A, 12B selesai 13 Desember 2026. 12C dikerjakan 14
-Desember 2026 (belum dirilis). 12D (katalog dari GitHub Pages) belum.**
+**Status: 🟡 12V, 12A, 12B selesai 13 Desember 2026. 12C selesai 14
+Desember 2026 (rilis v0.21.0). 12D (katalog dari GitHub Pages, opsional)
+belum.**
 
 ## Permintaan
 
@@ -156,7 +157,7 @@ Pertanyaan asli, untuk rujukan:
 | 12V | ✅ versi issboard ditanam di binary, tampil di sebelah judul dan kaki sidebar |
 | 12A | ✅ rak Alat sistem: data katalog, kisi kartu, lembar rincian, lencana terpasang, rak "disarankan" — memakai job APT yang ada; sekalian progres APT dan upgrade pilihan (bagian di atas), tab Terpasang untuk alat sistem |
 | 12B | ✅ rak App: format templat, formulir pasang, rahasia dibangkitkan, cek port, dataset otomatis, label asal-katalog + versi app di tab Terpasang |
-| 12C | integrasi backup otomatis untuk app yang baru dipasang |
+| 12C | ✅ integrasi backup otomatis untuk app yang baru dipasang |
 | 12D | (opsional) katalog dari GitHub Pages bertanda tangan |
 
 ## Catatan 12A (selesai 13 Desember 2026)
