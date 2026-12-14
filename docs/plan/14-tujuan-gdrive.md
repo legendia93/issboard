@@ -1,8 +1,8 @@
 # 14 — Google Drive sebagai tujuan backup
 
 **Status: 🟡 ditulis 14 Desember 2026; G1–G4 disetujui sesuai usul. Langkah
-1–5 dikerjakan hari itu (belum dirilis, belum diuji dengan akun Google
-sungguhan); 6 sebagian; 7 belum.**
+1–7 dikerjakan hari itu (belum dirilis, belum diuji dengan akun Google
+sungguhan).**
 
 Tambahan dari pemakaian: **penjaga kuota** — repo dijaga di bawah 75% kuota
 (`QUOTA_LIMIT_PCT`), retensi diperketat bertahap bila lewat, minimal 3 harian
@@ -65,11 +65,15 @@ mode mana pun diganti.
 5. **Prasyarat terlihat:** kalau `restic` atau `rclone` belum ada di host,
    kartu Drive menampilkan tombol "Pasang" yang membuka job APT di Katalog.
    Tidak ada fallback Docker untuk tujuan ini (lihat tabel di atas).
-6. **Kuota & temuan:** (sebagian: `rclone about` dicetak saat "Siapkan repo";
-   kuota GD bawaan 15 GB lewat `GD_QUOTA_GB`, belum dibaca dari Drive) `rclone about` dibaca oleh agent (dicache, seperti
+6. **Kuota & temuan:** ✅ tiap malam `rclone about` dibaca; tanpa
+   `GD_QUOTA_GB`, kuota GD = total − (terpakai − repo), yaitu ruang yang
+   benar-benar tersisa untuk backup sesudah Gmail/Foto. Penjaga 75% dan
+   temuan kuota memakai angka itu. Token dicabut/kedaluwarsa (`invalid_grant`)
+   → pesan "tempel token baru" pada temuan kirim-gagal yang sudah kritis.
+   Bukan lewat agent: backup malam sudah membacanya, cukup sekali sehari. `rclone about` dibaca oleh agent (dicache, seperti
    SMART). Sisa ruang Drive < 10 % → perhatian. Token kedaluwarsa/dicabut →
    kritis, dengan tautan "hubungkan ulang".
-7. **Batas Drive** ditampilkan di halaman: unggah 750 GB/hari. Backup awal
+7. ✅ **Batas Drive** ditampilkan di halaman: unggah 750 GB/hari. Backup awal
    yang besar akan lanjut sendiri di malam berikutnya, karena restic
    melanjutkan dari pack yang sudah terunggah.
 

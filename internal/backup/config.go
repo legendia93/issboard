@@ -32,6 +32,9 @@ type Target struct {
 	// Rclone: rclone.conf untuk repo "rclone:…" (Google Drive). Repo seperti
 	// itu selalu lewat restic di host: image restic tidak memuat rclone.
 	Rclone string
+	// QuotaAuto: GD tanpa GD_QUOTA_GB — kuota = ruang Drive yang bisa
+	// dipakai backup (total − terpakai lain), dibaca tiap malam.
+	QuotaAuto bool
 }
 
 // TargetNames: urutan tetap tujuan (status, uji pulih, form).
@@ -231,6 +234,8 @@ func Load(path string) (Config, error) {
 		}
 		if gb, err := strconv.ParseFloat(kv[n+"_QUOTA_GB"], 64); err == nil && gb > 0 {
 			t.QuotaByte = int64(gb * 1e9)
+		} else if n == "GD" {
+			t.QuotaAuto = true
 		}
 		c.Targets = append(c.Targets, t)
 	}

@@ -234,17 +234,43 @@ func Init(c Config) error {
 	return nil
 }
 
-// rcloneAbout: kuota Drive lewat rclone — sekaligus bukti token masih sah.
-func rcloneAbout(t Target) (string, error) {
+// driveAbout: total dan terpakai di Drive (semua layanan Google) — sekaligus
+// bukti token masih sah.
+func driveAbout(t Target) (total, used int64, err error) {
 	c := exec.Command("rclone", "--config", t.Rclone, "about", RcloneRemote+":", "--json")
 	var out, errb strings.Builder
 	c.Stdout, c.Stderr = &out, &errb
 	if err := c.Run(); err != nil {
-		return "", fmt.Errorf("%s", lastLine(errb.String(), err))
+		return 0, 0, driveErr(fmt.Errorf("%s", lastLine(errb.String(), err)))
 	}
 	var a struct{ Total, Used int64 }
-	if json.Unmarshal([]byte(out.String()), &a) != nil || a.Total <= 0 {
+	if json.Unmarshal([]byte(out.String()), &a) != nil {
+		return 0, 0, nil
+	}
+	return a.Total, a.Used, nil
+}
+
+// rcloneAbout: ringkasan untuk log "Siapkan repo".
+func rcloneAbout(t Target) (string, error) {
+	total, used, err := driveAbout(t)
+	if err != nil {
+		return "", err
+	}
+	if total <= 0 {
 		return "kuota tidak diketahui", nil
 	}
-	return fmt.Sprintf("terpakai %s dari %s", decBytes(a.Used), decBytes(a.Total)), nil
+	return fmt.Sprintf("terpakai %s dari %s", decBytes(used), decBytes(total)), nil
+}
+
+// driveErr: token yang dicabut/kedaluwarsa dikatakan apa adanya, dengan
+// jalan keluarnya.
+func driveErr(err error) error {
+	if err == nil {
+		return nil
+	}
+	m := strings.ToLower(err.Error())
+	if strings.Contains(m, "invalid_grant") || strings.Contains(m, "token expired") || strings.Contains(m, "unauthorized_client") {
+		return fmt.Errorf("token Google Drive dicabut atau kedaluwarsa — tempel token baru di Database & backup (%v)", err)
+	}
+	return err
 }

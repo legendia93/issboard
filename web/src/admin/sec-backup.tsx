@@ -441,8 +441,8 @@ function KeysForm({ v, db, onSaved }: { v: BackupView; db?: DBReport; onSaved: (
             </ol>
             <Note>
               {tr(
-                'Izin drive.file: rclone hanya melihat berkas yang ia buat sendiri, bukan isi Drive lainnya. Butuh restic dan rclone di host (dipasang otomatis saat “Siapkan repo”), apa pun mode restic-nya. Unggah dibatasi Google 750 GB/hari.',
-                'drive.file permission: rclone only sees files it created, not the rest of your Drive. Needs restic and rclone on the host (installed automatically by “Prepare repo”), whatever the restic mode. Google limits uploads to 750 GB/day.',
+                'Izin drive.file: rclone hanya melihat berkas yang ia buat sendiri, bukan isi Drive lainnya. Butuh restic dan rclone di host (dipasang otomatis saat “Siapkan repo”), apa pun mode restic-nya. Kuotanya dibaca dari Drive tiap malam (total dikurangi yang dipakai Gmail/Foto), dan penjaga 75% berlaku di situ. Unggah dibatasi Google 750 GB/hari.',
+                'drive.file permission: rclone only sees files it created, not the rest of your Drive. Needs restic and rclone on the host (installed automatically by “Prepare repo”), whatever the restic mode. Its quota is read from Drive nightly (total minus what Gmail/Photos use), and the 75% guard applies to that. Google limits uploads to 750 GB/day.',
               )}
             </Note>
             <div className="grid gap-3 sm:grid-cols-2">

@@ -33,8 +33,10 @@ type TargetResult struct {
 	State     string  `json:"state"` // ok | fail | off
 	Snapshot  *string `json:"snapshot"`
 	RepoBytes *int64  `json:"repoBytes"`
-	Message   string  `json:"message"`
-	Checked   *string `json:"checked"`
+	// QuotaBytes: kuota yang diukur malam itu (GD tanpa GD_QUOTA_GB).
+	QuotaBytes *int64  `json:"quotaBytes,omitempty"`
+	Message    string  `json:"message"`
+	Checked    *string `json:"checked"`
 }
 
 type RunResult struct {
@@ -216,6 +218,9 @@ func (r *runner) offsite(t Target) TargetResult {
 		return res
 	}
 	fail := func(step string, err error) TargetResult {
+		if t.Rclone != "" {
+			err = driveErr(err)
+		}
 		r.logf("GAGAL %s %s: %v", t.Name, step, err)
 		res.State, res.Message = "fail", step+": "+err.Error()
 		res.RepoBytes = r.repoBytes(t)
@@ -239,6 +244,12 @@ func (r *runner) offsite(t Target) TargetResult {
 				id = id[:8]
 			}
 			res.Snapshot = &id
+		}
+	}
+	if t.QuotaAuto {
+		if q := r.driveQuota(t); q > 0 {
+			t.QuotaByte = q
+			res.QuotaBytes = &q
 		}
 	}
 	note, err := r.retensi(t)
@@ -271,6 +282,26 @@ func (r *runner) offsite(t Target) TargetResult {
 	}
 	r.logf("OK %s: snapshot %s, repo %s%s", t.Name, snap, decBytes(size), extra)
 	return res
+}
+
+// driveQuota: ruang Drive untuk backup = total − (terpakai − repo ini).
+// Gmail dan Foto ikut memakai kuota yang sama; yang mereka pakai bukan
+// milik backup. 0 = tidak diketahui (kuota bawaan tetap dipakai).
+func (r *runner) driveQuota(t Target) int64 {
+	total, used, err := driveAbout(t)
+	if err != nil || total <= 0 {
+		if err != nil {
+			r.logf("%s: kuota Drive tidak terbaca: %v", t.Name, err)
+		}
+		return 0
+	}
+	var repo int64
+	if b := r.repoBytes(t); b != nil {
+		repo = *b
+	}
+	q := total - used + repo
+	r.logf("%s: Drive %s dari %s terpakai; ruang backup %s", t.Name, decBytes(used), decBytes(total), decBytes(q))
+	return q
 }
 
 // retensiTangga: retensi biasa lalu makin ketat (harian, mingguan, bulanan).
@@ -518,12 +549,17 @@ func WriteStatus(c Config) error {
 	type repoAt struct {
 		bytes int64
 		at    string
+		quota int64
 	}
 	last := map[string]repoAt{}
 	for _, x := range runs {
 		for _, t := range x.Targets {
 			if t.RepoBytes != nil {
-				last[t.Name] = repoAt{*t.RepoBytes, x.FinishedAt}
+				q := int64(0)
+				if t.QuotaBytes != nil {
+					q = *t.QuotaBytes
+				}
+				last[t.Name] = repoAt{*t.RepoBytes, x.FinishedAt, q}
 			}
 		}
 	}
@@ -579,6 +615,9 @@ func WriteStatus(c Config) error {
 		if l, ok := last[t.Name]; ok {
 			b, at := l.bytes, l.at
 			rp.Bytes, rp.At = &b, &at
+			if t.QuotaAuto && l.quota > 0 {
+				rp.Quota = l.quota
+			}
 		}
 		body.Repos = append(body.Repos, rp)
 	}

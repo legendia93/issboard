@@ -1,6 +1,7 @@
 package backup
 
 import (
+	"fmt"
 	"io"
 	"os"
 	"path/filepath"
@@ -102,6 +103,25 @@ func TestGoogleDriveLewatHost(t *testing.T) {
 	for m, want := range map[time.Month]string{1: "R2", 2: "B2", 3: "GD", 4: "R2"} {
 		if got := ujiAuto(c, m); got != want {
 			t.Errorf("bulan %d: %s, mau %s", m, got, want)
+		}
+	}
+}
+
+func TestDriveErrDanKuotaOtomatis(t *testing.T) {
+	err := driveErr(fmt.Errorf(`couldn't fetch token: invalid_grant: maybe token expired?`))
+	if !strings.Contains(err.Error(), "tempel token baru") {
+		t.Fatal(err)
+	}
+	if e := driveErr(fmt.Errorf("network down")); e.Error() != "network down" {
+		t.Fatal(e)
+	}
+	d := t.TempDir()
+	p := filepath.Join(d, "backup.env")
+	for env, auto := range map[string]bool{"GD_REPOSITORY='rclone:issboard-gd:x'\n": true, "GD_REPOSITORY='rclone:issboard-gd:x'\nGD_QUOTA_GB='100'\n": false} {
+		_ = os.WriteFile(p, []byte(env), 0o600)
+		c, _ := Load(p)
+		if c.TargetNamed("GD").QuotaAuto != auto || c.TargetNamed("R2").QuotaAuto {
+			t.Errorf("%q: auto %v", env, c.TargetNamed("GD").QuotaAuto)
 		}
 	}
 }

@@ -42,7 +42,7 @@ Ditetapkan 18 Agustus 2026:
 | 11 | [`11-healthchecks.md`](11-healthchecks.md) — menu Healthchecks: hubungkan akun, check dibuat otomatis, status di dashboard, detak server | ⬜ plan, menunggu keputusan |
 | 12 | [`12-katalog-app.md`](12-katalog-app.md) — katalog ala app store: alat sistem (APT) dan app (stack Docker) yang direkomendasikan | 🟡 12V, 12A, 12B selesai; 12C dikerjakan (belum dirilis); 12D belum |
 | 13 | [`13-sisa-pekerjaan.md`](13-sisa-pekerjaan.md) — butir lepas: uji VM sisa, fitur ZFS yang ditunda, Podman, dua bahasa sisi server, di luar fase | ⬜ kumpulan butir |
-| 14 | [`14-tujuan-gdrive.md`](14-tujuan-gdrive.md) — Google Drive sebagai tujuan backup ketiga (restic + rclone), penjaga kuota 75% | 🟡 1–5 dikerjakan, belum dirilis |
+| 14 | [`14-tujuan-gdrive.md`](14-tujuan-gdrive.md) — Google Drive sebagai tujuan backup ketiga (restic + rclone), penjaga kuota 75% | 🟡 1–7 dikerjakan, belum dirilis |
 
 Enam fase pertama sudah selesai, dan issboard **sudah berjalan di host
 sungguhan** sejak 21 Agustus 2026. Fase 7 dan 8 dijadwalkan 25 Agustus 2026 dan
