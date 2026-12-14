@@ -400,6 +400,12 @@ saat disimpan dari halaman: `WORK_DIR` (bawaan `/var/lib/backup-pg`),
 `STATUS_JSON`, `BACKUP_HOST`, `RESTIC_MODE` (`auto`/`docker`/`native`),
 `KEEP_LOCAL_DAYS`, `R2_QUOTA_GB`/`B2_QUOTA_GB` (bawaan 10).
 
+`RESTIC_MODE`: untuk mesin baru biarkan `auto` dan pasang restic di host
+(Katalog) — satu cara untuk R2, B2, dan GD (GD selalu lewat biner host,
+image restic tidak memuat rclone). `docker` hanya untuk mesin yang sudah
+punya snapshot berjalur `/data` dari skrip lama, supaya retensinya tetap
+satu kelompok (seperti iss).
+
 ### Riwayat
 
 `history.json` adalah ring buffer dua lapis: **60 titik tiap menit** (1 jam
@@ -461,6 +467,7 @@ adalah satu-satunya tempat hal itu bisa ketahuan.
 | `GET /api/v1/status` | seluruh snapshot: host, pools, datasets (termasuk kebijakan snapshot per-dataset), containers, smart, plus `verdict` & `findings[]`, dan `issboard` (versi, commit, waktu build — tampil di sebelah judul); `?fresh=1` (butuh sesi) membuang cache dulu |
 | `GET /api/v1/history` | ring buffer dua lapis yang ditulis `issboard-agent`; membaca berkas, tidak mengumpulkan apa pun |
 | `GET /api/v1/catalog` | (butuh sesi) katalog alat sistem dari binary + versi terpasang/kandidat tiap paket (`apt.info` di helper, hanya baca). Memasang/memperbarui lewat `GET /api/v1/apt/plan` lalu `POST /api/v1/apt/run` (op `install`, `remove`, `upgrade-some`) |
+| `POST /api/v1/apt/repo` | (sesi + kata sandi) `{"repo": "tailscale"}` — repo vendor dari daftar tertutup (`ops.VendorRepos`: docker, tailscale); kunci diunduh dan dicocokkan sidik jari, `.sources` + keyring ditulis, lalu `apt update` (job apt). Repo yang sudah ada (dikenali dari host-nya) tidak ditulis ulang |
 | `POST /api/v1/catalog/apps/install` | (sesi + kata sandi) `{"app","name","where","ports":{"APP_PORT":…},"host","inputs":{"TUNNEL_TOKEN":…}}` (`where`: pool, dataset akar pilihan, atau kosong = /srv/stacks) — stack baru dari templat katalog, rahasia `.env` dibangkitkan di server (isian seperti token tunnel langsung ke `.env`, tidak dicatat), lalu `compose up -d` |
 | `GET /api/v1/catalog/logo/{id}` | (butuh sesi) logo app katalog dari binary (SVG/PNG, CSP sendiri) |
 | `GET /api/v1/catalog/apps/manual?stack=&app=` | (butuh sesi) rencana pembaruan app yang dipasang manual: yang diubah (variabel `.env` / baris compose), image app dan pendamping, pemeriksaan lompat versi mayor, dataset yang di-snapshot dan yang tidak, pembaruan terakhir |
@@ -483,6 +490,8 @@ adalah satu-satunya tempat hal itu bisa ketahuan.
 | `POST /api/v1/folders/convert` · `GET /api/v1/jobs?name=dir-convert` | `{"dataset", "name"}` — jadikan folder dataset sebagai job (kelas S) |
 | `POST /api/v1/snapshots` | `{"dataset", "tag", "recursive"}` |
 | `POST /api/v1/snapshots/destroy` | `{"snapshot": "pool/ds@nama"}` — satu snapshot, tanpa `-r` |
+| `GET /api/v1/snapshots/rollback-plan?snapshot=` | (butuh sesi) rencana putar balik dari helper: `written` sejak snapshot, `newer` (ikut terhapus `-r`) + `newer_bytes`, `children` (tidak ikut), `users` (container yang dihentikan), `blocked` (clone/hold di snapshot lebih baru, dataset sistem) |
+| `POST /api/v1/snapshots/rollback` · `GET /api/v1/jobs?name=zfs-rollback` | (sesi + kata sandi) `{"snapshot", "newer"}` — `newer` = jumlah snapshot lebih baru yang ditampilkan; berubah = ditolak. Job: periksa ulang → hentikan container → `zfs rollback [-r]` → nyalakan lagi |
 | `POST /api/v1/datasets` | `{"parent", "name", "props": {...}}` |
 | `POST /api/v1/datasets/props` | `{"dataset", "prop", "value"}`; `inherit` untuk kembali mewarisi |
 | `POST /api/v1/sanoid/run` | nyalakan `sanoid.service` |

@@ -1,8 +1,8 @@
 # 14 — Google Drive sebagai tujuan backup
 
-**Status: 🟡 ditulis 14 Desember 2026; G1–G4 disetujui sesuai usul. Langkah
-1–7 dikerjakan hari itu (belum dirilis, belum diuji dengan akun Google
-sungguhan).**
+**Status: ✅ ditulis dan dikerjakan 14 Desember 2026; G1–G4 disetujui sesuai
+usul. Dirilis (v0.21.x–v0.22.1) dan terbukti di iss hari itu: backup pertama
+ke GD lolos (snapshot `873b2ab9`, repo 101 MB, ruang backup 5,4 GB).**
 
 Tambahan dari pemakaian: **penjaga kuota** — repo dijaga di bawah 75% kuota
 (`QUOTA_LIMIT_PCT`), retensi diperketat bertahap bila lewat, minimal 3 harian
@@ -57,7 +57,8 @@ mode mana pun diganti.
 4. **Hubungkan dari UI** (Database & backup → Tujuan → Google Drive):
    - Langkah 1: jalankan `rclone authorize "drive"` di laptop/HP yang punya
      browser (perintahnya bisa disalin dari halaman).
-   - Langkah 2: tempel token JSON yang dihasilkan. issboard memvalidasinya
+   - Langkah 2: tempel token yang dihasilkan (JSON polos dari rclone lama,
+     atau base64 dari rclone baru). issboard memvalidasinya
      dengan `rclone about issboard-gd:` dan menampilkan kuota terpakai/total.
    - Client ID dan secret sendiri bersifat opsional (dilipat): client ID
      bawaan rclone dipakai bersama semua orang dan sering kena batas.
@@ -76,6 +77,44 @@ mode mana pun diganti.
 7. ✅ **Batas Drive** ditampilkan di halaman: unggah 750 GB/hari. Backup awal
    yang besar akan lanjut sendiri di malam berikutnya, karena restic
    melanjutkan dari pack yang sudah terunggah.
+
+## Terbukti di iss (14 Desember 2026)
+
+- **Client ID bawaan rclone kena batas**: `rclone authorize` ditolak Google
+  dengan `Error 403: rate_limit_exceeded` di dua akun berbeda — kuota aplikasi
+  rclone dipakai bersama seluruh dunia. Jalan keluarnya client ID sendiri,
+  yang memang sudah disediakan formulir (dilipat).
+- **Membuat client ID sendiri** (Google Cloud Console, tampilan *Google Auth
+  Platform*): proyek baru → aktifkan **Google Drive API** → Branding (nama
+  app, email dukungan, email developer; **jangan unggah logo** — itu memaksa
+  verifikasi) → Audience: **Publish app** sampai *In production* → Clients:
+  **Desktop app** → salin Client ID dan secret ke issboard. Status *Testing*
+  membuat refresh token kedaluwarsa tiap **7 hari** (backup GD putus
+  mingguan). Scope `drive.file` tidak butuh verifikasi; layar "Google hasn't
+  verified this app" dilewati lewat Advanced. Tombol Publish bisa terkunci
+  sampai Branding lengkap ("complete your configuration on the Branding
+  page") — bila begitu, isi juga home page + privacy policy di domain sendiri
+  dan daftarkan domainnya di Authorized domains.
+- **Token rclone baru berbentuk base64** (`eyJ0b2tlbiI6…` = base64 dari
+  `{"token":"{…}"}`), karena perintah dari halaman memakai blob config
+  base64. Halaman dan server dulu hanya mengenali JSON polos dan menolaknya
+  ("paste the token from rclone authorize"). Sejak **v0.22.1** keduanya
+  membuka bungkus itu, termasuk tempelan yang terpotong baris
+  (`unwrapGDToken`). Yang ditempel: teks base64 apa adanya — bukan dibungkus
+  `{"access_token": …}` sendiri.
+- **restic/rclone di host** dari Katalog: restic 0.18.0, rclone 1.60.1
+  (Debian 13). GD selalu lewat biner host; R2/B2 di iss tetap lewat Docker
+  (`restic/restic:0.18.1`) karena `RESTIC_MODE=docker` — snapshot lama
+  berjalur `/data` tetap satu kelompok retensi. Log backup menulis
+  "restic lewat Docker" di baris pembuka; itu cara untuk R2/B2, bukan GD.
+
+### Mesin baru: restic di host
+
+Untuk server yang dipasang dari nol (tanpa snapshot lama), anjurannya
+**restic di host + `RESTIC_MODE=auto`** (bawaan): satu cara untuk semua
+tujuan (GD memang wajib host), tidak bergantung pada Docker yang sedang
+bermasalah atau tidak dipasang, dan ikut diperbarui apt. Mode `docker` hanya
+untuk mesin yang sudah punya snapshot berjalur `/data` dari skrip lama.
 
 ## Keputusan yang ditunggu
 
