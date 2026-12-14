@@ -16,6 +16,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"regexp"
 	"sort"
@@ -123,6 +124,25 @@ type UpdateRec struct {
 	Snapshots []string          `json:"snapshots"` // dataset@snap
 	Files     map[string]string `json:"files"`     // berkas → salinan lama
 	Done      bool              `json:"done,omitempty"`
+	// Gone: snapshot di Snapshots yang sudah tidak ada (mis. dihapus aturan
+	// umur snapshot issboard). Dihitung saat dibaca, tidak disimpan.
+	Gone []string `json:"gone,omitempty"`
+}
+
+// goneSnaps: snapshot yang sudah tidak ada. snapExists dipisah supaya bisa
+// dipakai helper (e.Run) maupun job (exec langsung).
+func goneSnaps(snaps []string, snapExists func(string) bool) []string {
+	var out []string
+	for _, sn := range snaps {
+		if !snapExists(sn) {
+			out = append(out, sn)
+		}
+	}
+	return out
+}
+
+func goneErr(gone []string) error {
+	return fmt.Errorf("snapshot sebelum pembaruan sudah dihapus (%s) — biasanya oleh aturan umur snapshot di Pengaturan. Data tidak bisa diputar balik, jadi Kembalikan dibatalkan dan stack tidak disentuh", strings.Join(gone, ", "))
 }
 
 // ParseImageLines: semua baris image di compose, dengan tag dari variabel
@@ -344,6 +364,10 @@ func (e *Executor) stackImagePlan(ctx context.Context, name string, props map[st
 	}
 	p.Snapshots, p.Skipped = e.stackSnapDatasets(ctx, s)
 	if r, err := readUpdateRec(s.Name); err == nil && !r.Done {
+		r.Gone = goneSnaps(r.Snapshots, func(sn string) bool {
+			_, err := e.Run(ctx, "zfs", "list", "-H", "-o", "name", "-t", "snapshot", sn)
+			return err == nil
+		})
 		p.Last = &r
 	}
 	return p, s, nil
@@ -516,6 +540,12 @@ func (e *Executor) stackImageRollback(ctx context.Context, name string) (string,
 	r, err := readUpdateRec(name)
 	if err != nil || r.Done {
 		return "", fmt.Errorf("tidak ada pembaruan %s yang bisa dikembalikan", name)
+	}
+	if gone := goneSnaps(r.Snapshots, func(sn string) bool {
+		_, err := e.Run(ctx, "zfs", "list", "-H", "-o", "name", "-t", "snapshot", sn)
+		return err == nil
+	}); len(gone) > 0 {
+		return "", goneErr(gone)
 	}
 	if _, err := e.startJob(ctx, StackJob, "image-rollback", name); err != nil {
 		return "", err
@@ -697,6 +727,13 @@ func runImageRollback(s Stack, compose func(...string) error) error {
 		return fmt.Errorf("tidak ada pembaruan yang bisa dikembalikan")
 	}
 	fmt.Printf("kembali ke %s (dari %s, pembaruan %s)\n", strings.Join(r.From, ", "), r.To, r.At)
+	// Diperiksa SEBELUM stack dihentikan: rollback yang gagal di tengah jalan
+	// meninggalkan stack mati.
+	if gone := goneSnaps(r.Snapshots, func(sn string) bool {
+		return exec.Command("zfs", "list", "-H", "-o", "name", "-t", "snapshot", sn).Run() == nil
+	}); len(gone) > 0 {
+		return goneErr(gone)
+	}
 	step("menghentikan stack")
 	if err := compose("stop"); err != nil {
 		return err

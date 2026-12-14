@@ -1244,7 +1244,7 @@ interface ManualPlan {
     changed: boolean
     snapshots: string[]
     skipped?: { dataset: string; why: string; paths?: string[] }[]
-    last?: { at: string; from: string[]; to: string; snapshots: string[] }
+    last?: { at: string; from: string[]; to: string; snapshots: string[]; gone?: string[] }
   }
   major: boolean
   checks: { block?: boolean; msg: Text }[]
@@ -1448,7 +1448,14 @@ function ManualUpdate({ a, i, running, onStarted }: { a: App; i: InstalledApp; r
           <p>
             {tr(`Pembaruan terakhir ${p.last.from.join(', ')} → ${p.last.to} (${p.last.at}).`, `Last update ${p.last.from.join(', ')} → ${p.last.to} (${p.last.at}).`)}
           </p>
-          {!running ? (
+          {p.last.gone?.length ? (
+            <p className="text-muted-foreground">
+              {tr(
+                `Tidak bisa dikembalikan lagi: snapshot sebelum pembaruan sudah dihapus (${p.last.gone.join(', ')}), biasanya oleh aturan umur snapshot di Pengaturan. Kembali ke versi lama sekarang harus lewat backup.`,
+                `Can no longer be rolled back: the pre-update snapshot was deleted (${p.last.gone.join(', ')}), usually by the snapshot age rule in Settings. Going back to the old version now needs a backup.`,
+              )}
+            </p>
+          ) : !running ? (
             <BtnRow>
               <ActBtn root danger label={tr(`Kembalikan ke ${p.last.from.join(', ')}…`, `Roll back to ${p.last.from.join(', ')}…`)} k={kr} onClick={rollback} />
             </BtnRow>

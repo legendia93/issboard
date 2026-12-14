@@ -138,3 +138,15 @@ func TestStackImagePlan(t *testing.T) {
 		t.Fatal("rollback tanpa catatan lolos")
 	}
 }
+
+func TestGoneSnaps(t *testing.T) {
+	ada := map[string]bool{"tank/a@issboard-update-20261201-101010": true}
+	gone := goneSnaps([]string{"tank/a@issboard-update-20261201-101010", "tank/b@issboard-update-20261201-101010"},
+		func(s string) bool { return ada[s] })
+	if len(gone) != 1 || gone[0] != "tank/b@issboard-update-20261201-101010" {
+		t.Fatalf("gone: %v", gone)
+	}
+	if goneSnaps(nil, func(string) bool { return false }) != nil {
+		t.Error("tanpa snapshot = tidak ada yang hilang")
+	}
+}

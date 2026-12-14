@@ -13,7 +13,7 @@ yang tumbuh besar dipecah jadi plan sendiri.
 | ✅ | (`v0.19.0`) Dataset → rincian: daftar Snapshot bisa dilipat. Dataset seperti `prod` punya 83 snapshot, dan daftarnya terlalu panjang (sekarang dipotong di 50, tanpa lipatan). Usul: dilipat bawaan dengan ringkasan "83 snapshot · terakhir 54 mnt lalu", 5 terbaru tampil, sisanya di balik "lainnya" |
 | ✅ | Log job (APT/stack) dilipat setelah selesai. Unit systemd-nya tetap `active (exited)` sampai job berikutnya, jadi log lama terus terbuka di halaman. Yang selesai dengan baik kini satu baris + "lihat log"; yang berjalan atau gagal tetap terbuka |
 | ✅ | Alert: 2+ app kehilangan WhatsApp bersamaan → pesan dibuka catatan "kemungkinan gangguan WhatsApp/Meta, jangan restart/hapus sesi". 14 Des 2026 panoto, ngiri, aksflow putus bersamaan (stream error 503 dari server WA), dan alertnya terbaca seperti tiga app rusak |
-| ⬜ | Disk & folder → folder yang dipantau: `/tank-cctv/lookna` terbaca "0 files · 37K", padahal isinya rekaman CCTV. Pengukur tidak bisa membaca `recordings/.nvr` dan folder kamera (izin) |
+| ✅ | Disk & folder → folder yang dipantau: `/tank-cctv/lookna` terbaca "0 files · 37K". **Bukan bug** (14 Des 2026): folder kamera `cam_*` dan `.nvr` memang kosong — ZFS juga mencatat 216K, dan log konversi pagi itu menyebut "7 entri, 0 MiB" sebelum disalin. "Permission denied" hanya terlihat dari user ssh biasa; pengukur berjalan sebagai root dan tidak mencatat yang tak terbaca |
 
 ## Folder biasa → dataset (13 Desember 2026)
 
@@ -35,7 +35,7 @@ snapshot bernama tangan dari Agustus, satu di antaranya 6,5 GB).
 | | Butir |
 |---|---|
 | ✅ | `issboard-snap-expire.timer` (05.20, root): snapshot `…@issboard_<tgl>_<jam>[_tag]` dan `…@issboard-update-<tgl>-<jam>` yang lebih tua dari `snap_keep_days` dihapus satu per satu, tanpa `-r`. Bawaan **14 hari**, 0 = mati; diatur di Pengaturan. Yang di-hold atau punya clone dilewati; nama lain (dinamai orang) tidak pernah disentuh |
-| ⬜ | Rollback "Perbarui versi" app manual memakai snapshot `issboard-update-…`: lewat 14 hari, tombol Kembalikan harus mengatakan snapshot-nya sudah dihapus |
+| ✅ | Rollback "Perbarui versi" app manual memakai snapshot `issboard-update-…`: lewat 14 hari snapshot-nya dihapus. Kini rencana menandai `last.gone`, tombol Kembalikan diganti penjelasan, helper menolak, dan job memeriksa **sebelum** `compose stop` — dulu `zfs rollback` gagal setelah stack dihentikan, dan stack tertinggal mati |
 | ⬜ | Hapus snapshot `jangkar-*` dan `immich-pindah-ok` di host (dinamai tangan, tidak ikut aturan umur) |
 
 ## Uji (sisa fase 10)
