@@ -1,6 +1,11 @@
 # 13 — Sisa pekerjaan
 
-**Status: ⬜ kumpulan butir lepas.** Dipindahkan dari sisa fase 10
+**Status: ✅ ditutup 14 Desember 2026.** Butir yang masih terbuka (uji,
+vdev, enkripsi native, replikasi, arsip backup, drift, yang ditunda) dipindah
+ke [`15-sisa-pekerjaan.md`](15-sisa-pekerjaan.md); tabel di bawah dibiarkan
+sebagai catatan.
+
+Semula: **kumpulan butir lepas.** Dipindahkan dari sisa fase 10
 ([`done_10-server-dari-nol.md`](done_10-server-dari-nol.md)) dan daftar
 "di luar fase" di [`00-index.md`](00-index.md) pada 13 Desember 2026, supaya
 fase 10 bisa ditutup dan sisa kerja tidak menumpuk di satu plan. Tiap butir

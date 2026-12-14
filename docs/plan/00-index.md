@@ -40,9 +40,10 @@ Ditetapkan 18 Agustus 2026:
 | 9 | [`done_09-hub-app.md`](done_09-hub-app.md) — pintu depan: kartu app + yang perlu ditindak, backup & DB semua app, UI shadcn + aksen Nothing OS, Cloudflare Tunnel (lihat terbuka, kelola login) | ✅ 9A terpasang (11 Des 2026, tata letak grid `+40`); 9B ✅ (App-A, app-b, app-c; 11 Des 2026); 9C ✅ (`+46`/`+48`, 11 Des 2026); 9D ✅ (11 Des 2026); 9E ✅ (`dash.contoh.example`, 11 Des 2026) |
 | 10 | [`done_10-server-dari-nol.md`](done_10-server-dari-nol.md) — dipasang di server kosong: APT, disk & zpool/zvol, pasang Docker + stack, jaringan & dasar host, rilis GitHub, backup bawaan, dua bahasa | ✅ `v0.10.0`–`v0.17.0`, terpasang di host (13 Des 2026); sisa dipindah ke 13 |
 | 11 | [`11-healthchecks.md`](11-healthchecks.md) — menu Healthchecks: hubungkan akun, check dibuat otomatis, status di dashboard, detak server | ⬜ plan, menunggu keputusan |
-| 12 | [`12-katalog-app.md`](12-katalog-app.md) — katalog ala app store: alat sistem (APT) dan app (stack Docker) yang direkomendasikan | 🟡 12V, 12A, 12B, 12C selesai; 12D (opsional) belum |
-| 13 | [`13-sisa-pekerjaan.md`](13-sisa-pekerjaan.md) — butir lepas: uji VM sisa, fitur ZFS yang ditunda, Podman, dua bahasa sisi server, di luar fase | 🟡 kumpulan butir — `zfs rollback` selesai (v0.22.0); tersisa uji VM, vdev, enkripsi native, replikasi, arsip backup |
+| 12 | [`done_12-katalog-app.md`](done_12-katalog-app.md) — katalog ala app store: alat sistem (APT) dan app (stack Docker) yang direkomendasikan | ✅ 12V–12C selesai (v0.21.0); 12D opsional → 15 |
+| 13 | [`done_13-sisa-pekerjaan.md`](done_13-sisa-pekerjaan.md) — butir lepas: uji VM sisa, fitur ZFS yang ditunda, Podman, dua bahasa sisi server, di luar fase | ✅ ditutup 14 Des 2026 (`zfs rollback` v0.22.0); sisa → 15 |
 | 14 | [`done_14-tujuan-gdrive.md`](done_14-tujuan-gdrive.md) — Google Drive sebagai tujuan backup ketiga (restic + rclone), penjaga kuota 75% | ✅ dirilis v0.21.x–v0.22.1, backup GD pertama lolos di iss (14 Des 2026) |
+| 15 | [`15-sisa-pekerjaan.md`](15-sisa-pekerjaan.md) — sisa 12 & 13: belum dicoba di host, uji VM, vdev, enkripsi native, replikasi, arsip backup, drift, 12D, yang ditunda | ⬜ kumpulan butir |
 
 Enam fase pertama sudah selesai, dan issboard **sudah berjalan di host
 sungguhan** sejak 21 Agustus 2026. Fase 7 dan 8 dijadwalkan 25 Agustus 2026 dan
@@ -97,9 +98,10 @@ aksen saja. Rincian: [`done_09-hub-app.md`](done_09-hub-app.md).
 |---|---|---|
 | ✅ | Fase 1–10, termasuk backup bawaan (`v0.16.0`) dan menu Image + dua bahasa (`v0.17.0`) | berkas fase masing-masing |
 | ⬜ | Healthchecks dari halaman kelola | [11](11-healthchecks.md) |
-| 🟡 | Katalog app ala app store — alat sistem, rak App (17 app), tab Terpasang, versi issboard selesai; app → backup (12C) selesai (v0.21.0); tinggal 12D opsional | [12](12-katalog-app.md) |
+| ✅ | Katalog app ala app store — alat sistem, rak App (17 app), tab Terpasang, versi issboard, app → backup (12C, v0.21.0), Tailscale (v0.22.0) | [12](done_12-katalog-app.md) |
 | ✅ | Host sungguhan pindah ke repo apt issboard (13 Des 2026) | [10](done_10-server-dari-nol.md) |
-| ⬜ | Sisa fase 10, yang ditunda, dan butir di luar fase | [13](13-sisa-pekerjaan.md) |
+| ✅ | Sisa fase 10 — `zfs rollback`, umur snapshot, koreksi UI, folder → dataset | [13](done_13-sisa-pekerjaan.md) |
+| ⬜ | Sisa 12 & 13: belum dicoba di host, uji VM, vdev, enkripsi native, replikasi, arsip backup, drift, 12D, yang ditunda | [15](15-sisa-pekerjaan.md) |
 | ✅ | Google Drive sebagai tujuan backup, penjaga kuota 75% — terbukti di iss 14 Des 2026 | [14](done_14-tujuan-gdrive.md) |
 
 Berkas plan yang sudah selesai diberi awalan `done_`.
@@ -111,4 +113,5 @@ Dari `design.md` bagian 10:
 - ~~Perbandingan konfigurasi snapshot dengan dataset nyata~~ — selesai di fase 6
 - ~~Autentikasi~~ — fase 7
 - Sisanya (panel versi app & drift, arsip & unduhan backup, replikasi)
-  dipindah ke [`13-sisa-pekerjaan.md`](13-sisa-pekerjaan.md).
+  dipindah ke [`13-sisa-pekerjaan.md`](done_13-sisa-pekerjaan.md), lalu ke
+  [`15-sisa-pekerjaan.md`](15-sisa-pekerjaan.md).

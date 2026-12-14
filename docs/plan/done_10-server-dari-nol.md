@@ -1,7 +1,7 @@
 # Fase 10 — Server dari nol
 
 **Status: ✅ selesai dan terpasang (`v0.10.0`–`v0.17.0`). Sisa kecil
-dipindah ke [`13-sisa-pekerjaan.md`](13-sisa-pekerjaan.md) (13 Des 2026). Catatan lama:** 🟡 rencana disetujui 12 Desember 2026 (K1–K4 sesuai usul, lihat
+dipindah ke [`13-sisa-pekerjaan.md`](done_13-sisa-pekerjaan.md) (13 Des 2026). Catatan lama:** 🟡 rencana disetujui 12 Desember 2026 (K1–K4 sesuai usul, lihat
 bawah); 10E langkah 1–2 terbit sebagai `v0.10.0`, `get.sh` belum diuji
 di VM bersih. 10B sebagian besar jadi (lihat "10B dikerjakan"), dengan
 mode sudo dan model job dari 10.0. 10A, 10C, 10D, dan layar Penyiapan
@@ -676,7 +676,7 @@ Belum diuji di host: lama satu putaran di pool HDD besar, dan unit
 | ✅ | 10E rilis GitHub, `get.sh`, repo apt, matriks VM (Debian 12/13, Ubuntu 24.04) |
 | ✅ | README EN + ID, UI dua bahasa |
 | ✅ | Host sungguhan memakai repo apt issboard (13 Desember 2026, lewat `get.sh`) |
-| ➡️ | Uji VM sisa, bukti di host, Podman, `zfs rollback`, vdev, enkripsi native → [`13-sisa-pekerjaan.md`](13-sisa-pekerjaan.md) |
+| ➡️ | Uji VM sisa, bukti di host, Podman, `zfs rollback`, vdev, enkripsi native → [`13-sisa-pekerjaan.md`](done_13-sisa-pekerjaan.md) |
 
 ## Urutan
 
