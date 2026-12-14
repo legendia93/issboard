@@ -40,6 +40,8 @@ func RunJob(name string, args ...string) int {
 		err = runBaseJob(args)
 	case ConvertJob:
 		err = runConvertJob(args)
+	case RollbackJob:
+		err = runRollbackJob(args)
 	}
 	if err != nil {
 		fmt.Printf("\n✗ GAGAL: %v\n", err)

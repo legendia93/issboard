@@ -93,6 +93,8 @@ func (s *Server) Routes(static http.Handler) http.Handler {
 	mux.HandleFunc("POST /api/v1/arc", s.mutate("arc", s.actARC))
 	mux.HandleFunc("POST /api/v1/snapshots", s.mutate("snapshot.create", s.actSnapCreate))
 	mux.HandleFunc("POST /api/v1/snapshots/destroy", s.mutate("snapshot.destroy", s.actSnapDestroy))
+	mux.HandleFunc("GET /api/v1/snapshots/rollback-plan", s.authed(s.handleRollbackPlan))
+	mux.HandleFunc("POST /api/v1/snapshots/rollback", s.mutateS("snapshot.rollback", s.actSnapRollback))
 	mux.HandleFunc("POST /api/v1/datasets", s.mutate("dataset.create", s.actDSCreate))
 	mux.HandleFunc("POST /api/v1/datasets/props", s.mutate("dataset.set", s.actDSSet))
 	mux.HandleFunc("POST /api/v1/datasets/destroy", s.mutate("dataset.destroy", s.actDSDestroy))

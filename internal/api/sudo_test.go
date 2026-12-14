@@ -89,6 +89,7 @@ func TestAptKelasS(t *testing.T) {
 		{"/api/v1/apt/run", `{"op":"upgrade"}`},
 		{"/api/v1/apt/component", `{"component":"non-free"}`},
 		{"/api/v1/apt/repo", `{"repo":"tailscale"}`},
+		{"/api/v1/snapshots/rollback", `{"snapshot":"tank/data@x","newer":0}`},
 	} {
 		w := post(hd, c.path, c.body, hdr)
 		if w.Code != http.StatusForbidden || !strings.Contains(w.Body.String(), `"sudo": true`) {

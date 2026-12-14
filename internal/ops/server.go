@@ -144,6 +144,11 @@ func (e *Executor) handle(ctx context.Context, req Request) (string, error) {
 		}
 		return "dibuat " + name, nil
 
+	case SnapRollbackPlan:
+		return e.rollbackPlanJSON(ctx, req.Target)
+	case SnapRollback:
+		return e.startRollback(ctx, req.Target, req.Value)
+
 	case SnapDestroy:
 		snap, err := e.snapshot(ctx, req.Target)
 		if err != nil {

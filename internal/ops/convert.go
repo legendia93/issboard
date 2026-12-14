@@ -345,10 +345,6 @@ func convertGroup(ctx context.Context, e *Executor, g []*convertItem) ([]string,
 			}
 		}
 	}
-	// Database dinyalakan dulu (app yang menyala lebih dulu langsung gagal
-	// "database system is starting up"); dihentikan dengan urutan terbalik.
-	sort.SliceStable(running, func(i, j int) bool { return isDBImage(running[i].Image) && !isDBImage(running[j].Image) })
-
 	step("snapshot titik aman")
 	snapped := map[string]bool{}
 	for _, it := range g {
@@ -369,7 +365,46 @@ func convertGroup(ctx context.Context, e *Executor, g []*convertItem) ([]string,
 		fmt.Println(snap)
 	}
 
-	startAll := func() {
+	startAll, err := stopContainers(ctx, running)
+	if err != nil {
+		return nil, err
+	}
+	if len(running) == 0 {
+		fmt.Println("tidak ada container yang berjalan memakai folder ini")
+	}
+
+	var done []string
+	for _, it := range g {
+		old, err := convertFolder(ctx, e, it)
+		if err != nil {
+			startAll()
+			return done, fmt.Errorf("%s: %w", it.path, err)
+		}
+		done = append(done, it.path+" ← lama "+old)
+	}
+	startAll()
+	return done, nil
+}
+
+// stopContainers menghentikan container yang sedang berjalan (app dulu,
+// database terakhir) dan mengembalikan fungsi untuk menyalakannya lagi
+// (database dulu, ditunggu siap sebelum app). Gagal menghentikan salah satu =
+// yang sudah berhenti dinyalakan lagi.
+func stopContainers(ctx context.Context, cs []collector.Container) (start func(), err error) {
+	var running []collector.Container
+	for _, c := range cs {
+		if c.State == "running" || c.State == "restarting" {
+			running = append(running, c)
+		}
+	}
+	// Database dinyalakan dulu (app yang menyala lebih dulu langsung gagal
+	// "database system is starting up"); dihentikan dengan urutan terbalik.
+	sort.SliceStable(running, func(i, j int) bool { return isDBImage(running[i].Image) && !isDBImage(running[j].Image) })
+	start = func() {
+		if len(running) == 0 {
+			return
+		}
+		step("menyalakan container lagi")
 		for i, c := range running {
 			if _, err := collector.ContainerAction(ctx, convertSocket, c.ID, "start"); err != nil {
 				fmt.Printf("⚠ %s tidak menyala lagi: %v — nyalakan dari menu Docker\n", c.Name, err)
@@ -384,35 +419,21 @@ func convertGroup(ctx context.Context, e *Executor, g []*convertItem) ([]string,
 			}
 		}
 	}
-
-	if len(running) > 0 {
-		step("menghentikan container")
-		for i := len(running) - 1; i >= 0; i-- {
-			c := running[i]
-			if _, err := collector.ContainerAction(ctx, convertSocket, c.ID, "stop"); err != nil {
-				startAll()
-				return nil, fmt.Errorf("gagal menghentikan %s: %w", c.Name, err)
-			}
-			fmt.Printf("berhenti: %s\n", c.Name)
+	if len(running) == 0 {
+		return start, nil
+	}
+	step("menghentikan container")
+	for i := len(running) - 1; i >= 0; i-- {
+		c := running[i]
+		if _, err := collector.ContainerAction(ctx, convertSocket, c.ID, "stop"); err != nil {
+			stopped := running[i+1:]
+			running = stopped
+			start()
+			return func() {}, fmt.Errorf("gagal menghentikan %s: %w", c.Name, err)
 		}
-	} else {
-		fmt.Println("tidak ada container yang berjalan memakai folder ini")
+		fmt.Printf("berhenti: %s\n", c.Name)
 	}
-
-	var done []string
-	for _, it := range g {
-		old, err := convertFolder(ctx, e, it)
-		if err != nil {
-			startAll()
-			return done, fmt.Errorf("%s: %w", it.path, err)
-		}
-		done = append(done, it.path+" ← lama "+old)
-	}
-	if len(running) > 0 {
-		step("menyalakan container lagi")
-		startAll()
-	}
-	return done, nil
+	return start, nil
 }
 
 // convertFolder: satu folder, container pemakainya sudah berhenti. Gagal di

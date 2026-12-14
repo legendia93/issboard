@@ -24,7 +24,7 @@ yang tumbuh besar dipecah jadi plan sendiri.
 | ✅ | Jenis folder biasa: **menumpang** (app di dataset yang bukan miliknya — akar stack, `db`, pool, atau dataset app lain; satu-satunya yang diperingatkan), data app di dataset sendiri, isi data container, sisa konversi. Pemilik dataset = proyek compose yang working dir-nya mountpoint dataset itu. Ringkasan semua dataset (`GET /api/v1/folders`) + hapus sisa konversi sekaligus (`POST /api/v1/folders/destroy-old`, kelas S: nama `*.issboard-lama-*`, dataset pengganti ada, tidak dipakai container) |
 | ✅ | Jadikan dataset sekaligus (`POST /api/v1/folders/convert-many`): job `dir-convert` menerima 1–16 folder (`dataset/nama`), dikelompokkan per proyek; tiap kelompok — snapshot induk, container berhenti sekali, semua folder disalin + dibandingkan, nyalakan lagi — bergantian. Gagal = folder itu dikembalikan, yang sudah selesai tetap, job berhenti |
 | ✅ | Konversi di iss (13 Des 2026): `prod/sinola`, `prod/ngiri`, `prod/panoto`, `prod/db/ngiri`, `prod/db/panoto`, `prod/db/aksflow`, plus `db/backup`, `db/restic-cache`, `db/run`, `db/arsip-skrip-lama-…` — isi sama persis, container sehat |
-| ⬜ | Hapus folder `*.issboard-lama-*` (prod: 3, db: 7) setelah app terbukti sehat beberapa hari |
+| ✅ | Hapus folder `*.issboard-lama-*` (prod: 3, db: 7) setelah app terbukti sehat — sudah bersih di iss (dicek 14 Des 2026) |
 
 ## Umur snapshot buatan issboard (14 Desember 2026)
 
@@ -36,7 +36,7 @@ snapshot bernama tangan dari Agustus, satu di antaranya 6,5 GB).
 |---|---|
 | ✅ | `issboard-snap-expire.timer` (05.20, root): snapshot `…@issboard_<tgl>_<jam>[_tag]` dan `…@issboard-update-<tgl>-<jam>` yang lebih tua dari `snap_keep_days` dihapus satu per satu, tanpa `-r`. Bawaan **14 hari**, 0 = mati; diatur di Pengaturan. Yang di-hold atau punya clone dilewati; nama lain (dinamai orang) tidak pernah disentuh |
 | ✅ | Rollback "Perbarui versi" app manual memakai snapshot `issboard-update-…`: lewat 14 hari snapshot-nya dihapus. Kini rencana menandai `last.gone`, tombol Kembalikan diganti penjelasan, helper menolak, dan job memeriksa **sebelum** `compose stop` — dulu `zfs rollback` gagal setelah stack dihentikan, dan stack tertinggal mati |
-| ⬜ | Hapus snapshot `jangkar-*` dan `immich-pindah-ok` di host (dinamai tangan, tidak ikut aturan umur) |
+| ✅ | Hapus snapshot `jangkar-*` dan `immich-pindah-ok` di host — sudah tidak ada (dicek 14 Des 2026) |
 
 ## Uji (sisa fase 10)
 
@@ -50,7 +50,7 @@ snapshot bernama tangan dari Agustus, satu di antaranya 6,5 GB).
 
 | | Butir |
 |---|---|
-| ⬜ | `zfs rollback` |
+| ✅ | `zfs rollback` (14 Des 2026) — lihat bagian di bawah |
 | ⬜ | Menambah vdev ke pool (tidak bisa dibatalkan untuk raidz) |
 | ⬜ | Enkripsi native (penanganan passphrase saat boot belum dirancang) |
 
@@ -68,3 +68,28 @@ snapshot bernama tangan dari Agustus, satu di antaranya 6,5 GB).
 | ⬜ | Panel versi app + deteksi drift antara config dan container yang jalan |
 | ⬜ | Fitur arsip & unduhan backup |
 | ⬜ | Replikasi: snapshot yang tidak pernah pergi ke luar mesin tetap satu disk dari hilang (muncul dari fase 6) |
+
+## `zfs rollback` (14 Desember 2026)
+
+Kelas C, dengan syarat minimal plan 08: ketik ulang nama, tampilkan yang
+hilang, audit sebelum jalan.
+
+- Dataset → rincian → tiap snapshot: **Putar balik…** → panel rencana dari
+  helper (`snap.rollback-plan`, `GET /api/v1/snapshots/rollback-plan`): data
+  yang ditulis sejak snapshot (`written@snap`), snapshot lebih baru yang
+  ikut terhapus (`-r`) beserta perkiraan ruangnya, container yang dihentikan
+  (proyek compose utuh), dataset anak yang **tidak** ikut, dan "tidak ada
+  undo".
+- Ditolak: snapshot lebih baru yang punya clone (butuh `-R`) atau di-hold;
+  dataset yang ter-mount di `/`, `/var`, `/root`, `/usr`, `/etc`, `/boot`,
+  … (OS yang sedang berjalan); jumlah snapshot lebih baru berubah sejak
+  ditampilkan (sanoid membuat yang baru tiap jam).
+- Jalan: `POST /api/v1/snapshots/rollback` (mutateS: kata sandi + ketik nama
+  snapshot) → job `zfs-rollback`: periksa ulang → hentikan container (app
+  dulu) → `zfs rollback [-r]` → nyalakan lagi (database dulu, ditunggu
+  siap). Gagal rollback = container tetap dinyalakan lagi.
+- Hentikan/nyalakan container dipakai bersama dengan job Jadikan dataset
+  (`stopContainers`).
+- Tidak ada titik aman sebelum rollback: snapshot apa pun yang dibuat saat
+  itu lebih baru dari target dan ikut terhapus `-r`.
+- Belum dicoba di host sungguhan.
