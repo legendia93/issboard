@@ -122,10 +122,30 @@ type Decision struct {
 	Reminder  []Item // masih bertahan, sudah lama tidak disebut
 	Recovered []Item // hilang dari daftar; pernah dikabari
 	FirstRun  bool
+
+	// Note: satu baris pembuka pesan yang menjelaskan pola lintas temuan,
+	// mis. beberapa app kehilangan WhatsApp bersamaan. Diisi pemanggil, bukan
+	// Plan — aturannya milik paket yang mengenal temuannya (apps).
+	Note string
 }
 
 func (d Decision) Any() bool {
 	return len(d.New)+len(d.Worse)+len(d.Reminder)+len(d.Recovered) > 0
+}
+
+// Mentions: ada temuan yang MASIH berlangsung di pesan ini (baru, memburuk,
+// atau pengingat) yang cocok dengan match. Kabar pulih tidak dihitung —
+// catatan soal gangguan tidak perlu menempel di pesan yang isinya cuma pulih.
+func (d Decision) Mentions(match func(health.Finding) bool) bool {
+	for _, list := range [][]Item{d.New, d.Worse, d.Reminder} {
+		for _, it := range list {
+			if match(health.Finding{Level: it.Level, Key: it.Key, Title: it.Title,
+				Detail: it.Detail, Subject: it.Subject}) {
+				return true
+			}
+		}
+	}
+	return false
 }
 
 // Urgent hanya melihat yang benar-benar berubah jadi buruk. Pengingat dan

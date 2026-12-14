@@ -30,6 +30,9 @@ const maxBody = 3500
 // Tetap teks polos — lihat sendTelegram soal parse_mode.
 func Compose(d Decision, host string, now time.Time) (title, body string) {
 	var b strings.Builder
+	if d.Note != "" {
+		b.WriteString(d.Note + "\n")
+	}
 
 	newHead := "🆕 Baru"
 	if d.FirstRun {

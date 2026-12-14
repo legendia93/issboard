@@ -410,3 +410,21 @@ func TestHoldMenahanTemuanSingkat(t *testing.T) {
 		t.Fatalf("lewat masa tahan harus dikabari dengan umur sejak pertama terlihat: %+v", d4.New)
 	}
 }
+
+func TestComposeNoteDiAtas(t *testing.T) {
+	now := time.Date(2026, 12, 14, 11, 13, 0, 0, time.UTC)
+	d := Decision{
+		New:  []Item{{Key: "app.check.ngiri.wa", Level: health.Crit, Title: "Ngiri: WA gateway menyambung…", Since: now}},
+		Note: "ℹ️ 3 app kehilangan WhatsApp bersamaan",
+	}
+	_, body := Compose(d, "iss", now)
+	if !strings.HasPrefix(body, d.Note+"\n") {
+		t.Fatalf("catatan harus di baris pertama:\n%s", body)
+	}
+	if !d.Mentions(func(f health.Finding) bool { return f.Key == "app.check.ngiri.wa" }) {
+		t.Error("Mentions tidak melihat temuan baru")
+	}
+	if (Decision{Recovered: d.New}).Mentions(func(health.Finding) bool { return true }) {
+		t.Error("kabar pulih tidak boleh dihitung Mentions")
+	}
+}

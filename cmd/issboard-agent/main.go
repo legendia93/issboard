@@ -137,6 +137,9 @@ func run() int {
 	}
 
 	d := st.Plan(fs, opts)
+	if d.Mentions(apps.IsWA) {
+		d.Note = apps.WAOutageNote(fs)
+	}
 	code := 0
 
 	if d.Any() {
