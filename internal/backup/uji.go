@@ -132,13 +132,21 @@ func (r *runner) restoreRestic(src, rest string) (string, string, error) {
 		return "", "", fmt.Errorf("%s snapshots: %v", src, err)
 	}
 	var snaps []struct {
-		ShortID string   `json:"short_id"`
-		Paths   []string `json:"paths"`
+		ShortID string    `json:"short_id"`
+		Time    time.Time `json:"time"`
+		Paths   []string  `json:"paths"`
 	}
 	if json.Unmarshal([]byte(out), &snaps) != nil || len(snaps) == 0 {
 		return "", "", fmt.Errorf("%s: tidak ada snapshot", src)
 	}
-	s := snaps[len(snaps)-1]
+	// --latest 1 berlaku per jalur: setelah pindah mode Docker ↔ host ada
+	// dua (/data dan staging). Ambil yang terbaru.
+	s := snaps[0]
+	for _, x := range snaps[1:] {
+		if x.Time.After(s.Time) {
+			s = x
+		}
+	}
 	if _, err := r.rs.run(*t, absRestore(rest), "restore", s.ShortID, "--target", r.rs.restoreDir(rest), "--quiet"); err != nil {
 		return s.ShortID, "", fmt.Errorf("%s restore: %v", src, err)
 	}

@@ -240,7 +240,10 @@ func (r *runner) offsite(t Target) TargetResult {
 			res.Snapshot = &id
 		}
 	}
-	if _, err := r.rs.run(t, "", "forget", "--host", r.cfg.Host, "--keep-daily", "7", "--keep-weekly", "4",
+	// --group-by host,tags: snapshot lewat Docker (/data) dan biner host
+	// (jalur staging) satu kelompok retensi, jadi pindah mode tidak
+	// meninggalkan snapshot lama yang tidak pernah di-prune.
+	if _, err := r.rs.run(t, "", "forget", "--host", r.cfg.Host, "--group-by", "host,tags", "--keep-daily", "7", "--keep-weekly", "4",
 		"--keep-monthly", "12", "--prune", "--quiet"); err != nil {
 		return fail("retensi", err)
 	}
