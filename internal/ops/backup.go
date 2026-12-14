@@ -42,6 +42,23 @@ type BackupTarget struct {
 	Secret  string `json:"secret,omitempty"`
 }
 
+// BackupGD: Google Drive lewat rclone. Token = JSON dari
+// `rclone authorize "drive" …` (kosong = pakai yang tersimpan). ClientID/
+// ClientSecret opsional; kosong saat token baru = client bawaan rclone.
+type BackupGD struct {
+	Folder       string `json:"folder"`
+	Token        string `json:"token,omitempty"`
+	ClientID     string `json:"client_id,omitempty"`
+	ClientSecret string `json:"client_secret,omitempty"`
+}
+
+type BackupGDView struct {
+	Folder      string `json:"folder"`
+	TokenSet    bool   `json:"token_set"`
+	OwnClient   bool   `json:"own_client"`
+	PasswordSet bool   `json:"password_set"`
+}
+
 type BackupStack struct {
 	Name      string `json:"name"`
 	Container string `json:"container"`
@@ -56,6 +73,7 @@ type BackupStack struct {
 type BackupConfig struct {
 	R2       *BackupTarget       `json:"r2,omitempty"`
 	B2       *BackupTarget       `json:"b2,omitempty"`
+	GD       *BackupGD           `json:"gd,omitempty"`
 	Password string              `json:"password,omitempty"`
 	Stacks   []BackupStack       `json:"stacks"`
 	Files    []backup.FileSource `json:"files"`
@@ -79,6 +97,7 @@ type BackupView struct {
 	Configured  bool                `json:"configured"`
 	R2          *BackupTargetView   `json:"r2,omitempty"`
 	B2          *BackupTargetView   `json:"b2,omitempty"`
+	GD          *BackupGDView       `json:"gd,omitempty"`
 	PasswordSet bool                `json:"password_set"`
 	Stacks      []BackupStack       `json:"stacks"`
 	Files       []backup.FileSource `json:"files"`
@@ -104,7 +123,93 @@ var (
 	reHCURL     = regexp.MustCompile(`^https://[A-Za-z0-9.-]{1,100}(:[0-9]{2,5})?/[A-Za-z0-9._/-]{1,200}$`)
 	reR2Repo    = regexp.MustCompile(`^s3:https://([0-9a-f]{32})\.r2\.cloudflarestorage\.com/([A-Za-z0-9-]+)$`)
 	reB2Repo    = regexp.MustCompile(`^s3:https://s3\.([a-z]{2}-[a-z]+-[0-9]{3})\.backblazeb2\.com/([A-Za-z0-9-]+)$`)
+	reGDFolder  = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9._-]{0,62}$`)
+	reGDRepo    = regexp.MustCompile(`^rclone:` + backup.RcloneRemote + `:([A-Za-z0-9][A-Za-z0-9._-]{0,62})$`)
+	reGClientID = regexp.MustCompile(`^[0-9]{6,20}-[a-z0-9]{10,64}\.apps\.googleusercontent\.com$`)
+	reGSecret   = regexp.MustCompile(`^[A-Za-z0-9_-]{10,64}$`)
+	reGToken    = regexp.MustCompile(`^[A-Za-z0-9._/+=-]+$`)
+	reGTokType  = regexp.MustCompile(`^[A-Za-z]{1,20}$`)
+	reGExpiry   = regexp.MustCompile(`^[0-9T:.+Z-]{10,40}$`)
 )
+
+// gdToken: token rclone dirapikan ulang jadi JSON satu baris dengan medan
+// yang dikenal saja — tidak ada teks bebas yang masuk ke rclone.conf.
+func gdToken(raw string) (string, error) {
+	raw = strings.TrimSpace(raw)
+	if i := strings.Index(raw, "{"); i > 0 { // tempelan "Paste the following…\n--->{…}<---"
+		raw = raw[i:]
+	}
+	if i := strings.LastIndex(raw, "}"); i >= 0 {
+		raw = raw[:i+1]
+	}
+	var t struct {
+		AccessToken  string `json:"access_token"`
+		TokenType    string `json:"token_type"`
+		RefreshToken string `json:"refresh_token"`
+		Expiry       string `json:"expiry"`
+		ExpiresIn    int64  `json:"expires_in,omitempty"`
+	}
+	if err := json.Unmarshal([]byte(raw), &t); err != nil {
+		return "", fmt.Errorf("Google Drive: token bukan JSON dari rclone authorize")
+	}
+	okTok := func(x string) bool { return len(x) >= 10 && len(x) <= 4096 && reGToken.MatchString(x) }
+	if !okTok(t.RefreshToken) || !okTok(t.AccessToken) {
+		return "", fmt.Errorf("Google Drive: token tanpa refresh_token/access_token yang sah")
+	}
+	if t.TokenType != "" && !reGTokType.MatchString(t.TokenType) || t.Expiry != "" && !reGExpiry.MatchString(t.Expiry) {
+		return "", fmt.Errorf("Google Drive: token tidak sah")
+	}
+	b, _ := json.Marshal(t)
+	return string(b), nil
+}
+
+// rcloneConf: satu remote Drive, scope drive.file (rclone hanya melihat
+// berkas yang ia buat sendiri).
+func rcloneConf(token, id, secret string) string {
+	s := "# Ditulis issboard (Kelola → Database & backup). Token diperbarui rclone sendiri.\n[" +
+		backup.RcloneRemote + "]\ntype = drive\nscope = drive.file\n"
+	if id != "" {
+		s += "client_id = " + id + "\nclient_secret = " + secret + "\n"
+	}
+	return s + "token = " + token + "\n"
+}
+
+// confValue: nilai "kunci = …" dari rclone.conf.
+func confValue(src, key string) string {
+	for _, l := range strings.Split(src, "\n") {
+		k, v, ok := strings.Cut(l, "=")
+		if ok && strings.TrimSpace(k) == key {
+			return strings.TrimSpace(v)
+		}
+	}
+	return ""
+}
+
+// mergeGD: baris backup.env + isi rclone.conf baru ("" = tidak diubah).
+func (e *Executor) mergeGD(g *BackupGD) ([]string, string, error) {
+	if g == nil {
+		return nil, "", nil
+	}
+	if !reGDFolder.MatchString(g.Folder) {
+		return nil, "", fmt.Errorf("Google Drive: nama folder huruf/angka/. _ - saja")
+	}
+	conf := ""
+	if g.Token != "" {
+		tok, err := gdToken(g.Token)
+		if err != nil {
+			return nil, "", err
+		}
+		if g.ClientID != "" || g.ClientSecret != "" {
+			if !reGClientID.MatchString(g.ClientID) || !reGSecret.MatchString(g.ClientSecret) {
+				return nil, "", fmt.Errorf("Google Drive: client ID/secret tidak sah")
+			}
+		}
+		conf = rcloneConf(tok, g.ClientID, g.ClientSecret)
+	} else if old, err := e.ReadFile(e.RcloneConf); err != nil || confValue(string(old), "token") == "" {
+		return nil, "", fmt.Errorf("Google Drive: tempel token dari rclone authorize")
+	}
+	return []string{"GD_REPOSITORY=" + shQuote("rclone:"+backup.RcloneRemote+":"+g.Folder)}, conf, nil
+}
 
 func r2Repo(t BackupTarget) string {
 	return "s3:https://" + t.Account + ".r2.cloudflarestorage.com/" + t.Bucket
@@ -178,8 +283,8 @@ func (e *Executor) backupSave(ctx context.Context, c *BackupConfig) (string, err
 	if c == nil {
 		return "", fmt.Errorf("isi pengaturan backup kosong")
 	}
-	if c.R2 == nil && c.B2 == nil {
-		return "", fmt.Errorf("isi minimal satu tujuan: R2 atau B2")
+	if c.R2 == nil && c.B2 == nil && c.GD == nil {
+		return "", fmt.Errorf("isi minimal satu tujuan: R2, B2, atau Google Drive")
 	}
 	oldSrc, _ := e.ReadFile(e.BackupEnv)
 	old, _, _ := parseBackupEnv(string(oldSrc))
@@ -225,9 +330,13 @@ func (e *Executor) backupSave(ctx context.Context, c *BackupConfig) (string, err
 	if err != nil {
 		return "", err
 	}
+	gd, gdConf, err := e.mergeGD(c.GD)
+	if err != nil {
+		return "", err
+	}
 	var b strings.Builder
 	b.WriteString("# Ditulis issboard (Kelola → Database & backup). Ubah dari sana:\n# berkas ini ditulis ulang utuh setiap kali disimpan.\n")
-	for _, set := range [][]string{r2, b2} {
+	for _, set := range [][]string{r2, b2, gd} {
 		if set == nil {
 			continue
 		}
@@ -259,7 +368,7 @@ func (e *Executor) backupSave(ctx context.Context, c *BackupConfig) (string, err
 	}
 	b.WriteString("WORK_DIR=" + shQuote(work) + "\n")
 	b.WriteString("STATUS_JSON=" + shQuote(status) + "\n")
-	for _, k := range []string{"BACKUP_HOST", "RESTIC_MODE", "KEEP_LOCAL_DAYS", "QUOTA_LIMIT_PCT"} {
+	for _, k := range []string{"BACKUP_HOST", "RESTIC_MODE", "KEEP_LOCAL_DAYS", "QUOTA_LIMIT_PCT", "RCLONE_CONFIG"} {
 		if v := old[k]; v != "" {
 			b.WriteString(k + "=" + shQuote(v) + "\n")
 		}
@@ -273,6 +382,11 @@ func (e *Executor) backupSave(ctx context.Context, c *BackupConfig) (string, err
 		b.WriteString(backup.FileLine(f) + "\n")
 	}
 	b.WriteString(")\n")
+	if gdConf != "" {
+		if err := e.WriteFile(e.RcloneConf, []byte(gdConf), 0o600); err != nil {
+			return "", err
+		}
+	}
 	if err := e.WriteFile(e.BackupEnv, []byte(b.String()), 0o600); err != nil {
 		return "", err
 	}
@@ -374,7 +488,15 @@ func (e *Executor) backupGet(ctx context.Context) (string, error) {
 				PasswordSet: kv[p+"_PASSWORD"] != ""}
 		}
 		v.R2, v.B2 = view("R2", reR2Repo), view("B2", reB2Repo)
-		v.PasswordSet = (v.R2 != nil || v.B2 != nil) && (v.R2 == nil || v.R2.PasswordSet) && (v.B2 == nil || v.B2.PasswordSet)
+		if m := reGDRepo.FindStringSubmatch(kv["GD_REPOSITORY"]); m != nil {
+			v.GD = &BackupGDView{Folder: m[1], PasswordSet: kv["GD_PASSWORD"] != ""}
+			if conf, err := e.ReadFile(e.RcloneConf); err == nil {
+				v.GD.TokenSet = confValue(string(conf), "token") != ""
+				v.GD.OwnClient = confValue(string(conf), "client_id") != ""
+			}
+		}
+		v.PasswordSet = (v.R2 != nil || v.B2 != nil || v.GD != nil) && (v.R2 == nil || v.R2.PasswordSet) &&
+			(v.B2 == nil || v.B2.PasswordSet) && (v.GD == nil || v.GD.PasswordSet)
 	}
 	if src, err := e.ReadFile(e.DBEnv); err == nil {
 		for _, l := range strings.Split(string(src), "\n") {
@@ -442,9 +564,22 @@ func runBackupJob(name string, args []string) error {
 	case "backup-init":
 		_, errR := exec.LookPath("restic")
 		_, errD := exec.LookPath("docker")
+		var pkgs []string
 		if errR != nil && (errD != nil || cfg.ResticMode == "native") {
-			step("memasang restic")
-			if err := sh("apt-get", "install", "-y", "restic"); err != nil {
+			pkgs = append(pkgs, "restic")
+		}
+		// Google Drive: restic + rclone di host, apa pun RESTIC_MODE-nya.
+		if t := cfg.TargetNamed("GD"); t != nil && t.Ready() {
+			if errR != nil && len(pkgs) == 0 {
+				pkgs = append(pkgs, "restic")
+			}
+			if _, err := exec.LookPath("rclone"); err != nil {
+				pkgs = append(pkgs, "rclone")
+			}
+		}
+		if len(pkgs) > 0 {
+			step("memasang " + strings.Join(pkgs, " dan "))
+			if err := sh("apt-get", append([]string{"install", "-y"}, pkgs...)...); err != nil {
 				return err
 			}
 		}

@@ -21,7 +21,7 @@ import (
 
 // Target: satu tujuan restic.
 type Target struct {
-	Name      string // R2 | B2
+	Name      string // R2 | B2 | GD
 	Repo      string
 	KeyID     string
 	Secret    string
@@ -29,7 +29,19 @@ type Target struct {
 	Password  string
 	QuotaByte int64
 	LimitPct  int // batas pakai dari kuota; di atasnya retensi diperketat
+	// Rclone: rclone.conf untuk repo "rclone:…" (Google Drive). Repo seperti
+	// itu selalu lewat restic di host: image restic tidak memuat rclone.
+	Rclone string
 }
+
+// TargetNames: urutan tetap tujuan (status, uji pulih, form).
+var TargetNames = []string{"R2", "B2", "GD"}
+
+// RcloneConf: rclone.conf milik issboard (root 0600), satu remote.
+const (
+	RcloneConf   = "/etc/issboard/rclone.conf"
+	RcloneRemote = "issboard-gd"
+)
 
 func (t Target) Ready() bool { return t.Repo != "" && t.Password != "" }
 
@@ -205,9 +217,18 @@ func Load(path string) (Config, error) {
 	if n, err := strconv.Atoi(kv["QUOTA_LIMIT_PCT"]); err == nil && n >= 50 && n <= 95 {
 		limit = n
 	}
-	for _, n := range []string{"R2", "B2"} {
+	for _, n := range TargetNames {
 		t := Target{Name: n, Repo: kv[n+"_REPOSITORY"], KeyID: kv[n+"_ACCESS_KEY_ID"], Secret: kv[n+"_SECRET_ACCESS_KEY"],
 			Region: kv[n+"_REGION"], Password: kv[n+"_PASSWORD"], QuotaByte: 10e9, LimitPct: limit}
+		if n == "GD" {
+			t.QuotaByte = 15e9 // Drive gratis; dipakai bersama Gmail & Foto
+		}
+		if strings.HasPrefix(t.Repo, "rclone:") {
+			t.Rclone = RcloneConf
+			if p := kv["RCLONE_CONFIG"]; p != "" {
+				t.Rclone = p
+			}
+		}
 		if gb, err := strconv.ParseFloat(kv[n+"_QUOTA_GB"], 64); err == nil && gb > 0 {
 			t.QuotaByte = int64(gb * 1e9)
 		}

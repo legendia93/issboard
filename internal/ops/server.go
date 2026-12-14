@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"github.com/legendia93/issboard/internal/backup"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -31,6 +32,7 @@ type Executor struct {
 	SettingsFile string
 	BackupEnv    string
 	DBEnv        string
+	RcloneConf   string
 	AgentBin     string
 }
 
@@ -54,6 +56,7 @@ func NewExecutor() *Executor {
 		SettingsFile: config.SettingsFile,
 		BackupEnv:    BackupEnvFile,
 		DBEnv:        DBEnvFile,
+		RcloneConf:   backup.RcloneConf,
 		AgentBin:     agentBin(),
 	}
 }

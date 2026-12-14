@@ -28,10 +28,17 @@ interface Stack {
   container: string
   user: string
 }
+interface GDView {
+  folder: string
+  token_set: boolean
+  own_client: boolean
+  password_set: boolean
+}
 export interface BackupView {
   configured: boolean
   r2?: TargetView
   b2?: TargetView
+  gd?: GDView
   password_set: boolean
   stacks: Stack[]
   files: FileSource[]
@@ -50,6 +57,14 @@ const DEFAULT_STATUS = '/var/lib/backup-pg/status.json'
 /* Tempelan alamat lengkap pun diterima: ambil account ID / region-nya saja. */
 const r2Account = (v: string) => (v.match(/([0-9a-f]{32})\.r2\.cloudflarestorage\.com/) || [, v.trim()])[1]!
 const b2Region = (v: string) => (v.match(/s3\.([a-z]{2}-[a-z]+-\d{3})\.backblazeb2\.com/) || [, v.trim()])[1]!
+
+/* Perintah authorize dengan scope drive.file: blob = base64 tanpa padding
+   dari JSON opsi remote (format rclone ≥ 1.56, configmap.Simple.Encode). */
+function gdAuthorize(id: string, secret: string) {
+  const o: Record<string, string> = { scope: 'drive.file' }
+  if (id && secret) Object.assign(o, { client_id: id, client_secret: secret })
+  return `rclone authorize "drive" "${btoa(JSON.stringify(o)).replace(/=+$/, '')}"`
+}
 
 function randomPassword() {
   const a = 'ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz23456789'
@@ -132,7 +147,7 @@ export function BackupSetup({ db }: { db?: DBReport }) {
             {v.configured ? (
               <>
                 <p className="text-sm">
-                  {[v.r2 ? `R2 · ${v.r2.bucket}` : '', v.b2 ? `B2 · ${v.b2.bucket}` : ''].filter(Boolean).join('  ·  ')} · {v.stacks.length} container
+                  {[v.r2 ? `R2 · ${v.r2.bucket}` : '', v.b2 ? `B2 · ${v.b2.bucket}` : '', v.gd ? `Google Drive · ${v.gd.folder}` : ''].filter(Boolean).join('  ·  ')} · {v.stacks.length} container
                   {v.files.length ? ` · ${v.files.length} folder` : ''}
                 </p>
                 <InlineFold label={tr('Ubah kunci, container, atau folder', 'Change keys, containers or folders')}>
@@ -241,6 +256,8 @@ function KeysForm({ v, db, onSaved }: { v: BackupView; db?: DBReport; onSaved: (
     key_id: '',
     secret: '',
   })
+  const [useGD, setUseGD] = useState(!!v.gd)
+  const [gd, setGD] = useState({ folder: v.gd?.folder || 'issboard-restic', token: '', client_id: '', client_secret: '' })
   const [pw, setPw] = useState('')
   const [pw2, setPw2] = useState('')
   const [shown, setShown] = useState(false)
@@ -254,7 +271,7 @@ function KeysForm({ v, db, onSaved }: { v: BackupView; db?: DBReport; onSaved: (
   const [hc, setHc] = useState('')
   const [hcOff, setHcOff] = useState(false)
   // Kata sandi hanya untuk tujuan yang belum punya: repo yang sudah ada terkunci dengan sandinya sendiri.
-  const needPw = (useR2 && !v.r2?.password_set) || (useB2 && !v.b2?.password_set)
+  const needPw = (useR2 && !v.r2?.password_set) || (useB2 && !v.b2?.password_set) || (useGD && !v.gd?.password_set)
   // Container: yang terdeteksi + yang sudah di daftar (walau container-nya kini tidak ada).
   const found = (db?.containers || []).map((c) => ({
     name: c.project || c.name,
@@ -269,7 +286,10 @@ function KeysForm({ v, db, onSaved }: { v: BackupView; db?: DBReport; onSaved: (
     e.preventDefault()
     const k = 'backup.save'
     if (!guard(k, true)) return
-    if (!useR2 && !useB2) return setMiss(tr('Pilih minimal satu tujuan.', 'Choose at least one destination.'))
+    if (!useR2 && !useB2 && !useGD) return setMiss(tr('Pilih minimal satu tujuan.', 'Choose at least one destination.'))
+    if (useGD && !/^[A-Za-z0-9][A-Za-z0-9._-]*$/.test(gd.folder)) return setMiss(tr('Google Drive: nama folder huruf, angka, _ . - saja.', 'Google Drive: folder name letters, digits, _ . - only.'))
+    if (useGD && !v.gd?.token_set && !gd.token.includes('refresh_token')) return setMiss(tr('Google Drive: tempel token dari rclone authorize.', 'Google Drive: paste the token from rclone authorize.'))
+    if (useGD && !!gd.client_id !== !!gd.client_secret) return setMiss(tr('Google Drive: client ID dan secret diisi berdua, atau kosongkan keduanya.', 'Google Drive: fill in both client ID and secret, or neither.'))
     if (useR2 && !/^[0-9a-f]{32}$/.test(r2.account)) return setMiss(tr('R2: Account ID 32 karakter (huruf a–f dan angka).', 'R2: Account ID is 32 characters (letters a–f and digits).'))
     if (useB2 && !/^[a-z]{2}-[a-z]+-\d{3}$/.test(b2.account)) return setMiss(tr('B2: region seperti us-west-004 (lihat Endpoint bucket).', 'B2: region like us-west-004 (see the bucket Endpoint).'))
     for (const [n, on, t, view] of [
@@ -307,6 +327,7 @@ function KeysForm({ v, db, onSaved }: { v: BackupView; db?: DBReport; onSaved: (
     const ok = await act(k, 'api/v1/backup/save', {
       r2: useR2 ? r2 : undefined,
       b2: useB2 ? b2 : undefined,
+      gd: useGD ? gd : undefined,
       password: needPw ? pw : '',
       stacks,
       files: fileSrc,
@@ -316,6 +337,7 @@ function KeysForm({ v, db, onSaved }: { v: BackupView; db?: DBReport; onSaved: (
       setPw('')
       setPw2('')
       setHc('')
+      setGD({ ...gd, token: '', client_id: '', client_secret: '' })
       onSaved()
     }
   }
@@ -404,6 +426,59 @@ function KeysForm({ v, db, onSaved }: { v: BackupView; db?: DBReport; onSaved: (
     <form className="grid max-w-3xl gap-4" onSubmit={submit} noValidate>
       {target('r2', useR2, setUseR2, r2, setR2, v.r2)}
       {target('b2', useB2, setUseB2, b2, setB2, v.b2)}
+      <fieldset className="grid gap-3 rounded-md border p-3">
+        <legend className="px-1">
+          <CheckBox checked={useGD} onChange={(e) => setUseGD(e.target.checked)} label={<b>Google Drive</b>} />
+        </legend>
+        {useGD ? (
+          <>
+            <ol className="ml-4 list-decimal space-y-1 text-sm text-muted-foreground">
+              <li>
+                {tr('Di laptop/HP yang punya browser dan rclone, jalankan:', 'On a laptop/phone with a browser and rclone, run:')}
+                <code className="mt-1 block break-all rounded bg-muted px-2 py-1 text-foreground">{gdAuthorize(gd.client_id, gd.client_secret)}</code>
+              </li>
+              <li>{tr('Login Google, izinkan, lalu salin seluruh token yang tercetak dan tempel di bawah.', 'Sign in to Google, allow access, then copy the whole printed token and paste it below.')}</li>
+            </ol>
+            <Note>
+              {tr(
+                'Izin drive.file: rclone hanya melihat berkas yang ia buat sendiri, bukan isi Drive lainnya. Butuh restic dan rclone di host (dipasang otomatis saat “Siapkan repo”), apa pun mode restic-nya. Unggah dibatasi Google 750 GB/hari.',
+                'drive.file permission: rclone only sees files it created, not the rest of your Drive. Needs restic and rclone on the host (installed automatically by “Prepare repo”), whatever the restic mode. Google limits uploads to 750 GB/day.',
+              )}
+            </Note>
+            <div className="grid gap-3 sm:grid-cols-2">
+              <Field label={tr('Folder di Drive', 'Folder in Drive')} htmlFor="gd-folder">
+                <Input id="gd-folder" value={gd.folder} disabled={!!v.gd} onChange={(e) => setGD({ ...gd, folder: e.target.value.trim() })} />
+              </Field>
+              <Field label="Token" htmlFor="gd-token">
+                <Textarea
+                  id="gd-token"
+                  rows={2}
+                  value={gd.token}
+                  placeholder={v.gd?.token_set ? tr('tersimpan — tempel baru untuk mengganti', 'saved — paste a new one to replace') : '{"access_token":…}'}
+                  onChange={(e) => setGD({ ...gd, token: e.target.value })}
+                />
+              </Field>
+            </div>
+            <InlineFold label={tr('Client ID sendiri (opsional, disarankan)', 'Own client ID (optional, recommended)')}>
+              <p className="mb-2 text-sm text-muted-foreground">
+                {tr(
+                  'Client ID bawaan rclone dipakai bersama semua orang dan sering kena batas kecepatan. Buat di Google Cloud Console → APIs & Services → Credentials → OAuth client ID (Desktop app), aktifkan Google Drive API. Isi di sini sebelum menjalankan perintah di atas.',
+                  "rclone's built-in client ID is shared by everyone and often rate-limited. Create one in Google Cloud Console → APIs & Services → Credentials → OAuth client ID (Desktop app), and enable the Google Drive API. Fill it in before running the command above.",
+                )}
+                {v.gd?.own_client ? tr(' Sekarang tersimpan: client ID sendiri.', ' Currently saved: own client ID.') : ''}
+              </p>
+              <div className="grid gap-3 sm:grid-cols-2">
+                <Field label="Client ID" htmlFor="gd-cid">
+                  <Input id="gd-cid" value={gd.client_id} onChange={(e) => setGD({ ...gd, client_id: e.target.value.trim() })} />
+                </Field>
+                <Field label="Client secret" htmlFor="gd-cs">
+                  <Input id="gd-cs" type="password" value={gd.client_secret} onChange={(e) => setGD({ ...gd, client_secret: e.target.value.trim() })} />
+                </Field>
+              </div>
+            </InlineFold>
+          </>
+        ) : null}
+      </fieldset>
 
       {!needPw ? (
         <Note>

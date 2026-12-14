@@ -43,8 +43,8 @@ func (s *Server) actBackupSave(r *http.Request, actor string) (string, error) {
 	if err := decode(r, &c); err != nil {
 		return "", err
 	}
-	if c.R2 == nil && c.B2 == nil {
-		return "", bad("isi minimal satu tujuan: R2 atau B2")
+	if c.R2 == nil && c.B2 == nil && c.GD == nil {
+		return "", bad("isi minimal satu tujuan: R2, B2, atau Google Drive")
 	}
 	if len(c.Stacks) == 0 && len(c.Files) == 0 {
 		return "", bad("pilih minimal satu container Postgres atau folder")

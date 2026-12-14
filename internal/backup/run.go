@@ -222,7 +222,7 @@ func (r *runner) offsite(t Target) TargetResult {
 		return res
 	}
 	_, _ = r.rs.run(t, "", "unlock") // hanya membuang lock basi
-	out, err := r.rs.run(t, "", "backup", "--host", r.cfg.Host, "--tag", "malam", "--json", "--quiet", r.rs.dataPath())
+	out, err := r.rs.run(t, "", "backup", "--host", r.cfg.Host, "--tag", "malam", "--json", "--quiet", r.rs.forT(t).dataPath())
 	if err != nil {
 		return fail("backup", err)
 	}
@@ -582,7 +582,7 @@ func WriteStatus(c Config) error {
 		}
 		body.Repos = append(body.Repos, rp)
 	}
-	sort.SliceStable(body.Repos, func(i, j int) bool { return body.Repos[i].Name > body.Repos[j].Name }) // R2, B2
+	sort.SliceStable(body.Repos, func(i, j int) bool { return targetIdx(body.Repos[i].Name) < targetIdx(body.Repos[j].Name) })
 	j, err := json.MarshalIndent(body, "", " ")
 	if err != nil {
 		return err
@@ -606,4 +606,14 @@ func decBytes(n int64) string {
 		f /= 1000
 	}
 	return ""
+}
+
+// targetIdx: urutan tetap R2, B2, GD.
+func targetIdx(n string) int {
+	for i, x := range TargetNames {
+		if x == n {
+			return i
+		}
+	}
+	return len(TargetNames)
 }

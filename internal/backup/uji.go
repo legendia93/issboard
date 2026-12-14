@@ -26,8 +26,8 @@ import (
 	"time"
 )
 
-// Uji: src = auto | R2 | B2 | lokal. auto: R2 di bulan ganjil, B2 di bulan
-// genap; yang itu belum disiapkan → yang lain → salinan lokal.
+// Uji: src = auto | R2 | B2 | GD | lokal. auto: tujuan yang disiapkan
+// bergiliran tiap bulan; tidak ada satu pun → salinan lokal.
 func Uji(c Config, src string) error {
 	unlock, err := lock(c.LockFile(), time.Hour)
 	if err != nil {
@@ -42,17 +42,7 @@ func Uji(c Config, src string) error {
 	}
 	defer done()
 	if src == "" || src == "auto" {
-		order := []string{"R2", "B2"}
-		if time.Now().Month()%2 == 0 {
-			order = []string{"B2", "R2"}
-		}
-		src = "lokal"
-		for _, n := range order {
-			if t := c.TargetNamed(n); t != nil && t.Ready() {
-				src = n
-				break
-			}
-		}
+		src = ujiAuto(c, time.Now().Month())
 	}
 	w, err := os.MkdirTemp(c.WorkDir, "uji-pulih.")
 	if err != nil {
@@ -147,7 +137,7 @@ func (r *runner) restoreRestic(src, rest string) (string, string, error) {
 			s = x
 		}
 	}
-	if _, err := r.rs.run(*t, absRestore(rest), "restore", s.ShortID, "--target", r.rs.restoreDir(rest), "--quiet"); err != nil {
+	if _, err := r.rs.run(*t, absRestore(rest), "restore", s.ShortID, "--target", r.rs.forT(*t).restoreDir(rest), "--quiet"); err != nil {
 		return s.ShortID, "", fmt.Errorf("%s restore: %v", src, err)
 	}
 	root := rest
@@ -456,4 +446,19 @@ func ribuan(n int64) string {
 		s = s[:i] + "." + s[i:]
 	}
 	return s
+}
+
+// ujiAuto: tujuan siap bergiliran per bulan (R2 bulan ganjil, B2 bulan
+// genap bila hanya keduanya — sama seperti sebelum GD ada).
+func ujiAuto(c Config, m time.Month) string {
+	var ready []string
+	for _, n := range TargetNames {
+		if t := c.TargetNamed(n); t != nil && t.Ready() {
+			ready = append(ready, n)
+		}
+	}
+	if len(ready) == 0 {
+		return "lokal"
+	}
+	return ready[(int(m)+len(ready)-1)%len(ready)]
 }

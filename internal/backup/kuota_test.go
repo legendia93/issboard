@@ -7,6 +7,7 @@ import (
 	"strconv"
 	"strings"
 	"testing"
+	"time"
 )
 
 // resticPalsu: tiap forget memotong ukuran repo; stats mengembalikannya.
@@ -71,6 +72,36 @@ func TestLimitDariEnv(t *testing.T) {
 		}
 		if c.Targets[0].LimitPct != want || c.Targets[0].LimitByte() != int64(10e9)/100*int64(want) {
 			t.Fatalf("%q → %d", env, c.Targets[0].LimitPct)
+		}
+	}
+}
+
+func TestGoogleDriveLewatHost(t *testing.T) {
+	d := t.TempDir()
+	p := filepath.Join(d, "backup.env")
+	_ = os.WriteFile(p, []byte("RESTIC_MODE='docker'\nGD_REPOSITORY='rclone:issboard-gd:x'\nGD_PASSWORD='p'\nR2_REPOSITORY='s3:x'\nR2_PASSWORD='p'\n"), 0o600)
+	c, err := Load(p)
+	if err != nil {
+		t.Fatal(err)
+	}
+	gd, r2 := *c.TargetNamed("GD"), *c.TargetNamed("R2")
+	if gd.Rclone != RcloneConf || gd.QuotaByte != 15e9 || r2.Rclone != "" {
+		t.Fatalf("%+v", gd)
+	}
+	rs := restic{cfg: c, host: "/usr/bin/restic"}
+	if rs.forT(gd).native != "/usr/bin/restic" || rs.forT(r2).native != "" {
+		t.Fatal("GD harus lewat host, R2 tetap Docker")
+	}
+	if !strings.Contains(strings.Join(gd.env("/c"), "\n"), "RCLONE_CONFIG="+RcloneConf) {
+		t.Fatal("tanpa RCLONE_CONFIG")
+	}
+	if err := (restic{}).errHostTools(gd); err == nil || !strings.Contains(err.Error(), "restic") {
+		t.Fatalf("alat host: %v", err)
+	}
+	c.TargetNamed("B2").Repo, c.TargetNamed("B2").Password = "s3:y", "p"
+	for m, want := range map[time.Month]string{1: "R2", 2: "B2", 3: "GD", 4: "R2"} {
+		if got := ujiAuto(c, m); got != want {
+			t.Errorf("bulan %d: %s, mau %s", m, got, want)
 		}
 	}
 }

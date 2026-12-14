@@ -22,7 +22,7 @@ const (
 
 func backupFake() (*fakeSys, *Executor) {
 	f, e := newFake()
-	e.BackupEnv, e.DBEnv = "/etc/issboard/backup.env", "/etc/issboard/db.env"
+	e.BackupEnv, e.DBEnv, e.RcloneConf = "/etc/issboard/backup.env", "/etc/issboard/db.env", "/etc/issboard/rclone.conf"
 	return f, e
 }
 
@@ -266,5 +266,52 @@ func TestBackupSandiPerTujuanDanBerkas(t *testing.T) {
 	c.Stacks = []BackupStack{{"app", "app-db", "auto"}}
 	if r := e.Handle(ctx, Request{Action: BackupSave, Backup: c}); r.OK {
 		t.Error("HC_URL berkutip diterima")
+	}
+}
+
+// Google Drive: token dirapikan ke rclone.conf 0600 (scope drive.file),
+// backup.env hanya memuat repo + kata sandi; tampilan tanpa token.
+func TestBackupGoogleDrive(t *testing.T) {
+	f, e := backupFake()
+	ctx := context.Background()
+	tok := "Paste the following into your remote machine --->\n" +
+		`{"access_token":"ya29.a0AfB_byC-xyz1234567","token_type":"Bearer","refresh_token":"1//0gAbCdEf-ghIJK_lmn","expiry":"2026-12-14T10:00:00.123+07:00"}` +
+		"\n<---End paste"
+	c := &BackupConfig{GD: &BackupGD{Folder: "issboard-restic", Token: tok}, Password: "kata-sandi-enkripsi-1",
+		Stacks: []BackupStack{{"app", "app-db", "auto"}}}
+	if r := e.Handle(ctx, Request{Action: BackupSave, Backup: c}); !r.OK {
+		t.Fatal(r.Error)
+	}
+	conf := f.files[e.RcloneConf]
+	if f.perms[e.RcloneConf] != 0o600 || !strings.Contains(conf, "[issboard-gd]\ntype = drive\nscope = drive.file\n") ||
+		!strings.Contains(conf, `"refresh_token":"1//0gAbCdEf-ghIJK_lmn"`) || strings.Contains(conf, "client_id") {
+		t.Fatalf("rclone.conf %o:\n%s", f.perms[e.RcloneConf], conf)
+	}
+	env := f.files[e.BackupEnv]
+	if !strings.Contains(env, "GD_REPOSITORY='rclone:issboard-gd:issboard-restic'") || !strings.Contains(env, "GD_PASSWORD=") ||
+		strings.Contains(env, "ya29") {
+		t.Fatalf("backup.env:\n%s", env)
+	}
+	out := e.Handle(ctx, Request{Action: BackupGet}).Output
+	var v BackupView
+	json.Unmarshal([]byte(out), &v)
+	if v.GD == nil || v.GD.Folder != "issboard-restic" || !v.GD.TokenSet || !v.GD.PasswordSet || !v.PasswordSet || strings.Contains(out, "ya29") {
+		t.Fatalf("tampilan: %s", out)
+	}
+	// simpan lagi tanpa token = token lama tetap
+	c.GD.Token = ""
+	if r := e.Handle(ctx, Request{Action: BackupSave, Backup: c}); !r.OK || f.files[e.RcloneConf] != conf {
+		t.Fatalf("token lama hilang: %v", r.Error)
+	}
+	for _, bad := range []*BackupGD{
+		{Folder: "../x", Token: tok},
+		{Folder: "ok", Token: `{"access_token":"x"}`},
+		{Folder: "ok", Token: `{"access_token":"ya29.abcdefghij","refresh_token":"1//abc\ndef"}`},
+		{Folder: "ok", Token: tok, ClientID: "evil", ClientSecret: "x"},
+	} {
+		c.GD = bad
+		if r := e.Handle(ctx, Request{Action: BackupSave, Backup: c}); r.OK {
+			t.Errorf("diterima: %+v", bad)
+		}
 	}
 }

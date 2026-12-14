@@ -6,6 +6,7 @@ package backup
 // --env-file 0600 atau env proses, tidak pernah lewat argumen (terlihat di ps).
 
 import (
+	"encoding/json"
 	"fmt"
 	"os"
 	"os/exec"
@@ -18,18 +19,48 @@ const ResticImage = "restic/restic:0.18.1"
 type restic struct {
 	cfg    Config
 	native string // jalur biner, "" = Docker
+	host   string // biner restic di host walau mode docker ("" = tidak ada)
 }
 
 func newRestic(c Config) restic {
 	r := restic{cfg: c}
+	if p, err := exec.LookPath("restic"); err == nil {
+		r.host = p
+	}
 	// docker: snapshot lama berjalur /data (skrip lama lewat image) tetap
 	// satu kelompok retensi. auto: biner bila ada, kalau tidak Docker.
 	if c.ResticMode != "docker" {
-		if p, err := exec.LookPath("restic"); err == nil {
-			r.native = p
-		}
+		r.native = r.host
 	}
 	return r
+}
+
+// forT: restic untuk satu tujuan. Repo rclone (Google Drive) selalu lewat
+// biner host, apa pun RESTIC_MODE-nya: image restic tidak memuat rclone.
+func (r restic) forT(t Target) restic {
+	if t.Rclone != "" {
+		r.native = r.host
+	}
+	return r
+}
+
+// errHostTools: alat yang belum ada di host untuk tujuan rclone.
+func (r restic) errHostTools(t Target) error {
+	if t.Rclone == "" {
+		return nil
+	}
+	var miss []string
+	if r.host == "" {
+		miss = append(miss, "restic")
+	}
+	if _, err := exec.LookPath("rclone"); err != nil {
+		miss = append(miss, "rclone")
+	}
+	if len(miss) == 0 {
+		return nil
+	}
+	return fmt.Errorf("%s: %s belum terpasang di host — pasang dari Katalog (Google Drive tidak bisa lewat Docker)",
+		t.Name, strings.Join(miss, " dan "))
 }
 
 // Kind untuk log.
@@ -61,7 +92,7 @@ func (t Target) env(cache string) []string {
 	if region == "" {
 		region = "auto"
 	}
-	return []string{
+	env := []string{
 		"RESTIC_REPOSITORY=" + t.Repo,
 		"RESTIC_PASSWORD=" + t.Password,
 		"AWS_ACCESS_KEY_ID=" + t.KeyID,
@@ -70,11 +101,19 @@ func (t Target) env(cache string) []string {
 		"RESTIC_CACHE_DIR=" + cache,
 		"RESTIC_COMPRESSION=auto",
 	}
+	if t.Rclone != "" {
+		env = append(env, "RCLONE_CONFIG="+t.Rclone)
+	}
+	return env
 }
 
 // cmd: perintah restic untuk satu tujuan. restoreHost: folder pulih di host
 // (kosong = tidak ada). cleanup wajib dipanggil (menghapus env-file).
 func (r restic) cmd(t Target, restoreHost string, args ...string) (*exec.Cmd, func(), error) {
+	if err := r.errHostTools(t); err != nil {
+		return nil, nil, err
+	}
+	r = r.forT(t)
 	if r.native != "" {
 		c := exec.Command(r.native, args...)
 		c.Env = append(os.Environ(), t.env(r.cfg.CacheDir())...)
@@ -161,6 +200,20 @@ func Init(c Config) error {
 			continue
 		}
 		n++
+		if t.Rclone != "" {
+			if err := rs.errHostTools(t); err != nil {
+				fmt.Println(err)
+				bad = append(bad, t.Name)
+				continue
+			}
+			out, err := rcloneAbout(t)
+			if err != nil {
+				fmt.Printf("%s: Google Drive tidak bisa dibuka: %v\n", t.Name, err)
+				bad = append(bad, t.Name)
+				continue
+			}
+			fmt.Printf("%s: Google Drive terhubung (%s)\n", t.Name, out)
+		}
 		if _, err := rs.run(t, "", "cat", "config"); err == nil {
 			fmt.Printf("%s: repo sudah ada\n", t.Name)
 			continue
@@ -179,4 +232,19 @@ func Init(c Config) error {
 		return fmt.Errorf("init gagal: %s", strings.Join(bad, ", "))
 	}
 	return nil
+}
+
+// rcloneAbout: kuota Drive lewat rclone — sekaligus bukti token masih sah.
+func rcloneAbout(t Target) (string, error) {
+	c := exec.Command("rclone", "--config", t.Rclone, "about", RcloneRemote+":", "--json")
+	var out, errb strings.Builder
+	c.Stdout, c.Stderr = &out, &errb
+	if err := c.Run(); err != nil {
+		return "", fmt.Errorf("%s", lastLine(errb.String(), err))
+	}
+	var a struct{ Total, Used int64 }
+	if json.Unmarshal([]byte(out.String()), &a) != nil || a.Total <= 0 {
+		return "kuota tidak diketahui", nil
+	}
+	return fmt.Sprintf("terpakai %s dari %s", decBytes(a.Used), decBytes(a.Total)), nil
 }
