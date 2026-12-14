@@ -1,4 +1,4 @@
-import { Check, Loader2 } from 'lucide-react'
+import { Check, ChevronDown, Loader2 } from 'lucide-react'
 import { useEffect, useRef, useState } from 'react'
 import { Badge } from '@/components/ui/badge'
 import { Card } from '@/components/ui/card'
@@ -59,22 +59,42 @@ export function useJob(name: string, onDone?: () => void) {
   return { job, reload: load }
 }
 
+/* Log job. Selama berjalan (atau gagal) terbuka; yang selesai dengan baik
+   dilipat jadi satu baris — unit job systemd tetap "active (exited)" sampai
+   job berikutnya, jadi log lama akan selalu ada di sini. */
 export function JobLog({ job, title }: { job: Job; title: string }) {
   const ref = useRef<HTMLPreElement>(null)
+  const [open, setOpen] = useState(job.state !== 'ok')
+  useEffect(() => {
+    setOpen(job.state !== 'ok')
+  }, [job.state])
   useEffect(() => {
     const el = ref.current
     if (el) el.scrollTop = el.scrollHeight
-  }, [job.log])
+  }, [job.log, open])
   const label = { running: tr('sedang berjalan', 'running'), ok: tr('selesai', 'finished'), failed: tr('gagal', 'failed'), none: '' }[job.state]
+  const canFold = job.state !== 'running' && !!job.log
   return (
     <div className="grid gap-2">
-      <p className="flex items-center gap-2 text-sm font-medium">
+      <p className="flex flex-wrap items-center gap-2 text-sm font-medium">
         {job.state === 'running' ? <Loader2 className="size-4 animate-spin" aria-hidden /> : null}
+        {job.state === 'ok' ? <Check className="size-4 text-muted-foreground" aria-hidden /> : null}
         {title} {label}
         {job.state === 'failed' ? <Badge variant="crit">{tr('baca baris terakhir', 'read the last lines')}</Badge> : null}
+        {canFold ? (
+          <button
+            type="button"
+            onClick={() => setOpen(!open)}
+            aria-expanded={open}
+            className="ml-auto inline-flex items-center gap-1 text-xs font-normal text-muted-foreground underline-offset-2 hover:text-foreground hover:underline"
+          >
+            {open ? tr('sembunyikan log', 'hide log') : tr('lihat log', 'show log')}
+            <ChevronDown className={cn('size-3.5 transition-transform', open && 'rotate-180')} aria-hidden />
+          </button>
+        ) : null}
       </p>
       {job.state === 'running' && job.progress ? <JobProgress p={job.progress} /> : null}
-      {job.log ? (
+      {job.log && open ? (
         <pre ref={ref} className="max-h-72 overflow-auto rounded-md border bg-muted/60 px-3 py-2.5 font-mono text-xs leading-relaxed text-foreground">
           {job.log}
         </pre>
