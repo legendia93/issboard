@@ -13,6 +13,7 @@ package ops
 
 import (
 	"context"
+	"encoding/base64"
 	"encoding/json"
 	"fmt"
 	"os"
@@ -135,7 +136,7 @@ var (
 // gdToken: token rclone dirapikan ulang jadi JSON satu baris dengan medan
 // yang dikenal saja — tidak ada teks bebas yang masuk ke rclone.conf.
 func gdToken(raw string) (string, error) {
-	raw = strings.TrimSpace(raw)
+	raw = unwrapGDToken(strings.TrimSpace(raw))
 	if i := strings.Index(raw, "{"); i > 0 { // tempelan "Paste the following…\n--->{…}<---"
 		raw = raw[i:]
 	}
@@ -161,6 +162,38 @@ func gdToken(raw string) (string, error) {
 	}
 	b, _ := json.Marshal(t)
 	return string(b), nil
+}
+
+var reB64Run = regexp.MustCompile(`[A-Za-z0-9+/_-]{40,}={0,2}`)
+
+// unwrapGDToken: rclone baru (authorize dengan blob config base64) mencetak
+// hasilnya sebagai base64 dari {"token":"{…json token…}"}, bukan JSON
+// polos. Bentuk itu dibuka dulu; tempelan yang sudah JSON dibiarkan.
+func unwrapGDToken(raw string) string {
+	if strings.Contains(raw, "{") {
+		return raw
+	}
+	// Tempelan dari terminal bisa terpotong baris.
+	flat := strings.Join(strings.Fields(raw), "")
+	for _, run := range reB64Run.FindAllString(flat, -1) {
+		trim := strings.TrimRight(run, "=")
+		for _, enc := range []*base64.Encoding{base64.RawStdEncoding, base64.RawURLEncoding} {
+			b, err := enc.DecodeString(trim)
+			if err != nil {
+				continue
+			}
+			var w struct {
+				Token string `json:"token"`
+			}
+			if json.Unmarshal(b, &w) == nil && w.Token != "" {
+				return w.Token
+			}
+			if strings.Contains(string(b), "refresh_token") {
+				return string(b)
+			}
+		}
+	}
+	return raw
 }
 
 // rcloneConf: satu remote Drive, scope drive.file (rclone hanya melihat

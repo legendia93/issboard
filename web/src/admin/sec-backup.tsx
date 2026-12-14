@@ -58,6 +58,21 @@ const DEFAULT_STATUS = '/var/lib/backup-pg/status.json'
 const r2Account = (v: string) => (v.match(/([0-9a-f]{32})\.r2\.cloudflarestorage\.com/) || [, v.trim()])[1]!
 const b2Region = (v: string) => (v.match(/s3\.([a-z]{2}-[a-z]+-\d{3})\.backblazeb2\.com/) || [, v.trim()])[1]!
 
+/* Token dari rclone authorize: JSON polos (rclone lama) atau base64 dari
+   {"token":"{…}"} (rclone baru, bila dipanggil dengan blob config). Server
+   membuka keduanya; di sini cukup memastikan ada refresh_token. */
+function gdTokenOK(raw: string) {
+  if (raw.includes('refresh_token')) return true
+  for (const run of raw.replace(/\s+/g, '').match(/[A-Za-z0-9+/_-]{40,}={0,2}/g) || []) {
+    try {
+      if (atob(run.replace(/-/g, '+').replace(/_/g, '/').replace(/=+$/, '') + '='.repeat((4 - (run.replace(/=+$/, '').length % 4)) % 4)).includes('refresh_token')) return true
+    } catch {
+      /* bukan base64 */
+    }
+  }
+  return false
+}
+
 /* Perintah authorize dengan scope drive.file: blob = base64 tanpa padding
    dari JSON opsi remote (format rclone ≥ 1.56, configmap.Simple.Encode). */
 function gdAuthorize(id: string, secret: string) {
@@ -288,7 +303,7 @@ function KeysForm({ v, db, onSaved }: { v: BackupView; db?: DBReport; onSaved: (
     if (!guard(k, true)) return
     if (!useR2 && !useB2 && !useGD) return setMiss(tr('Pilih minimal satu tujuan.', 'Choose at least one destination.'))
     if (useGD && !/^[A-Za-z0-9][A-Za-z0-9._-]*$/.test(gd.folder)) return setMiss(tr('Google Drive: nama folder huruf, angka, _ . - saja.', 'Google Drive: folder name letters, digits, _ . - only.'))
-    if (useGD && !v.gd?.token_set && !gd.token.includes('refresh_token')) return setMiss(tr('Google Drive: tempel token dari rclone authorize.', 'Google Drive: paste the token from rclone authorize.'))
+    if (useGD && !v.gd?.token_set && !gdTokenOK(gd.token)) return setMiss(tr('Google Drive: tempel token dari rclone authorize.', 'Google Drive: paste the token from rclone authorize.'))
     if (useGD && !!gd.client_id !== !!gd.client_secret) return setMiss(tr('Google Drive: client ID dan secret diisi berdua, atau kosongkan keduanya.', 'Google Drive: fill in both client ID and secret, or neither.'))
     if (useR2 && !/^[0-9a-f]{32}$/.test(r2.account)) return setMiss(tr('R2: Account ID 32 karakter (huruf a–f dan angka).', 'R2: Account ID is 32 characters (letters a–f and digits).'))
     if (useB2 && !/^[a-z]{2}-[a-z]+-\d{3}$/.test(b2.account)) return setMiss(tr('B2: region seperti us-west-004 (lihat Endpoint bucket).', 'B2: region like us-west-004 (see the bucket Endpoint).'))

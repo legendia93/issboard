@@ -2,6 +2,7 @@ package ops
 
 import (
 	"context"
+	"encoding/base64"
 	"encoding/json"
 	"os"
 	"os/exec"
@@ -353,4 +354,32 @@ func TestBackupAddApp(t *testing.T) {
 	if r := e.Handle(ctx, Request{Action: BackupAdd, Backup: add}); r.OK || !strings.Contains(r.Error, "tidak dikenali") {
 		t.Errorf("berkas tangan: %+v", r)
 	}
+}
+
+func TestGDTokenBase64(t *testing.T) {
+	inner := `{"access_token":"ya29.a0AfB_byC123456789","token_type":"Bearer","refresh_token":"1//0gABCDEFGHIJKLMNOP","expiry":"2026-12-14T16:00:00.123+07:00"}`
+	wrap, _ := json.Marshal(map[string]string{"token": inner})
+	for name, in := range map[string]string{
+		"json polos":         inner,
+		"base64":             base64.RawStdEncoding.EncodeToString(wrap),
+		"base64 padding":     base64.StdEncoding.EncodeToString(wrap),
+		"terpotong baris":    strings.Join(splitEvery(base64.StdEncoding.EncodeToString(wrap), 40), "\n"),
+		"dengan teks rclone": "Paste the following into your remote machine --->\n" + base64.RawStdEncoding.EncodeToString(wrap) + "\n<---End paste",
+	} {
+		got, err := gdToken(in)
+		if err != nil || !strings.Contains(got, "1//0gABCDEFGHIJKLMNOP") {
+			t.Errorf("%s: %q %v", name, got, err)
+		}
+	}
+	if _, err := gdToken(base64.RawStdEncoding.EncodeToString([]byte(`{"halo":"dunia yang panjang sekali isinya"}`))); err == nil {
+		t.Error("base64 tanpa token harus ditolak")
+	}
+}
+
+func splitEvery(s string, n int) []string {
+	var out []string
+	for len(s) > n {
+		out, s = append(out, s[:n]), s[n:]
+	}
+	return append(out, s)
 }
